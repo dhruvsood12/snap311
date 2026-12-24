@@ -1,10 +1,15 @@
-# The 911 warnings and the map on the iPhone Simulator
+# The 911 warnings and the map on the iPhone Simulator and an Android emulator
 
-Four sessions of the same day, for #332. Everything ran on an iPhone Simulator, and part 4 also on an Android emulator:
+Five sessions for #332. Parts 1 to 4 ran on an iPhone Simulator, parts 4 and 5 on an Android emulator:
 - **[Part 1](#part-1-the-911-warnings), the 911 card (#304, #305) and the late 911 alert (#317), at `5f025f9`:** every row passed on its first try. The camera row isn't here, because the Simulator can't show it.
 - **[Part 2](#part-2-the-map-pins-and-the-demo-places), the map pins (#318) and the demo places (#333), at `4d2f086`:** each pin that was tapped opened its own card, and a tap just above one opened nothing, which is right. The demo places read as they should. The session also found a fault, #335: with the key open, a place card covers the whole map.
 - **[Part 3](#part-3-the-key-fold-and-the-bubble), the fix for #335 and the last question about #318, at `6ed966c`:** the key folds and the map stays in view. No bubble shows over a tapped pin.
 - **[Part 4](#part-4-the-request-headers-and-the-911-rows-again), at `6ed966c`:** the app looked like no website to the server, on iOS and on Android (#322). Rows 1 and 4 of part 1 passed again on this version.
+- **[Part 5](#part-5-the-late-alert-and-talkback-on-android), Android:** the late 911 alert came up twice the first time (#317). That is fixed, and with the fix it came once, also after Android had paused the app. TalkBack read the title of the Call 911 card (#305).
+
+**The version number:** all of these checks ran while About still said v2.0.0. The number was changed to 2.0.1 afterwards, and nothing else in the app's code changed with it. After that came one more change in the app, the fix in [part 5](#part-5-the-late-alert-and-talkback-on-android). Then the design session (Claude) looked at About in the iPhone 17 Pro Simulator, in light mode, on December 24, 2026, between 12:25 and 12:34 UTC, at `b7bb576` with one change, the photo time limit of 180 seconds. The last paragraph of About ends with "v2.0.1" (`about-version.png`).
+
+<img src="about-version.png" width="200" alt="The end of the About screen in the iPhone Simulator, in light mode. The last paragraph names the data sources, says that Fixline isn't affiliated with any city or 311 service, and ends with v2.0.1.">
 
 ## Part 1: the 911 warnings
 
@@ -186,8 +191,131 @@ The server refuses requests that a browser sends from another website. It knows 
 ### Noticed on the way
 - **On a scrolled Result, a touch on *Back* finds the photo in the accessibility tree,** on the arrow as well as in the middle of the button. A real tap on the arrow went back both times. An unscrolled page and a real VoiceOver weren't looked at.
 
+## Part 5: the late alert and TalkBack on Android
+
+| | |
+|---|---|
+| **App, without the fix** | `6ed966ca6638ea332402372b670cb6db8c5c772f`, in Expo Go. Until 14:09Z it was a copy with one change: the photo time limit was 180 seconds instead of 15, because the Mac was busy. Row A5 ran on the plain app |
+| **App, with the fix** | `995df58d7a657b110422bb5708520b2ab309b156`, in Expo Go, plain. All 158 of its files were compared with git first. Only the row at 14:06Z ran on the copy with the longer photo limit. The commit after `995df58`, `63d6038`, changes one test file and nothing in the app |
+| **Device** | Android 16 emulators, without a window. The late alert: started from the saved state at 13:35Z, 14:03Z and 14:35Z, the last time without sound. TalkBack 16.0: another one, started cold at 14:13Z |
+| **When** | 2026-12-24, 13:41Z to 14:50Z |
+| **Who** | A Claude agent, not a person |
+| **Load on the Mac** | Load averages over one, five and fifteen minutes: 16.5, 24.7 and 62.7 at 13:40Z, 31.2, 33.6 and 39.6 at 13:58Z, 16.2, 20.2 and 29.0 at 14:08Z, 14.2, 15.7 and 20.0 at 14:47Z. Other work was running on the Mac |
+
+The emergency answers were made up, as in part 1. Claude was never called, and nothing that names 911 was pressed. After each start from the saved state, Android's Bluetooth service crashed once before the first row. Fixline doesn't use it.
+
+**The emulator ended by itself three times,** at 14:00:09Z, 14:09:59Z and 14:22:01Z, each time with no warning asked for and none on the screen: twice while a photo was being chosen for the next row, and once after the TalkBack check. All three crash reports show it waiting for the Mac's sound device. The last start, without sound, ended as planned.
+
+**Three earlier starts of the emulator that day ended before the first row,** while other work was running on the Mac. The app was at `6ed966c` each time, and no alert had been asked for, so none of them is a result. Times in UTC:
+
+| Started | How | Ended | What ended it | Not recorded |
+|---|---|---|---|---|
+| About 06:42:25 | From its saved state, with a window, and the app with its own photo limit of 15 seconds | 06:48:57 | Android's message "Google Play services isn't responding", first seen at 06:48:26 | The load at the start, why Expo Go had closed the app's page at about 06:46, and the emulator's own log line for the saved state |
+| 06:48:59 | Cold, with a window, and the same app. Android took 133 seconds to start | 06:55:43 | The emulator stopped answering. A question to it first got no answer at 06:54:42 | Why it stopped, whether the app opened, and whether Android showed a message |
+| 12:11:34 | Cold, without a window, and the copy with the longer photo limit | 12:17:59 | Android's log had nine entries for programs of its own that weren't responding, one of them System UI, and the message "System UI isn't responding" lay over the app (seen at 12:17:31) | |
+
+### Without the fix: the alert came twice
+At `6ed966c`. A late alert is the one that comes when the resident has already gone back (#317).
+
+| Row | What was done | What was seen | Time | Picture |
+|---|---|---|---|---|
+| A1, the first warning after the app was opened | *Back* before the answer came | **Failed.** The words, their order and the buttons were right, with *Close* on the left and *Call 911* on the right. But the app had opened **two identical alerts**, 70 ms apart. On the screen they looked like one | 13:41:10 | `android-first-alert.png` |
+| A2 | Android's own back button. Then *Close*, out of the app and back in | **Failed.** Android's back button closed neither, which is right. *Close* closed the one on top, and the other lay underneath. It was still there after going out of the app and back in | 13:41:22 to 13:41:38 | `android-second-alert.png` |
+| A1, once more after opening the app anew | The same as the first time | **Failed again.** Two alerts, 80 ms apart | 14:08:25 | |
+| A1, later in the first app run | *Back* before the answer came | One alert. After *Close*, nothing came back | 13:46:05 | |
+| A3, five times | *Back*, then out of the app at the moment the answer came | One alert on coming back, every time. After *Close*, nothing came back. Four of the five count (below) | 13:47:47 to 13:55:59 | |
+| A4 | *Back*, then out of the app. The answer came 5.04 s after Android paused it | One alert on coming back. After *Close*, nothing came back | 13:58:04 | |
+| A5, the first warning after opening the app anew | With the alert open, out of the app and back in | **Failed.** Two alerts, and still two after coming back. *Close* had to be pressed twice | 14:48:41 | |
+
+So the first warning came twice in each of the three app runs where it was looked at. A3 and A4 ran later in the first of them, and later warnings in it came once.
+
+**The pictures don't show how many alerts there are.** The number comes from Android's own list of windows. Lines of the count, from the device agent's log. A time with a Z is UTC, and the others are the Mac's own, 5.5 hours ahead. "late" is the app with the fix, "plain" the one without it:
+
+```text
+14:39:37Z | late-a1 | 20:09:18.471 POST /report answered here, emergency, after 2.75s -> 200 | before: alert windows: 0 (all of the app's windows, top first: 3b1b046 ) | after: alert windows: 1 (all of the app's windows, top first: a624b5c 3b1b046 ) | 15 s later: alert windows: 1 (all of the app's windows, top first: a624b5c 3b1b046 )
+14:41:43Z | late-a5 | open: alert windows: 1 (all of the app's windows, top first: ef25e2f 3b1b046 ) | home and back: alert windows: 1 (all of the app's windows, top first: 2ba42a2 3b1b046 ) | 15 s later: alert windows: 1 (all of the app's windows, top first: 2ba42a2 3b1b046 )
+14:49:01Z | plain-a5 | 20:18:41.343 POST /report answered here, emergency, after 4.20s -> 200 | before: alert windows: 0 (all of the app's windows, top first: fa75aed ) | after: alert windows: 2 (all of the app's windows, top first: 382235f 2d6bd80 fa75aed ) | 15 s later: alert windows: 2 (all of the app's windows, top first: 382235f 2d6bd80 fa75aed )
+14:49:27Z | plain-a5 | open: alert windows: 2 (all of the app's windows, top first: 382235f 2d6bd80 fa75aed ) | home and back: alert windows: 2 (all of the app's windows, top first: 2ca89cf 2d6bd80 fa75aed ) | 15 s later: alert windows: 2 (all of the app's windows, top first: 2ca89cf 2d6bd80 fa75aed )
+```
+
+<img src="android-first-alert.png" width="200" alt="The Report screen on Android, darkened, with an alert over it: Possible emergency. What you sent earlier looks dangerous. If anyone is in danger, call 911. Close is on the left and Call 911 on the right.">
+<img src="android-second-alert.png" width="200" alt="The same alert, still on the screen after Close was pressed once.">
+
+### The cause and the fix
+- **The cause, confirmed on the emulator:** the first use of React Native's `AppState` after the app is opened creates its native part, and that reports "active" at once, although nothing has changed. The app took this for a return, and asked for the alert a second time. At 14:06Z and 14:08Z, in one run of the emulator, two copies of the app were each opened anew, without opening the Map tab, which uses `AppState` too. The copy with the fix opened one alert, and the copy without it two. The fix in that copy is the same code, byte for byte, as in the commit below.
+- **On the iPhone** the app has stopped listening by then, and in rows 4 and 6 of part 1 nothing was left after *Close*.
+- **The fix:** `995df58`. The app asks for the alert again only if it has really been away since the warning arrived. 8 of the 64 tests for this alert fail on the code before the fix, and all 64 pass with it at `63d6038`.
+- **The review:** a Claude agent who didn't write the fix found no order of events in which it loses a warning. They read React Native 0.88.1's source and ran the app's real code for this alert in a model of both phones that they had written. The model lost no warning with the fix. With 11 versions broken on purpose it did in 9, and the other two can't lose one. They also compared the code before and after the fix for the iPhone, on the Mac: it did the same in all 1,048,576 orders of six events, from four starting states. They asked for two more tests, which are in `63d6038`.
+- **What that model can't show:** a real phone's timing, a phone maker's own Android, a phone that closes the app, and screen readers. A warning can still be missed if Fixline isn't open when Claude answers, and two alerts can still come up in rarer cases ([STATUS](../../../STATUS.md#known-limitations)).
+- **This fault is in no release.** v2.0 doesn't have the late alert (#325 brought it), and the fix was made before v2.0.1.
+
+### With the fix: once
+At `995df58`, but for the first line, which ran on a copy of `6ed966c` with the same fix. The other five ran in one app run, opened anew at 14:37Z, without opening the Map tab. Every row passed on its first try.
+
+| Row | What was done | What was seen | Time | Picture |
+|---|---|---|---|---|
+| A1 on the copy, the first warning after the app was opened | *Back* before the answer came | One alert. After *Close*, nothing came back | 14:06:29 | |
+| A1, the first warning after the app was opened | *Back* before the answer came | One alert on Report, with *Close* on the left and *Call 911* on the right, and still one 15 s later. After *Close*, nothing came back | 14:39:18 | `android-a1-alert.png` |
+| A5 | With the alert open, out of the app and back in, without closing it | One alert before, one after coming back, and still one about 15 s later. After *Close*, nothing came back | 14:40:58 | `android-a5-alert.png` |
+| A3 | *Back*, then out of the app at the moment the answer came | One alert on coming back. The answer had come 0.668 s after Android paused the app, and 0.786 s before it stopped it. After *Close*, nothing came back | 14:43:02 | `android-a3-alert.png` |
+| A2 | Android's own back button while the alert was up. Then *Close*, out of the app and back in | The back button didn't close it. After *Close* nothing came back, also not after going out of the app and back in | 14:44:31 | `android-a2-alert.png` |
+| A4 | *Back*, then out of the app. The answer came 5.031 s after Android paused it | One alert on coming back. After *Close*, nothing came back | 14:46:50 | `android-a4-alert.png` |
+
+<img src="android-a1-alert.png" width="200" alt="With the fix: the Report screen on Android, darkened, with an alert over it: Possible emergency. What you sent earlier looks dangerous. If anyone is in danger, call 911. Close is on the left and Call 911 on the right.">
+<img src="android-a5-alert.png" width="200" alt="The same alert over the Report screen on Android, after leaving the app and coming back with the alert open.">
+<img src="android-a3-alert.png" width="200" alt="The same alert over the Report screen on Android, on coming back. The answer had come while Android had the app paused.">
+<img src="android-a2-alert.png" width="200" alt="The same alert over the Report screen on Android, before Android's back button was pressed.">
+<img src="android-a4-alert.png" width="200" alt="The same alert over the Report screen on Android, on coming back. The answer had come 5 seconds after leaving the app.">
+
+**What A3 is for:** React Native drops an alert that is asked for while Android has the app paused, so the app asks again when it comes back. That Android drops it is still known only from React Native's source, because nothing was run without the code that asks again. What this session showed: when the answer came while Android had the app paused, the alert was there on coming back.
+
+**When the answer came in A3.** Android's own event log gives the moment it paused and stopped the app, and the small local server's log gives the moment of the answer. A try counts only if the answer fell between the two by more than the error in comparing the two clocks. That was at most 0.02 s.
+
+| Try | Answer after the pause | Stop after the pause | Counts |
+|---|---|---|---|
+| Without the fix, 1 | 0.228 s | 1.360 s | Yes |
+| Without the fix, 2 | 0.105 s | 2.799 s | Yes |
+| Without the fix, 3 | 1.037 s | 1.642 s | Yes |
+| Without the fix, 4 | 0.005 s before it | 1.368 s | No |
+| Without the fix, 5 | 0.751 s | 1.596 s | Yes |
+| With the fix | 0.668 s | 1.454 s | Yes |
+
+**Where the tables say that nothing came back,** the screen was looked at twice, at least 15 seconds apart. In between, the app went to About and back to Report, which shows that it still answered.
+
+### TalkBack and the title of the Call 911 card (#305)
+This ran at 14:19Z on a test copy of the app, named "Fixline TEST", made from `6ed966c` with eight edits in five files. The copy can't call anyone, and it answers *Write my report* with a made-up emergency after 12 seconds. The fix for the second alert wasn't in it. It doesn't touch the card.
+
+**TalkBack read the title once and whole when the card came,** at the first try, and then said "Heading". The title is "Possible emergency. This looks dangerous. Call 911."
+
+**Both TalkBack and the app had put the focus on it.** TalkBack came first: the button it stood on was gone, so it chose the title by itself. The app's own move came about a tenth of a second later. So the title would probably have been read without that move too, and this check doesn't show what the move does alone.
+
+The line had been asked for once before, and was replaced after 12 ms, before its first word, so nobody would hear it twice. From TalkBack's own log, at the most detailed level, in the emulator's local time (14:20:02Z to 14:20:08Z):
+
+```text
+12-24 19:50:02.998 V/talkback: SpeechControllerImpl( 3028): Speaking fragment text="Possible emergency. This looks dangerous. Call 911.", utteranceId=talkback_6, TtsSpan=null, locale=null, event=type:EVENT_TYPE_ACCESSIBILITY subtype:TYPE_VIEW_FOCUSED displayId:0 time:410283
+12-24 19:50:03.006 V/talkback: SpeechControllerImpl( 3028): Speaking fragment text="Possible emergency. This looks dangerous. Call 911.", utteranceId=talkback_7, TtsSpan=null, locale=en_US, event=type:EVENT_TYPE_ACCESSIBILITY subtype:TYPE_VIEW_ACCESSIBILITY_FOCUSED displayId:0 time:410450
+12-24 19:50:03.010 D/talkback: FailoverTextToSpeech( 3028): Received utterance completed for "talkback_6", returned false
+12-24 19:50:03.011 V/talkback: SpeechControllerImpl( 3028): Interrupted 6 with talkback_7
+12-24 19:50:03.242 V/talkback: FeedbackFragmentsIterator( 3028): onFragmentRangeStarted ,  speak word = Possible
+12-24 19:50:03.651 V/talkback: FeedbackFragmentsIterator( 3028): onFragmentRangeStarted ,  speak word = emergency
+12-24 19:50:04.542 V/talkback: FeedbackFragmentsIterator( 3028): onFragmentRangeStarted ,  speak word = This
+12-24 19:50:04.828 V/talkback: FeedbackFragmentsIterator( 3028): onFragmentRangeStarted ,  speak word = looks
+12-24 19:50:05.078 V/talkback: FeedbackFragmentsIterator( 3028): onFragmentRangeStarted ,  speak word = dangerous
+12-24 19:50:05.947 V/talkback: FeedbackFragmentsIterator( 3028): onFragmentRangeStarted ,  speak word = Call
+12-24 19:50:06.184 V/talkback: FeedbackFragmentsIterator( 3028): onFragmentRangeStarted ,  speak word = 911
+12-24 19:50:07.295 D/talkback: FailoverTextToSpeech( 3028): Received utterance completed for "talkback_7", returned true
+12-24 19:50:07.296 V/talkback: SpeechControllerImpl( 3028): Speaking fragment text="Heading", utteranceId=talkback_7, TtsSpan=null, locale=null, event=type:EVENT_TYPE_ACCESSIBILITY subtype:TYPE_VIEW_ACCESSIBILITY_FOCUSED displayId:0 time:410450
+12-24 19:50:07.351 V/talkback: FeedbackFragmentsIterator( 3028): onFragmentRangeStarted ,  speak word = Heading
+12-24 19:50:07.998 D/talkback: FailoverTextToSpeech( 3028): Received utterance completed for "talkback_7", returned true
+```
+
+<img src="android-talkback-card.png" width="200" alt="The Result screen of the test copy on Android. In the red card, a green frame, TalkBack's focus, is around the title: This looks dangerous. Call 911. The Call 911 button is right below it.">
+
+- **Not covered:** what TalkBack says when the phone's own late alert shows, any other screen, any other language, and a real Android phone.
+
 ## Not covered here
-- The camera row and everything heard: a real iPhone.
-- The live map's write protection (#251), and the Android row of #317.
+- The camera row and everything VoiceOver says: a real iPhone.
+- The live map's write protection (#251). It was checked on the live map itself ([STATUS](../../../STATUS.md#live)).
+- Nobody has tried Fixline on an iPhone in Low Power Mode. Preparing a photo may hang there ([STATUS](../../../STATUS.md#known-limitations)).
 - The other 911 rows at `6ed966c`, and all of them at `4d2f086`. No file of the card or the alert changed between `5f025f9` and either of them.
 - Los Angeles and San Diego (#294). Their pictures were taken in the same session as part 1 and aren't on this page.
