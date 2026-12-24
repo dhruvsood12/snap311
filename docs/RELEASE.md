@@ -239,7 +239,7 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then the live map's pull request, which contains #323. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request, which contains #323, and after it the one that brings the server fixes for #302, #315, #322 and #328, called "the server fixes" below. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
 
 **Only some of the changes to the app's screens listed here have been seen on a device,** and only on the iPhone Simulator: the Call 911 card and the late 911 alert ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)), and Los Angeles and San Diego without *Write my report* (#332). The rest rests on tests, reviews and, for the map pins, the map library's source.
 
@@ -277,12 +277,13 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
 
 ### For whoever runs the server
 - **You may have to change a setting.**
+  - The server fixes: the API doesn't start until `CLASSIFIER` names what answers `/classify`: `model`, or `stub` for made-up answers in development (#315). Without the setting it used to start and make its answers up. A setup with `CLASSIFIER=model` is unchanged. `.env.example` now leaves the setting empty.
   - #327: the API answers only to `localhost`, an IP address or a name in `API_HOSTS`. Behind a tunnel, or anywhere people reach it by a public name, set `API_HOSTS`, or their requests are refused with a 421 ([serve/README.md](../serve/README.md)).
   - #297: the live map moved to a new address on Dec 23, and the old one has since been deleted. A copy of the app that still names the old one can't load the map.
 - **Privacy.**
-  - #320: the server no longer keeps the web addresses of its latest city queries in memory. They held the exact location. One rare gap is left (#328).
+  - #320: the server no longer keeps the web addresses of its latest city queries in memory. They held the exact location. The server fixes close the one rare gap that was left. They also keep single words of a note, an address or Claude's answer from staying in memory once the report is done (#328).
   - #303: without the boundary file, no Los Angeles or San Diego point goes to San Francisco's data service (#222).
-- **Other websites.** #303 and #327: a web page on another site can't read the API's answers or ask it for a report (#253, #324). It can still make a visitor's browser run `/classify` (#322).
+- **Other websites.** #303 and #327: a web page on another site can't read the API's answers or ask it for a report (#253, #324). The server fixes: the API refuses any request that a browser says came from another website, with a 403 on every path, so such a page can't make a visitor's browser run `/classify` either (#322). On an `http` address other than the computer's own, a page can still make it ask `/context` or `/jurisdiction`, without reading the answer ([SECURITY.md](../SECURITY.md#not-protected-yet)). A link on a web page to `/health` or `/docs` gets the 403 too. Typing the address works.
 - **Limits.**
   - #275: one client can ask `/report` for 10 answers a minute by default, counted before the request is read.
   - #303: with `TRUST_CF_CONNECTING_IP=1`, that limit counts callers by Cloudflare's header, as the report budget already did (#276). Each endpoint keeps its own store of callers.
@@ -290,6 +291,7 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
 - **Claude's settings and answers.**
   - #291: `REPORT_EFFORT` sets Claude's effort. With a value it doesn't know, `/report` answers 503 and `/health` says `report_ready: false`. An answer that stopped early is refused, even if it reads like a whole report.
   - #300: the report is read from the last text block of Claude's answer, so an unfinished block before it no longer loses the report.
+  - The server fixes: a malformed model name in Claude's answer gives the usual 503, not a 500 (#302).
 - **The San Diego download.** #272: it doesn't read the body of a redirect. #298: it refuses a redirect whose port can't be read.
 - **The API's documentation pages.** #303: they are off unless `API_DOCS=1` (#254).
 - **Hosting.** #314: [HOSTING.md](HOSTING.md) says where the API could run and what has to change first. Nothing is hosted.
@@ -305,6 +307,8 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
   - #282 removes one Mac's home folder from paths in the repo, and adds a test that keeps it out.
   - #298: a city pack whose content changes needs a new version number.
   - #330 also fixes a privacy test from #320 that could fail at random.
+  - The server fixes' pull request gives the tests that wait or measure time more room, so that a slow machine alone doesn't fail them. Some check an order, or count what a search reads, instead of timing it.
+- **CI** runs on pull requests, and on `main` only when someone starts it by hand (`docs/DECISIONS.md`, 2026-12-23). [CONTRIBUTING](../CONTRIBUTING.md#merge-checklist-every-pr-before-merging) says what that asks of a merge.
 - **Docs and evidence.**
   - #290 rebuilds the README, adds [ARCHITECTURE.md](ARCHITECTURE.md) and [SECURITY.md](../SECURITY.md), and checks every relative link in CI.
   - #286 re-records the README demo on v2.0.
