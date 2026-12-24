@@ -1,5 +1,32 @@
 # Decisions (dated, with evidence; model choices on val only)
 
+## Index
+Added on December 24, 2026. The dated entries below are the record. They aren't reworded, so one that was replaced later still reads as it did then.
+
+**The decisions that shaped the project**
+- [2026-11-01](#2026-11-01): location doesn't change the category that the model picks.
+- [2026-11-02](#2026-11-02): the final model is two networks, averaged. Two larger ones missed their bar on [2026-11-30](#2026-11-30), so it stayed.
+- [2026-11-02](#2026-11-02): Claude merges its own pull requests once the checklist passes. The model, the test set, spending and anything public stay with Dhruv.
+- [2026-11-03](#2026-11-03): Claude is scored on the same test photos as the model, and those were chosen before the test.
+- [2026-12-02](#2026-12-02): the test was run once, and nothing was changed after it.
+- [2026-12-17](#2026-12-17): San Francisco, Los Angeles and San Diego get full support, each category as it was measured.
+- [2026-12-17](#2026-12-17): the public map gets rounded points and no encampments. On [2026-12-19](#2026-12-19) it was decided to keep it live, with no delay.
+- [2026-12-17](#2026-12-17): no written reports in Los Angeles and San Diego until an evaluation passes, confirmed on [2026-12-19](#2026-12-19), Q4. The first run failed ([Open](#open)). The second, entered on 2026-12-23, isn't final. Since [2026-12-24](#2026-12-24), #339 has to be fixed first as well.
+- [2026-12-18](#2026-12-18): in reports outside San Francisco, contacts come from the city's file and not from Claude.
+- [2026-12-19](#2026-12-19): the app keeps the name Fixline.
+- [2026-12-19](#2026-12-19): the map's pins show the kind of work, not the agency.
+- [2026-12-23](#the-maps-writes-go-through-our-server): what's added to the map goes through our server. Proposed that day, approved on [2026-12-24](#2026-12-24).
+
+**Replaced later.** The main ones, not all: some later entries say themselves what they replace, such as where the larger networks were tried (2026-11-27) and when the Android language fix started (2026-12-08).
+
+| Entry | What it says | Replaced by |
+|---|---|---|
+| [2026-12-10](#2026-12-10) and [2026-12-17](#2026-12-17) | Each map pin has a letter for its agency | [2026-12-19](#2026-12-19), Q3: a symbol for the kind of work |
+| [2026-12-11](#2026-12-11) | The live map stays open to writes from anyone | [2026-12-23](#the-maps-writes-go-through-our-server), approved on 2026-12-24: the map's writes go through our server |
+| [2026-12-17](#2026-12-17) | The app's new name is Lupa | [2026-12-19](#2026-12-19), Q1: it stays Fixline |
+| [2026-12-19](#2026-12-19), Q2 | Add the package for a launch screen | 2026-12-23, "Splash later": the launch screen waits for a real build of the app |
+| [2026-12-19](#2026-12-19), Q7 | The privacy policy gives Dhruv's name and an email | The name stayed. The contact is GitHub Issues, with no email, since 2026-12-21 ([where it's written down](PRIVACY.md#notes-for-maintainers-not-part-of-the-policy)) |
+
 ## 2026-10-28
 - **Continue in a new private repo, `dhruvsood12/snap311`.** Mirrored from `dhruvsood12/CalHacks` with every branch, the tag and the `val-logits` release. The old repo stays as it was at the end of the hackathon.
 - **Land the hackathon work as one PR (#1) with merge commits.** All nine branches merge cleanly in dependency order, and merge commits keep Nirvaan's and Krishang's authorship.
@@ -380,6 +407,7 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - 6. The old Convex deployment URL and name, in history only: left.
     - Correction (2026-12-23): it isn't an old deployment. It was the deployment the live map used that day, and its address was already public, so the live map was exposed. Keeping this repo private didn't protect it, and only moving the map to a new deployment did. Dhruv had agreed to leave it on that wrong description, so he was asked again.
     - Answered (2026-12-23): move it. Dhruv's words, relayed by the coordinator: "Move to a new address" (the coordinator's session), "Yes, pause then move (Recommended)" (the side chat) and "Yes, do all of it" (the lead's session). The map runs on a new deployment whose address was never committed, and the old one is closed. Deleting the old one needed its own yes, and Dhruv gave it the same day in the side chat, at 07:44Z: "Yes, after verify (Recommended)". The new map is verified. Only the step in the Convex dashboard is left, for Dhruv, by January 1 (`docs/STATUS.md`, Next, item 1).
+    - Done (2026-12-23): Dhruv deleted the old deployment. STATUS has it under V2 milestone, Live, and no longer under Next.
   - 7. The sealed split: making the repo public publishes the frozen test split. The one test-set evaluation was done on 2026-12-02, so this ends sealing for future evaluations, not for that result. Dhruv accepted this. The per-item test predictions, `reports/claude_baseline_predictions.csv` and its `_first20` file, go public with it.
   - 8. The two raw outputs with the home path (`reports/city_report_eval_run2.json:140` and `docs/evidence/v2/foundation/metro.txt:2`): kept byte for byte.
 
@@ -438,7 +466,7 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
     | `declines_ok` | At most 5% of the judged photos marked visible are answered `not_a_311_issue`, both with the marks as given and with two named rows counted as visible | The same 5%, counted only where a person saw a problem to report. See "Declined photos". |
     | `category_agreement_ok` | The category equals the val label on at least 67 of the 110 judged rows | The city evaluation's formula: Claude's score on these photos with no hint, minus 5 points. The writer is given the label, so it shouldn't do worse. |
     | `agency_exact` | The agency the model wrote is its category's line in `contracts/categories.json`, character for character, and empty for `not_a_311_issue`. No misses | It only has to copy a line. A model that can't do that can't be trusted to name the agency in `next_steps`. |
-    | `no_contacts` | No text field has a web address or phone number except sf311.org, 311 and 911. No misses | Nothing in the live San Francisco path removes one, so it would reach the resident. One is enough to send someone to a scammer. |
+    | `no_contacts` | No text field has a web address or phone number except sf311.org, 311 and 911. No misses | Nothing in the live San Francisco path removes one, so it would reach the resident. One is enough to send someone to a scammer. Note, 2026-12-24: since #252 a filter looks for it first. |
     | `no_other_agency` | `next_steps` names no San Francisco agency but the answer's own. No misses | It would send the resident to the wrong desk, and nothing in the live path catches it. |
     | `right_language` | No field is in the wrong language: title, description and next steps in the resident's, and two fields in English. No misses | A report that the resident can't read is no use to them. |
 
@@ -551,8 +579,49 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
     | False alarms | A flagged row always failed the run | Up to 3 rows with a misread word may be overruled in writing, for three word checks | Looser | An ordinary word can be read as a department. |
 - **Answered (2026-12-23): the launch screen waits, and there is no code of conduct.** Dhruv: "Splash later, no CoC". The launch screen waits for a real build of the app, because Expo Go on iPhone doesn't show a custom one. The repo gets no code of conduct.
 - **Issues #251 to #255 stay open and become public with the repo (2026-12-23): the coordinator's call, not Dhruv's.** The code shows the same gaps, and an issue's edit history keeps its old text. Moving the live map (`docs/STATUS.md`, Next, item 1) covers the exposure in #251. Dhruv has been told and can overrule this before the repo goes public.
+  - Note (2026-12-24): the move is now in STATUS under V2 milestone, Live.
+- **CI no longer runs on `main` after a merge: Dhruv** ("Yes, skip repeats", 2026-12-23).
+  - Why: GitHub charges for the minutes. By the coordinator's count since December 21, about a third of them went to runs on `main` that repeated what had just passed on the pull request.
+  - What changed: `.github/workflows/ci.yml` runs on pull requests, and on `main` only when someone starts it by hand (`workflow_dispatch`).
+  - What replaces those runs: a pull request merges only if its head contains the current `main`, merged in last, and the full local suite and CI have passed on that commit (`CONTRIBUTING.md`, Merge checklist). The merge then has the tree that was tested. Before each release tag, someone starts one run on `main` by hand (`docs/RELEASE.md`, Pre-deploy).
+  - What is lost: if a pull request merges without the current `main` in it, nothing on GitHub notices.
+
+### The map's writes go through our server
+- **APPROVED on 2026-12-24, first PROPOSED (2026-12-23) until Dhruv said yes to the deploy: the map's writes go through our server** ([#251](https://github.com/dhruvsood12/snap311/issues/251), [#323](https://github.com/dhruvsood12/snap311/pull/323)). The lead and the coordinator chose the design on December 23. The live map runs none of it until Dhruv agrees to the deploy. If Dhruv does, this replaces "leave the live map open" (2026-12-11), and each caller gets limits of their own, which 2026-12-03 had left out for the demo.
+  - What changes: the app sends each save and each +1 to our server. The server applies its limits, checks the request, rounds the point again and passes it to the map with a key that only the two of them hold. The map's public functions for saving and +1 then refuse every call.
+  - Why: the map's address is in every copy of the app, and the functions that the live map runs on December 23 take a write from anyone who has it. Their only limit, 20 saves and 60 +1s a minute, is one count for everyone. So a script could fill the map with false pins and keep everyone else from adding theirs. It couldn't read anything private that way.
+  - What else was considered (#323, alternatives):
+    - an identity or a token for each install: a script can make new ones;
+    - limits by IP address inside Convex: it gives no caller address that can be trusted;
+    - Apple's App Attest and Google's Play Integrity: they don't work in Expo Go;
+    - tighter shared limits: one script can still use them up for everyone;
+    - a Convex deploy key on our server, instead of a key that can only write to the map: it would give full control of the deployment.
+  - What it costs:
+    - Adding to the map needs our server. Looking at the map doesn't.
+    - A copy of the app from before the change can't add to the map any more.
+    - The server counts its limits in memory. A restart clears them, and two server processes would each count alone (`docs/HOSTING.md`).
+    - Many addresses together can still use up the limit for everyone. Then nobody can add until it clears, but the map can still be read.
+    - There is still no sign-in. A script that calls our server can add false pins within the limits (`serve/README.md`, "Live-map writes").
+  - **Approved by Dhruv on 2026-12-24** ([their answers of that day](#2026-12-24)). Deployed on 2026-12-24, without area names in San Francisco. The wording above is kept as it was proposed.
 
 ## 2026-12-24
+- **APPROVED (2026-12-24): the live map's deploy, the privacy policy's sentences, the v2.0.1 tag and three lines in `CLAUDE.md`.** Dhruv gave these answers at 07:00 UTC. The head session read them in the transcript.
+  - **The live map goes out:** "Yes, with SF names (Recommended)". That option also said: "If the test lookup fails, the version without these names goes up." It did fail (next entry), so this yes covers the version that went out. The map's writes go through our server (#251), and its demo reports are marked (#333).
+    - **How the deploy went:** it was held up from 08:02 to 10:28 UTC. The auto mode check blocked the command in the lead's session, until Dhruv approved it there: "Yes, deploy now (Recommended)".
+    - The check of San Diego's area names came back empty twice, because the Mac was very busy. After that they were switched on, and a test entry got its name.
+  - **The new sentences in the privacy policy:** "OK as written (Recommended)". The one on the San Francisco lookup was among them. It isn't used, because the map went out without those names.
+  - **The tag and the release of v2.0.1:** "Yes, once it's done (Recommended)". The question named a short list:
+    - the live map's checks after its deploy;
+    - the late 911 alert on Android (#317). The coordinator's ruling: it's checked with TalkBack (#305), and the emulator is enough, because it runs the real TalkBack;
+    - Dhruv hearing VoiceOver read the 911 warning on their iPhone (#305).
+  - **Three outdated lines in `CLAUDE.md`:** "Yes, all three (Recommended)". They were corrected in `8415ba1`: the list of the server's routes, a line number that had moved, and what happens without `CLASSIFIER`.
+- **DECIDED (2026-12-24): the live map goes out without area names in San Francisco.** The limit for the test lookup was 1.7 s. Two lookups at the city's open-data service took 2.01 s, without a name, and 1.83 s, with one.
+  - **The cause isn't known.** A paid evaluation was using the same network at that time. Nobody has checked whether that made the lookups slow.
+  - **What it means:** no report added in the app gets an area name yet, because only San Francisco reports can be added to the map. #306 stays open, and moved from the v2.0.1 milestone to "Later".
+  - **What it needs now:** a faster lookup or a longer limit, a new yes from Dhruv for the lookup, and the sentence about it in the privacy policy. Dhruv approved that sentence on this day. Whether it needs a yes again is open.
+- **DECIDED (2026-12-24): #339 has to be fixed before Los Angeles and San Diego reports are turned on.** This is the coordinator's condition.
+  - **Why:** outside San Francisco, the server refuses Claude's whole answer if its text has something like a web address or a phone number in it (`_write_report` in `serve/claude_report.py`). If that answer warned of an emergency, the warning is lost with it.
+  - **It comes on top of what was needed already:** a pass in run 3 of the evaluation, which is on hold, Dhruv's own reading of its answers, the switch-on steps under "FAILED (2026-12-21): the report-writer eval", and Dhruv's yes.
 - **San Francisco reports lose web addresses and phone numbers before the resident reads them (#252).** The rules are the coordinator's. The code is `filter_sf_report` in `serve/claude_report.py`, and its tests are in `serve/tests/test_sf_contacts.py`.
   - **Why.** A sign, a sticker or the note can carry a scam number or address, and Claude may repeat it. Until now nothing on the San Francisco path took it out. The app's own link was never at risk, because it is fixed in the code.
   - **Never refused.** The writer for other cities refuses a whole report over one contact. In San Francisco that would let one sticker on a pole stop every report about that pole, warnings of danger included.
@@ -583,13 +652,20 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **How often it cuts.** Never in the San Francisco answers committed outside `reports/`: the example in `contracts/examples/`, the two real reports the README has shown, the app's mock report for all 17 categories, and the made-up good and danger answers in `eval/tests/test_sf_report_checks.py`. In one of those a missing space was added. That is no estimate for real photos. The second San Francisco check will store each answer before and after the filter.
   - **The evaluation of December 2026 measures the answer before this step.** The registered run (2026-12-23) uses a commit without the filter, and `eval/sf_report_eval.py` looks for contacts in Claude's own words. A contact it finds there is one this filter gets to see, not one a resident would read. If that script ever runs on code with the filter, its contact, agency and language rules still judge Claude's own words, but its 911 rule and the text its reader sees come after the filter.
   - **The request to Claude is unchanged,** byte for byte. The note still reaches Claude as typed.
+  - **The server keeps no word of the report afterward.** The filter reads the answer and the address word by word, so it empties its caches when it ends, as the check for the other cities does (#328).
+  - **v2.0.1 and earlier releases don't have the filter.**
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the open Dependabot alert on `plist` in Expo's build tooling (#292; the first scan's 11 are all fixed, `docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
+  - Note (2026-12-24): GitHub withdrew the `plist` alert. Six newer ones are open (`docs/STATUS.md`, Known limitations, security).
 - Open with Dhruv: the read of run 2's 119 answers (2026-12-23). Until it is done, run 2 has no final result.
 - Deferred past v1 (2026-12-17): the Gradle download for an Android dev build, a server-side `reports:save` dedupe, react-native 0.88.2, and the ring merge pass (`docs/STATUS.md`, Deferred past v1).
 - V2, open with Dhruv:
+  - **Note, December 24, 2026: only the first of these three is still open.** The back end has merged, so the moment for the second has passed. Everything in the third has an answer:
+    - the name: [2026-12-19](#2026-12-19), Q1;
+    - the direction, the city tiers, the `/report` cap, and the export and backfill: [2026-12-17](#2026-12-17). The export and the backfill were done on December 21 ([STATUS](STATUS.md#live));
+    - the policy's name and contact: Dhruv's name and GitHub Issues ([PRIVACY](PRIVACY.md#notes-for-maintainers-not-part-of-the-policy)).
   - the governance patch (he applies it; removed from the tree on 2026-12-21 before the public flip, still at `3e27707`; the CLAUDE.md lines are in `docs/STATUS.md`, Next);
   - a check of the CI minutes billing before the backend PRs;
   - Gate 1, after the mockups and the city research: the name, the direction, the city tiers, the `/report` cap for the device checks, the Convex export and backfill, and the operator name and contact for the privacy policy.
@@ -624,5 +700,6 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
     - `pass` covers every scenario at once: Los Angeles, San Diego, two listed California cities and one unincorporated area.
   - The switch-on steps, for a future passing run only (none applies now):
     - Must-land rows 12 and 14 (`docs/V2-MUST-LAND.md`) hold before the value changes.
+    - Note (2026-12-24): #339 has to be fixed too, must-land row 23 ([2026-12-24](#2026-12-24)).
     - When a city's writer is turned on, the next app release adds "writes the report" to that city's coverage row in `mobile/src/coverage.ts`. The coverage rows are static (the coordinator's ruling), and today only San Francisco's says it.
   - Order: #217 merges after #211 and after #259, which commits `reports/city_report_eval.json` and its records file unchanged, with its tests rerun on main.

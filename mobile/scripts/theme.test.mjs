@@ -188,7 +188,7 @@ test('the design lane files use plain punctuation, not a middle dot, between par
   }
   assert.deepEqual(dots, []);
   const map = source(join('app', '(tabs)', 'map.tsx')).replace(/\s+/g, ' ');
-  assert.ok(map.includes("{plural(reports, 'report', 'reports')} in </Text>"), 'the totals read "7 reports in 5 places"');
+  assert.ok(map.includes('{totalsNoun(tally)} in </Text>'), 'the totals read "7 reports in 5 places"');
 });
 
 test('the V2 palette: raspberry tint, a black primary button that turns white in dark mode, and secondary text at 4.5:1', () => {

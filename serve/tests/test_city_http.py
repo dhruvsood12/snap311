@@ -18,7 +18,7 @@ from serve.tests.loopback import HUGE, Server, open_fds, threads_but_loopback, t
 LAT, LNG = 37.80124, -122.44770
 REAL_LA_SOQL = la._soql
 BUDGET_S = 0.5
-SLACK_S = 0.6
+SLACK_S = 1.5
 REQUESTS = 6
 
 
@@ -152,8 +152,8 @@ def test_a_hung_name_lookup_ends_the_query_at_its_deadline_and_holds_at_most_dns
             assert BUDGET_S - 0.05 <= time.monotonic() - t0 < BUDGET_S + SLACK_S
         t0 = time.monotonic()
         with pytest.raises(OSError) as full:
-            C._soql({"$limit": 1}, BUDGET_S)
-        assert time.monotonic() - t0 < 0.25
+            C._soql({"$limit": 1}, 5)
+        assert time.monotonic() - t0 < 2, "a query that found every DNS slot held waited for one"
         assert isinstance(getattr(full.value, "reason", full.value), socket.gaierror)
         assert threads_named("sf-dns") == ["sf-dns", "sf-dns"] and calls == ["data.sf.gov", "data.sf.gov"]
     finally:

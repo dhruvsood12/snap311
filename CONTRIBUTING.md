@@ -54,11 +54,14 @@ Start the branch name with `feat/`, `fix/`, `chore/` or `docs/`, and keep to one
 |---|---|
 | **No direct pushes to `main`.** Everything goes through a PR. A Claude session merges its own PR once the merge checklist below passes; Dhruv is not asked per merge. | A PR is the record of what changed and how it was checked. |
 | **CI must be green** (`guards`: data audit, guardrails, syntax, `eval/` and `serve/` tests; `convex` and `mobile`: type checks and tests). The app isn't run on a device in CI, so app PRs attach a simulator or device recording. | Machines catch secrets, leakage and broken schemas. |
+| **The head contains the current `main`,** merged in last, when the PR merges. | Nothing tests `main` after a merge, so what merges has to be exactly what was tested. |
 | **Merge commits only:** `gh pr merge <n> -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit <tested sha>`, one PR per command. Never squash or rebase, and update a branch with `git merge origin/main`. | Every commit keeps its author, including the hackathon team's, and nothing is rewritten. |
 | **If `main` breaks:** revert the offending PR first, then debug. | A working `main` comes before the fix. |
 | **Never:** force-push, rewrite `main` history, enable auto-merge, or merge with failing CI "just this once". | |
 
 ## Merge checklist (every PR, before merging)
+CI runs on pull requests, not on `main` after a merge ([docs/DECISIONS.md](docs/DECISIONS.md), 2026-12-23). So the head commit has to contain the current `main`, merged in last, and steps 1 to 3 have to have passed on that commit. If `main` moves before the PR merges, merge it in and start again from step 1.
+
 1. **Full local suite** on the head commit:
    - `python3 scripts/verify_data.py`
    - `python3 scripts/guard_repo.py`
@@ -71,11 +74,13 @@ Start the branch name with `feat/`, `fix/`, `chore/` or `docs/`, and keep to one
    - It records the head SHA when it starts and reports whether the tree is clean. Only a clean-tree PASS counts for this step.
    - It always runs both tsc checks. They run alongside the slower selftest and pytest, so they add little time, and every PASS includes both of them. Before tsc it runs `npm ci --offline` when `node_modules/.package-lock.json` is missing or older than `package-lock.json`, so the packages have to be in the local npm cache.
    - From a worktree it falls back to the main checkout's `artifacts/` and `.venv/`. Otherwise, set `PYTHON` to an env with torch and timm. The table says when the real-model tests will skip.
-   - On a clean tree whose exact contents already passed, it reuses that result instead of running again. The environment must match too: the Python interpreter and its package versions, the installed npm packages, Node, npm, jq and perl, the `MODEL_*`, `PYTHON*`, `CHECK_*`, `CLASSIFIER`, `TRUST_*` and `SNAP311_*` variables, and the model artifact files. A run where the real-model tests skipped is never reused. The output names the commit and time of the run that happened and ends in `RESULT: PASS (cached)`, which counts like a fresh PASS. `--no-cache` forces a run. This makes step 5 instant when the PR was up to date with `main`, because the merge commit then has the head's tree.
+   - On a clean tree whose exact contents already passed, it reuses that result instead of running again. The environment must match too: the Python interpreter and its package versions, the installed npm packages, Node, npm, jq and perl, the `MODEL_*`, `PYTHON*`, `CHECK_*`, `CLASSIFIER`, `TRUST_*` and `SNAP311_*` variables, and the model artifact files. A run where the real-model tests skipped is never reused. The output names the commit and time of the run that happened and ends in `RESULT: PASS (cached)`, which counts like a fresh PASS. `--no-cache` forces a run.
 2. **Independent review** of the diff by a fresh agent: the `reviewer` subagent, plus `security-reviewer` for `serve/` or anything touching keys, network or uploads. Fix blockers and re-review.
 3. **CI green** on that head commit.
-4. **Merge** with `gh pr merge <n> -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit <sha>`, one PR per command. Never delete a branch that another open PR is based on.
-5. **Re-run the suite on `main`.** If it breaks, revert via a PR.
+4. **Merge.** Right before it, `git fetch origin main && git merge-base --is-ancestor origin/main <sha>` has to succeed: it fails if `main` has moved. Then `gh pr merge <n> -R dhruvsood12/snap311 --merge --delete-branch --match-head-commit <sha>`, one PR per command. Never delete a branch that another open PR is based on.
+5. **Check that `main` is what you tested.** After `git fetch origin main`, `git rev-parse '<sha>^{tree}' 'origin/main^{tree}'` prints the same line twice. If it doesn't, run the suite on `main`, and revert via a PR if it breaks.
+
+If something reaches `main` another way, as when Dhruv edits `CLAUDE.md` there (`65486d1`), start one CI run on `main` by hand: `gh workflow run ci.yml -R dhruvsood12/snap311 --ref main`.
 
 Dhruv still decides model, calibration and test-set questions, Anthropic spend, and anything public or destructive. Those are asked, not merged around.
 
@@ -83,7 +88,7 @@ Dhruv still decides model, calibration and test-set questions, Anthropic spend, 
 The deny rules in `.claude/settings.json` and the guards in `.claude/hooks/` enforce the sealed test set, secrets, no pushes to `main`, no history rewrites and the guard before each commit, for every Claude session in this checkout. They are a speed bump, not a seal: a script can still open any file, so `guard_repo.py` in CI and the committed ledger line remain the real checks. Changes to these files go through a PR and need Dhruv's explicit instruction. The full working rules are in [CLAUDE.md](CLAUDE.md).
 
 ## Branch protection
-GitHub enforces branch protection on a private repository only on paid plans (GitHub Pro is free with the Student Developer Pack), and on a public one for free. Until it is on, the rules above hold by convention, the Claude hooks, and a local `.git/hooks/pre-push` that refuses pushes to `main`. When it is available (GitHub, Settings, Rules, Rulesets for `main`): require a pull request, require the `guards`, `convex` and `mobile` checks, and block force pushes and deletions.
+GitHub enforces branch protection on a private repository only on paid plans (GitHub Pro is free with the Student Developer Pack), and on a public one for free. Until it is on, the rules above hold by convention, the Claude hooks, and a local `.git/hooks/pre-push` that refuses pushes to `main`. When it is available (GitHub, Settings, Rules, Rulesets for `main`): require a pull request, require the `guards`, `convex` and `mobile` checks, require branches to be up to date before merging, and block force pushes and deletions. Until then, only step 4 of the merge checklist stops a merge without the current `main`: the merge guard doesn't look for it.
 
 ## Things that don't belong in git
 | Thing | How |

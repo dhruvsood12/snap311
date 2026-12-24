@@ -69,6 +69,10 @@ V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, co
 - SF (v1) runs neither check and never refuses a contact. `filter_sf_report` cuts from its text what `contact_tokens`
   finds, except San Francisco's own address, and leaves a note. It never cuts into an emergency: there a field is
   whole or it is fixed words. The request to Claude is v1's, unchanged.
+- This module keeps no word of a request or an answer once the report is out (issue #328). The three functions that
+  read such text word by word, redact_contacts, contact_tokens and explained_sf_report, empty their caches when they end
+  (_forgets). Report has cache_strings=False, without which pydantic keeps each string under 64 characters that it
+  reads, such as a title. Report's docstring is part of what Claude is sent, so that note is here.
 - Packs are read on first use (`PACKS`), so a pack that cannot be read never breaks import or SF.
 """
 from __future__ import annotations
@@ -90,7 +94,7 @@ from string import Template
 from types import SimpleNamespace
 from typing import Any, NamedTuple
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from serve import overrides
 
@@ -206,6 +210,7 @@ Category = Enum("Category", {l: l for l in LABELS + [NOT_311]}, type=str)  # typ
 
 class Report(BaseModel):
     """Pydantic mirror of contracts/report.response.schema.json minus `claude_model` (filled by us)."""
+    model_config = ConfigDict(cache_strings=False)
     category: Category = Field(description="One of the 17 labels, or not_a_311_issue")  # type: ignore[valid-type]
     agrees_with_classifier: bool
     agency: str = Field(description="primary agency for category, exactly as listed; empty for not_a_311_issue")
@@ -822,6 +827,20 @@ HOUSE_RANGE_RE = re.compile(r"\d{4,6} ?- ?\d{4,6}")
 HALF_HOUSE_RE = re.compile(r"(?<=\d)[ -]1/2$")
 
 
+def _forgets(check):
+    """check, with the caches its text goes through emptied when it returns or raises, so no word or character of a note,
+    an address or an answer stays in them. They only have to help within one text, where a flood repeats itself. A check
+    that runs at the same time in another thread may lose its entries early, and empties what it adds later itself."""
+    @functools.wraps(check)
+    def forgetful(*args, **kwargs):
+        try:
+            return check(*args, **kwargs)
+        finally:
+            for cached in (_dot_like, _number_word, _is_tld, _label_key):
+                cached.cache_clear()
+    return forgetful
+
+
 @functools.lru_cache(maxsize=4096)
 def _dot_like(c: str) -> bool:
     """Whether c, one character of _normal's copy, stands for a dot. By its Unicode name, read up to any
@@ -1403,6 +1422,7 @@ def _hits(text: str, names: tuple[str, ...] = (), address: str | None = None) ->
             + [hit(copy, index, a, b, "words") for a, b in _spelled_spans(copy, text, index)])
 
 
+@_forgets
 def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, address: str | None = None) -> dict[str, list[str]]:
     """{"urls": [...], "phones": [...]}: every URL-like and phone-like piece of text. Any hit in the
     model's free text fails another city's report closed, and is cut from a San Francisco one
@@ -1551,6 +1571,7 @@ def _ends_sentence(blank: str, a: int, tld: bool) -> bool:
     return not blank[a + 1].isupper() or blank[a + 2].islower()
 
 
+@_forgets
 def redact_contacts(text: str, address: bool = False) -> str:
     """Resident text for the v2 prompt with every URL-like or phone-like piece replaced by REDACTED, so
     it cannot come back in the model's answer. The pieces are found on _normal's copy and cut out of
@@ -2010,6 +2031,7 @@ def filter_sf_report(report: dict[str, Any], request: dict[str, Any],
     return explained_sf_report(report, request, context)[0]
 
 
+@_forgets
 def explained_sf_report(report: dict[str, Any], request: dict[str, Any],
                         context: dict[str, Any] | None = None) -> tuple[dict[str, Any], dict[str, str]]:
     """(filter_sf_report's answer, why each text field that lost words did). In an emergency each of these fields has the
@@ -2295,10 +2317,16 @@ def _body(request: dict[str, Any], parsed, resp, agency: str) -> dict[str, Any]:
 
 
 def _checked(out: dict[str, Any]) -> dict[str, Any]:
+    """out, once it matches the contract and UTF-8 can encode it. The reply's JSON can hold a lone surrogate, in the
+    model's name for one, and the API would answer 500 when it encoded that. The error is raised after the encoding error
+    is dropped, not from it, because that one holds the text."""
     errors = validate_response(out)
     if errors:
         raise ReportError("report does not match contract: " + "; ".join(errors))
-    return out
+    with contextlib.suppress(UnicodeEncodeError):
+        json.dumps(out, ensure_ascii=False).encode()
+        return out
+    raise ReportError("the report has text that UTF-8 cannot encode")
 
 
 def _draft_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any], client,
