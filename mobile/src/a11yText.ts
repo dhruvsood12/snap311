@@ -210,7 +210,7 @@ export function matchesText(count: number) {
 }
 
 export function addressFoundLabel(address: string | null, city: string) {
-  return `${address ?? ''}, ${city}. Use this address`;
+  return `${[address, city].filter(Boolean).join(', ')}. Use this address`;
 }
 
 export function addressNotFoundLabel(query: string) {

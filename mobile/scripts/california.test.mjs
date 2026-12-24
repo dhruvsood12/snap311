@@ -87,6 +87,12 @@ async function report(t, { at = null, take = 'Take photo', photo = null } = {}) 
     text: () => shownText(live.html()),
     names: () => labels(live.html()),
     has: (label) => live.idOf(label) !== null,
+    row(label) {
+      const html = live.html();
+      const at = html.indexOf(`data-label="${label}"`);
+      assert.ok(at > 0, `no row called ${label}`);
+      return shownText(html.slice(html.indexOf('>', at) + 1, html.indexOf('</div>', at))).replace(' ,', ',');
+    },
     async press(label) {
       live.press(label);
       await hear();
@@ -160,6 +166,30 @@ test('Report, typed addresses: each match shows its city, an Oakland one is used
   const request = screen.identify();
   assert.deepEqual([request.lat, request.lng, request.address, request.source], [...OAKLAND, '300 Lakeside Dr', 'typed']);
 });
+
+for (const [typed, at, place, shown, why] of [
+  ['Lake Merritt, Oakland', OAKLAND, { city: 'Oakland', subregion: 'Alameda County' }, 'Lake Merritt, Oakland', 'the text ends with the city'],
+  ['1 Main St, Oakland, CA 94612', OAKLAND, { city: 'Oakland', subregion: 'Alameda County' }, '1 Main St, Oakland, CA 94612', 'a state and a ZIP code after it change nothing'],
+  ['673 Grove Way, Alameda County', [37.6786, -122.0964], { city: null, subregion: 'Alameda' }, '673 Grove Way, Alameda County', 'the same for a county'],
+  ['200 N Spring St, Los Angeles', LA, {}, '200 N Spring St, Los Angeles', 'the same in the three cities'],
+  ['Lake Merritt', OAKLAND, { city: 'Oakland', subregion: 'Alameda County' }, 'Lake Merritt, Oakland', 'no city typed, so the row adds it'],
+  ['200 Oakland Ave', OAKLAND, { city: 'Oakland', subregion: 'Alameda County' }, '200 Oakland Ave, Oakland', 'a street named after the city is not the city'],
+  ['2121 Mission St, SF', SF, {}, '2121 Mission St, SF, San Francisco', 'a short name is spelled out'],
+  ['12 Main St, Oakland', [37.7652, -122.2416], { city: 'Alameda', subregion: 'Alameda County' }, '12 Main St, Oakland, Alameda', 'the map found another city, and the row says which'],
+]) {
+  test(`Report, "${typed}": the match reads "${shown}", on screen and for a screen reader, and the address goes on as typed`, async (t) => {
+    table = { [typed]: [at] };
+    names = { [at]: place };
+    const screen = await report(t, {});
+    await screen.type(typed);
+    const label = `${shown}. Use this address`;
+    assert.deepEqual(screen.names().filter((name) => name.endsWith('Use this address')), [label], why);
+    assert.equal(screen.row(label), shown, why);
+    await screen.press(label);
+    const request = screen.identify();
+    assert.deepEqual([request.lat, request.lng, request.address, request.source], [...at, typed, 'typed']);
+  });
+}
 
 test('Report, typed text that is no address: a city or county name alone, a place outside California, and text nothing matches', async (t) => {
   table = { Oakland: [OAKLAND], 'Alameda County': [OAKLAND], '123 Virginia St Reno': [RENO], 'Qqqq Zzzz 9999': [RENO] };
