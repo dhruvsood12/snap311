@@ -1,6 +1,6 @@
 # Fixline: architecture
 
-How Fixline is put together, checked against the code at `e263803` (December 24, 2026), at `aedb58a` for the last two rows of [What fails closed](#what-fails-closed-and-what-fails-open), and at FILL (the deployed commit) for the live map. The reasons and the costs are under [Why it's built this way](#why-its-built-this-way). What a resident sees and how to run it are in the [overview](OVERVIEW.md).
+How Fixline is put together, checked against the code at `e263803` (December 24, 2026), and at `aedb58a` for the last two rows of [What fails closed](#what-fails-closed-and-what-fails-open). The reasons and the costs are under [Why it's built this way](#why-its-built-this-way). What a resident sees and how to run it are in the [overview](OVERVIEW.md).
 
 ## The parts
 | Part | What it does | Where |
@@ -50,9 +50,9 @@ Each category was measured before it was switched on: [Los Angeles](evidence/v2/
 The Anthropic key stays on the server. The server sends it only to Anthropic's own address, or to this computer in a test, and follows no redirect ([serve/overrides.py](../serve/overrides.py)). The [privacy policy](PRIVACY.md) says the same to residents, with the code behind each sentence.
 
 ## What the public map stores
-The live map has run this since FILL (date).
+The live map has run this since FILL (date). [CHECK deploy]
 
-- **Stored:** the category and agency, the point rounded to three decimals (about 100 m), how the location was found, the report's language, how the category was chosen (the model's top guess and confidence, the resident's pick, whether Claude agreed, and the model version), the number of open city reports nearby, the time, a +1 count and, if one was found, the name of the area near the point. Our server finds that name ([area_name.py](../serve/area_name.py)), only for the cities `MAP_AREA_CITIES` turns on, and the map checks it again ([areaName.ts](../convex/functions/areaName.ts)). Today that is San Diego only. Only San Francisco reports can be added to the map, so no entry made in the app has a name yet ([#306](https://github.com/dhruvsood12/snap311/issues/306)).
+- **Stored:** the category and agency, the point rounded to three decimals (about 100 m), how the location was found, the report's language, how the category was chosen (the model's top guess and confidence, the resident's pick, whether Claude agreed, and the model version), the number of open city reports nearby, the time, a +1 count and, if one was found, the name of the area near the point. Our server finds that name ([area_name.py](../serve/area_name.py)), only for the cities `MAP_AREA_CITIES` turns on, and the map checks it again ([areaName.ts](../convex/functions/areaName.ts)). Only San Diego can be turned on today, and only San Francisco reports can be added to the map, so no report added in the app has a name yet ([#306](https://github.com/dhruvsood12/snap311/issues/306)).
 - **Shown to anyone:** the category, its work group, the rounded point, the day, the +1 count, a demo mark on an entry we made up and, when one is stored, the area name ([publicReport](../convex/functions/reports.ts)). There is a city field too, but the app doesn't fill it yet.
 - **Refused or dropped:** encampment reports are refused, and so is a save that claims to be one of our demos. An address or a title is dropped if one is sent.
 - **Kept for 90 days:** the entries. Older ones are hidden, and a daily job deletes them ([crons.ts](../convex/functions/crons.ts)). The deletion is on for the live map ([STATUS](STATUS.md#live)) and off by default in a fresh copy (`RETENTION_ENABLED`).
@@ -96,7 +96,7 @@ No alternative is on record.
 - **Evidence:** decisions of [December 17](DECISIONS.md#2026-12-17) and [December 19](DECISIONS.md#2026-12-19), [the test that replays the attack](../convex/tests/locationOracle.test.ts).
 
 ### What's added to the map goes through our server
-- **Why:** the map's address is in every copy of the app. Until FILL (date) that was enough to write to the map, so a script could add false pins and use up the one limit that everyone shared.
+- **Why:** the map's address is in every copy of the app. Until FILL (date) that was enough to write to the map, so a script could add false pins and use up the one limit that everyone shared. [CHECK 2]
 - **Cost:** adding to the map needs our server. Its limits are in memory, so a restart clears them. Many callers together can still use them up for everyone. There is no sign-in, so a script can add false pins within them. The other open gaps are in [SECURITY.md](../SECURITY.md#not-protected-yet).
 - **The alternatives, and the rest:** [decision](DECISIONS.md#the-maps-writes-go-through-our-server), [tests](../serve/tests/test_map_write.py).
 

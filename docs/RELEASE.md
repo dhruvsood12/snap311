@@ -245,7 +245,7 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request, which contains #323 and has been live since FILL (date), and after it the one that brings the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request, which contains #323, and after it the one that brings the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
 
 **Only some of the changes to the app's screens listed here have been seen on a device,** and only on the iPhone Simulator (#332): the Call 911 card and the late 911 alert, taps on map pins, the cards of demo reports and the map's key folding when a card opens ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)), and Los Angeles and San Diego without *Write my report*. The rest rests on tests and reviews. What a screen reader says is still open.
 
@@ -275,13 +275,13 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
 - **Accessibility.** #308: the README and STATUS say that the redesigned app doesn't meet WCAG 2.1 AA yet.
 
 ### The live map
-**Live since FILL (date), from FILL (commit).** What was checked after the deploy, and the results, are in [STATUS](STATUS.md#live). The live map's pull request brings:
+**Live since FILL (date), from FILL (commit).** [CHECK deploy] What was checked, and the results, are in [STATUS](STATUS.md#live). The live map's pull request brings:
 - **Writes go only through Fixline's server (#251).** The map takes one only with a key that the server holds, so its address alone no longer lets anyone add a pin or a +1. The server limits each caller and all callers together ([serve/README.md](../serve/README.md), Live-map writes).
 - **What that doesn't stop:** a script that calls the server directly can still add false pins, within those limits. There is still no sign-in.
 - **A repeated Add to map or +1 counts once,** so a retry after a lost connection can't add a second pin.
 - **An older copy of the app can't add to the map any more.** It says that the map can't take the report.
-- **An entry can name the area it is near (#306, #320),** for people who can't see the map. It is on for San Diego only. Only San Francisco reports can be added to the map, so no new report gets a name, and #306 isn't in v2.0.1.
-- **The map marks its 7 demo reports (#333).** Their cards say that Fixline made them up, and the list, the pin names and the totals call them demo reports. A demo never shares a pin with a real report, and its card has no +1 and no *Report it too*. The iPhone Simulator has shown it, with made-up places (#332). The live map has it since FILL (date): FILL (whether all 7 came back marked demo).
+- **An entry can name the area it is near (#306, #320),** for people who can't see the map. It is off until `MAP_AREA_CITIES` turns a city on, and only San Diego can be turned on today. Only San Francisco reports can be added to the map, so no entry made in the app gets a name that way.
+- **The map marks its 7 demo reports (#333).** Their cards say that Fixline made them up, and the list, the pin names and the totals call them demo reports. A demo never shares a pin with a real report, and its card has no +1 and no *Report it too*. The iPhone Simulator has shown it, with made-up places (#332). On the live map, all 7 have carried the mark since FILL (date). [CHECK 1]
 - **For whoever runs the server:** set `MAP_CONVEX_URL` and `MAP_WRITE_KEY`, or Add to map and +1 answer 503. `npm run seed:clear` no longer deletes the map's demo reports (#296).
 
 ### For whoever runs the server
