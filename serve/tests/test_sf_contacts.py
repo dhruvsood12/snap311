@@ -351,7 +351,7 @@ MISSING_SPACES = [
     ("Call 311.Then wait.", "Call 311. Then wait."), ("请打开SF311.然后提交。", "请打开SF311. 然后提交。"),
     ("Hay un cable caído en la acera.No lo toque.", "Hay un cable caído en la acera. No lo toque."),
     ("Cable eléctrico roto con chispas.No se acerque.", "Cable eléctrico roto con chispas. No se acerque."),
-    ("电线掉在人行道上.请勿触碰", "电线掉在人行道上. 请勿触碰"), ("电线掉落\uff0e不要靠近。", "电线掉落\uff0e 不要靠近。"),
+    ("电线掉在人行道上.请勿触碰", "电线掉在人行道上. 请勿触碰"), ("电线掉在人行道上.请勿触碰/靠近。", "电线掉在人行道上. 请勿触碰/靠近。"), ("电线掉落\uff0e不要靠近。", "电线掉落\uff0e 不要靠近。"),
     ("A live wire is down.Do not touch it.", "A live wire is down. Do not touch it."), ("A wire is down.Do NOT touch it.", "A wire is down. Do NOT touch it."),
     ("Keep away.Call 911 now.", "Keep away. Call 911 now."), ("1.Call 911 now. 2.Keep away.", "1. Call 911 now. 2. Keep away."),
     ("A wire fell.Live wires kill.", "A wire fell. Live wires kill."), ("Wire down at 16th St.Do not touch it.", "Wire down at 16th St. Do not touch it."),
@@ -653,6 +653,7 @@ def test_a_filter_that_fails_on_any_other_report_shows_no_unchecked_text(monkeyp
 
 def test_a_text_that_never_settles_is_replaced_and_the_report_is_not_refused(monkeypatch):
     monkeypatch.setattr(R, "_sf_edits", lambda text, *gate: ([(0, 1)], [], set()))
+    assert R._without_contacts("A light is out.", note("en")) == (note("en"), True)
     body = filtered()
     assert body["description"] == body["title"] == note("en") and body["next_steps"] == f"{note('en')}\n\n{R.SF_WORDS['en']['advice']}"
     monkeypatch.setattr(R, "_sf_edits", lambda text, *gate: ([], [], {0}))
