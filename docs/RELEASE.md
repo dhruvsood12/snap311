@@ -239,7 +239,7 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request, which contains #323, and after it the one that brings the server fixes for #302, #315, #322 and #328, called "the server fixes" below. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request, which contains #323, and after it the one that brings the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
 
 **Only some of the changes to the app's screens listed here have been seen on a device,** and only on the iPhone Simulator (#332): the Call 911 card and the late 911 alert, taps on map pins and the cards of demo reports ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)), and Los Angeles and San Diego without *Write my report*. The rest rests on tests and reviews. Two things are still open: whether a bubble shows over a tapped pin, because each one was behind its card, and what a screen reader says.
 
@@ -255,7 +255,8 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
   - pins have a name for screen readers on iPhone;
   - the list says how long ago a report was added;
   - at the largest text, a place card's details and buttons can be reached again (#307).
-  - **Two faults seen on Dec 24 on the iPhone Simulator:** with the map's key open, a tapped pin hides the whole map behind its card (#335), so press *Hide key* first. And a place's own pin is usually hidden behind its card (#336).
+  - **After #318: opening a place card folds an open key (#335),** so the map stays visible above the card, and the key comes back when the card closes. Before, the card hid the whole map. It's fixed in code, and not seen on a device yet. On a phone as small as 360 x 640 the card may still cover the map.
+  - **Still open:** a place's own pin is usually hidden behind its card (#336).
 - **Report and Result.** #330: Back closes an open category list and keeps the written report. Screen readers now hear why a report failed. Long language names no longer break inside a word.
 - **San Francisco's reports.** #295: the prompt no longer tells Claude to turn down problems on private property. No evaluation has tested that on Claude Opus 5.5.
 - **The privacy policy.**

@@ -9,7 +9,7 @@ Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`,
 
 **What v2.0.1 is** (settled by the coordinator on Dec 23; at 21:50 UTC Dhruv hadn't said yes to the tag yet): the fixes merged since v2.0, plus the live map's write protection, area names and the mark on its demo reports. Its milestone held four issues then: #251, #306, #332 and #333. #335 joined them on Dec 24. Another 33 moved to a milestone called "Later", because they can wait. The release notes name the limits people should know (#240, #243, #252 and #319).
 
-- **Merged since v2.0:** 33 pull requests up to #330, and then the live map's, which contains #323. The one that brings this page adds four server fixes: #302, #315, #322 and #328. `docs/RELEASE.md`, Since v2.0, says what they all change. None of them is in a release.
+- **Merged since v2.0:** 33 pull requests up to #330, and then the live map's, which contains #323. The one that brings this page adds four server fixes, #302, #315, #322 and #328, and one on the map, #335. `docs/RELEASE.md`, Since v2.0, says what they all change. None of them is in a release.
 - **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). As of Dec 23 it has no committed result.
 - **Open pull requests at 21:50 UTC, both drafts:**
   - #323: the server half of the live map's write protection (#251). Its commits merge with the live map's pull request.
@@ -21,7 +21,7 @@ Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`,
    - **The demo mark (#333) is built and tested in code.** The map's 7 demo reports say that Fixline made them up, never share a pin with a real one, and have no +1 and no *Report it too*. The iPhone Simulator showed that on Dec 24, with made-up places (Release, below).
    - **After the deploy come the live map's own checks,** its write protection among them (#251).
 2. **What is left of the 911 checks on devices** (#305, #317): the late alert on Android, VoiceOver and TalkBack reading the Call 911 card, and a spot check of the card and the late alert on the final version. VoiceOver needs a real iPhone, because the Simulator doesn't have it. The iPhone Simulator has shown the rest, all but the alert over the camera ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)).
-3. **#335: with the map's key open, a tapped pin hides the whole map behind its card.** Seen on Dec 24 on the iPhone Simulator. Nothing is lost, and *Hide key* before the tap avoids it.
+3. **Pictures of #335's fix on the iPhone Simulator.** On Dec 24 it showed that with the map's key open, a tapped pin hid the whole map behind its card. The pull request that brings this page has the fix: the key folds when a card opens, and comes back when it closes. It's fixed in code, and not seen on a device yet.
 4. **One look at #318's map pins on the iPhone Simulator:** that no bubble shows over a tapped pin. The four taps passed on Dec 24, but every tapped pin was behind its card. A pin near the top of the map would stay in view.
 5. **The header check for #322,** on iOS and Android: that the app sends neither `Origin` nor `Sec-Fetch-Site`. The API now refuses requests by these two.
 
@@ -99,7 +99,8 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
 - **Fixed since then, by the pull request that brings this page:** #302, #315, #322 and #328. #322 closes once a device check, on iOS and Android, has shown that the app sends neither `Origin` nor `Sec-Fetch-Site`, the two headers its check reads. What it can't see, a plain GET to an `http` address, goes with #255.
 - **Closed since 13:41 UTC:** #304 (#321), #317 (#325), #324 (#327) and #305 (#330).
 - **Ones that touch v2.0's wording:** #248 (the README's screens are v2.0's since #290; the Los Angeles one is retaken with #294's pictures), #252 (SF reports have no contact gate) and #258 (the two failing eval criteria, diagnosed in #264). Fixed since: #222 (without the boundary file, `/context` sent LA and SD points to DataSF) in #303, and #241 (LA and SD offered Write my report, which failed after a photo upload) in #294.
-- **Opened on Dec 24:** #335 (in the v2.0.1 milestone; it blocks the tag), and #334 and #336 (in Later).
+- **Fixed by #318, but still in the list above:** #231, the totals line that an open key hid at large text. The app's tests hold it, and no device has shown it.
+- **Opened on Dec 24:** #335 (in the v2.0.1 milestone; it blocks the tag until a device has shown its fix), and #334 and #336 (in Later).
 - **Next look for Los Angeles's 2027 dataset:** December 31, then weekly (#240).
 
 ### Release
@@ -121,7 +122,7 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
   - **The pins:** one in the middle, one near the edge and each of two close together opened their own card. A tap just above a pin opened nothing: the map took it.
   - **Still open, and owed before the tag: that no bubble shows over a tapped pin.** Every tapped pin was behind its card, so nobody could see. It needs a pin near the top of the map.
   - **The demo reports:** the cards had their words, for one report and for several, with no +1 and no *Report it too*. A real report 44 m away kept both, and its own pin. The totals and the list say demo.
-  - **Two faults were seen.** #335 blocks the tag: with the key open, a tapped pin hides the whole map behind its card. #336 can wait: a place's own pin is usually hidden behind its card.
+  - **Two faults were seen.** #335: with the key open, a tapped pin hid the whole map behind its card. It's fixed in code since, not seen on a device yet, and blocks the tag until it is. #336 can wait: a place's own pin is usually hidden behind its card.
 - **Owed before v2.0.1 is tagged: a spot check of the 911 card and the late alert on the final version** (#332). The checks of Dec 23 to 24 ran at `5f025f9`. It needs a photo, and on Dec 24 the Mac was too busy for it.
 - **Owed before v2.0.1 is tagged: the live map's checks after its deploy** (#251), and the header check for #322 ("Now", above).
 - Still open from earlier: Los Angeles's 2027 dataset, which the city hadn't published on Dec 23 (row 11; #240); a physical-phone run, and VoiceOver on a device.
