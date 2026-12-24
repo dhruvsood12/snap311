@@ -126,7 +126,7 @@ At normal text size, in light mode.
 | *Show key*, then *Hide key*, then *Close* | The key stayed closed | Yes | |
 | A demo card, with the key open before the tap | The key folded, with 215 points of map above the card | Yes | |
 
-**The pins jump when the key folds:** the map grows by 143 points, and every pin moves up by 71 points from one frame to the next, without an animation.
+**The pins jump when the key folds:** the map grows by 143 points, and every pin moves up by 71 points from one frame to the next, without an animation. The design review, also by a Claude agent, saw the pictures and the film, approved the fix as it is and accepted the jump for v2.0.1.
 
 **Not tried:** whether the key's area scrolls while a card is open, so that its cut-off last line can be read.
 
