@@ -6,6 +6,7 @@ import logging
 import socket
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -25,10 +26,10 @@ def set_to(monkeypatch, value):
 
 
 def fresh_app():
-    """A second copy of serve.app, so that it reads CLASSIFIER again."""
-    import serve.app as appmod
-
-    spec = importlib.util.spec_from_file_location("serve_app_classifier_setting", appmod.__file__)
+    """A copy of serve.app of the test's own, so that it reads CLASSIFIER again. It's found by its path: importing
+    serve.app here could be its first import, and the shared copy would then keep this test's settings."""
+    path = Path(classifier.__file__).with_name("app.py")
+    spec = importlib.util.spec_from_file_location("serve_app_classifier_setting", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
