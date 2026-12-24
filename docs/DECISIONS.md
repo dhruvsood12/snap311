@@ -11,18 +11,18 @@ Added on December 24, 2026. The dated entries below are the record. They aren't 
 - [2026-12-02](#2026-12-02): the test was run once, and nothing was changed after it.
 - [2026-12-17](#2026-12-17): San Francisco, Los Angeles and San Diego get full support, each category as it was measured.
 - [2026-12-17](#2026-12-17): the public map gets rounded points and no encampments. On [2026-12-19](#2026-12-19) it was decided to keep it live, with no delay.
-- [2026-12-17](#2026-12-17): no written reports in Los Angeles and San Diego until an evaluation passes, confirmed on [2026-12-19](#2026-12-19), Q4. The first run failed ([Open](#open)). The second, entered on 2026-12-23, isn't final.
+- [2026-12-17](#2026-12-17): no written reports in Los Angeles and San Diego until an evaluation passes, confirmed on [2026-12-19](#2026-12-19), Q4. The first run failed ([Open](#open)). The second, entered on 2026-12-23, isn't final. Since [2026-12-24](#2026-12-24), #339 has to be fixed first as well.
 - [2026-12-18](#2026-12-18): in reports outside San Francisco, contacts come from the city's file and not from Claude.
 - [2026-12-19](#2026-12-19): the app keeps the name Fixline.
 - [2026-12-19](#2026-12-19): the map's pins show the kind of work, not the agency.
-- [2026-12-23, proposed](#proposed-the-maps-writes-go-through-our-server): what's added to the map goes through our server. It waits for Dhruv's yes to the deploy.
+- [2026-12-23](#the-maps-writes-go-through-our-server): what's added to the map goes through our server. Proposed that day, approved on [2026-12-24](#2026-12-24).
 
 **Replaced later.** The main ones, not all: some later entries say themselves what they replace, such as where the larger networks were tried (2026-11-27) and when the Android language fix started (2026-12-08).
 
 | Entry | What it says | Replaced by |
 |---|---|---|
 | [2026-12-10](#2026-12-10) and [2026-12-17](#2026-12-17) | Each map pin has a letter for its agency | [2026-12-19](#2026-12-19), Q3: a symbol for the kind of work |
-| [2026-12-11](#2026-12-11) | The live map stays open to writes from anyone | Not replaced yet. If Dhruv agrees to the deploy: [2026-12-23, proposed](#proposed-the-maps-writes-go-through-our-server), the map's writes go through our server |
+| [2026-12-11](#2026-12-11) | The live map stays open to writes from anyone | [2026-12-23](#the-maps-writes-go-through-our-server), approved on 2026-12-24: the map's writes go through our server |
 | [2026-12-17](#2026-12-17) | The app's new name is Lupa | [2026-12-19](#2026-12-19), Q1: it stays Fixline |
 | [2026-12-19](#2026-12-19), Q2 | Add the package for a launch screen | 2026-12-23, "Splash later": the launch screen waits for a real build of the app |
 | [2026-12-19](#2026-12-19), Q7 | The privacy policy gives Dhruv's name and an email | The name stayed. The contact is GitHub Issues, with no email, since 2026-12-21 ([where it's written down](PRIVACY.md#notes-for-maintainers-not-part-of-the-policy)) |
@@ -586,8 +586,8 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - What replaces those runs: a pull request merges only if its head contains the current `main`, merged in last, and the full local suite and CI have passed on that commit (`CONTRIBUTING.md`, Merge checklist). The merge then has the tree that was tested. Before each release tag, someone starts one run on `main` by hand (`docs/RELEASE.md`, Pre-deploy).
   - What is lost: if a pull request merges without the current `main` in it, nothing on GitHub notices.
 
-### Proposed: the map's writes go through our server
-- **PROPOSED (2026-12-23), until Dhruv says yes to the deploy: the map's writes go through our server** ([#251](https://github.com/dhruvsood12/snap311/issues/251), [#323](https://github.com/dhruvsood12/snap311/pull/323)). The lead and the coordinator chose the design on December 23. The live map runs none of it until Dhruv agrees to the deploy. If Dhruv does, this replaces "leave the live map open" (2026-12-11), and each caller gets limits of their own, which 2026-12-03 had left out for the demo.
+### The map's writes go through our server
+- **APPROVED on 2026-12-24, first PROPOSED (2026-12-23) until Dhruv said yes to the deploy: the map's writes go through our server** ([#251](https://github.com/dhruvsood12/snap311/issues/251), [#323](https://github.com/dhruvsood12/snap311/pull/323)). The lead and the coordinator chose the design on December 23. The live map runs none of it until Dhruv agrees to the deploy. If Dhruv does, this replaces "leave the live map open" (2026-12-11), and each caller gets limits of their own, which 2026-12-03 had left out for the demo.
   - What changes: the app sends each save and each +1 to our server. The server applies its limits, checks the request, rounds the point again and passes it to the map with a key that only the two of them hold. The map's public functions for saving and +1 then refuse every call.
   - Why: the map's address is in every copy of the app, and the functions that the live map runs on December 23 take a write from anyone who has it. Their only limit, 20 saves and 60 +1s a minute, is one count for everyone. So a script could fill the map with false pins and keep everyone else from adding theirs. It couldn't read anything private that way.
   - What else was considered (#323, alternatives):
@@ -602,6 +602,24 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
     - The server counts its limits in memory. A restart clears them, and two server processes would each count alone (`docs/HOSTING.md`).
     - Many addresses together can still use up the limit for everyone. Then nobody can add until it clears, but the map can still be read.
     - There is still no sign-in. A script that calls our server can add false pins within the limits (`serve/README.md`, "Live-map writes").
+  - **Approved by Dhruv on 2026-12-24** ([their answers of that day](#2026-12-24)). Deployed on FILL (date), without area names in San Francisco. [CHECK deploy] The wording above is kept as it was proposed.
+
+## 2026-12-24
+- **APPROVED (2026-12-24): the live map's deploy, the privacy policy's sentences, the v2.0.1 tag and three lines in `CLAUDE.md`.** Dhruv gave these answers at 07:00 UTC. The head session read them in the transcript.
+  - **The live map goes out:** "Yes, with SF names (Recommended)". That option also said: "If the test lookup fails, the version without these names goes up." It did fail (next entry), so this yes covers the version that went out. The map's writes go through our server (#251), and its demo reports are marked (#333).
+  - **The new sentences in the privacy policy:** "OK as written (Recommended)". The one on the San Francisco lookup was among them. It isn't used, because the map went out without those names.
+  - **The tag and the release of v2.0.1:** "Yes, once it's done (Recommended)". The question named a short list:
+    - the live map's checks after its deploy;
+    - the late 911 alert on Android (#317). The coordinator's ruling: it's checked with TalkBack (#305), and the emulator is enough, because it runs the real TalkBack;
+    - Dhruv hearing VoiceOver read the 911 warning on their iPhone (#305).
+  - **Three outdated lines in `CLAUDE.md`:** "Yes, all three (Recommended)". They were corrected in `8415ba1`: the list of the server's routes, a line number that had moved, and what happens without `CLASSIFIER`.
+- **DECIDED (2026-12-24): the live map goes out without area names in San Francisco.** The limit for the test lookup was 1.7 s. Two lookups at the city's open-data service took 2.01 s, without a name, and 1.83 s, with one.
+  - **The cause isn't known.** A paid evaluation was using the same network at that time. Nobody has checked whether that made the lookups slow.
+  - **What it means:** no report added in the app gets an area name yet, because only San Francisco reports can be added to the map. #306 stays open, and moved from the v2.0.1 milestone to "Later".
+  - **What it needs now:** a faster lookup or a longer limit, a new yes from Dhruv for the lookup, and the sentence about it in the privacy policy. Dhruv approved that sentence on this day. Whether it needs a yes again is open.
+- **DECIDED (2026-12-24): #339 has to be fixed before Los Angeles and San Diego reports are turned on.** This is the coordinator's condition.
+  - **Why:** outside San Francisco, the server refuses Claude's whole answer if its text has something like a web address or a phone number in it (`_write_report` in `serve/claude_report.py`). If that answer warned of an emergency, the warning is lost with it.
+  - **It comes on top of what was needed already:** a pass in run 3 of the evaluation, which is on hold, Dhruv's own reading of its answers, the switch-on steps under "FAILED (2026-12-21): the report-writer eval", and Dhruv's yes.
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
@@ -648,5 +666,6 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
     - `pass` covers every scenario at once: Los Angeles, San Diego, two listed California cities and one unincorporated area.
   - The switch-on steps, for a future passing run only (none applies now):
     - Must-land rows 12 and 14 (`docs/V2-MUST-LAND.md`) hold before the value changes.
+    - Note (2026-12-24): #339 has to be fixed too, must-land row 23 ([2026-12-24](#2026-12-24)).
     - When a city's writer is turned on, the next app release adds "writes the report" to that city's coverage row in `mobile/src/coverage.ts`. The coverage rows are static (the coordinator's ruling), and today only San Francisco's says it.
   - Order: #217 merges after #211 and after #259, which commits `reports/city_report_eval.json` and its records file unchanged, with its tests rerun on main.

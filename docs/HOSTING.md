@@ -13,8 +13,8 @@ Checked on December 23, 2026 against `main` at `eee761a`, the merge of #303. The
 | Boundary file | `serve/cache/ca_boundaries.v1.geojson`, 5.58 MB (`docs/evidence/v2/boundaries_check.json`: `geojson.megabytes`) | `scripts/fetch_boundaries.sh`, which needs a signed-in `gh` while the repo is private. Or copy the file in |
 | San Diego's daily file | The city's open requests, 31.8 MB on December 17 (`docs/evidence/v2/sd_mapping_check.json`: `files`) | The API downloads it at start, then at most once a day (`serve/cities/sd.py:67`, `:735`) |
 | Fix-time caches | Small JSON files for San Francisco and Los Angeles | The API fills them at every start, and again once they are a day old |
-| Secrets | `ANTHROPIC_API_KEY`, for written reports only. `SODA_APP_TOKEN`, optional, for the San Francisco and Los Angeles data services. For #251's map writes, `MAP_CONVEX_URL` (the map's address) and `MAP_WRITE_KEY`, once the map is deployed with the key. `MAP_AREA_CITIES`, a setting rather than a secret, lists the cities whose saves get an area name (#306); it is empty by default, and only `sd` can be on today | The host's secret store. Without the Anthropic key, `/report` answers 503 and the rest works. `MAP_WRITE_KEY` has to be set on the map deployment too |
-| Live map | Convex, already online. The app reads it directly, and its writes go through the API (`serve/mapwrite.py`) | No change. The app needs `EXPO_PUBLIC_CONVEX_URL`, and the deployment needs `RETENTION_ENABLED` set to `true` |
+| Secrets | `ANTHROPIC_API_KEY`, for written reports only. `SODA_APP_TOKEN`, optional, for the San Francisco and Los Angeles data services. For map writes (#251), `MAP_CONVEX_URL` (the map's address) and `MAP_WRITE_KEY`. Without both, Add to map and +1 answer 503. `MAP_AREA_CITIES`, a setting rather than a secret, lists the cities whose saves get an area name (#306); it is empty by default, and only `sd` can be on today | The host's secret store. Without the Anthropic key, `/report` answers 503 and the rest works. `MAP_WRITE_KEY` has to be set on the map deployment too |
+| Live map | Convex, already online. The app reads it directly, and its writes go through the API (`serve/mapwrite.py`) | No change. The app needs `EXPO_PUBLIC_CONVEX_URL`, and the deployment needs `RETENTION_ENABLED` set to `true` and the same `MAP_WRITE_KEY` as the API |
 
 ### What the code assumes today
 
@@ -81,9 +81,9 @@ Claude's cost is the same in all three. It depends on the reports written, not o
 | Our own logs | **Done** for content: error classes, never the message (`serve/README.md:58`). **Open** for how long (#316) | Choose how long the host keeps them |
 | Daily report cap | **Done,** in memory: 100 a day in all, and a third of that for one caller (`serve/app.py:38`, `:150`) | It resets on a restart |
 | Anthropic spend limit | **Open** ([STATUS](STATUS.md#next-needs-dhruv), item 4) | Dhruv confirms it in the Console. It's the one cap that a restart can't reset |
-| Map writes | **Open** (#251) | Anyone with the map's address can add pins, under one limit that everyone shares. The fix sends writes through this API with a key. It's merged but not in use until the map is deployed with the key, which waits for Dhruv's yes |
+| Map writes | **Done** (#251), live since FILL (date) [CHECK 2 and 3] | Give the host the map's key. There is still no sign-in: once the API is public, a script can call it directly and add false pins, up to 100 a day from one caller and 1,000 a day in all (`serve/mapwrite.py`). Decide before hosting whether that's strict enough |
 | HTTPS only | **Open** (#255) | The app still accepts an `http` address |
-| Data retention | **Done.** The API saves no photo, location or note. The map hides entries after 90 days, then deletes them | Set `RETENTION_ENABLED` again on any new map deployment |
+| Data retention | **Done.** The API saves no photo, location or note. The map hides entries after 90 days, then deletes them | Set `RETENTION_ENABLED` and `MAP_WRITE_KEY` again on any new map deployment |
 | Privacy policy | **Open** (#316) | It names a tunnel service, but not a company that hosts our server |
 | "No public API" | **Open** (#316) | [SECURITY.md](../SECURITY.md) and the [README](../README.md) say so today |
 | Knowing when it's down | **Open** (#244) | `/health` doesn't report San Diego's file, and nothing watches `/health` |
@@ -97,7 +97,7 @@ The other known gaps are in [SECURITY.md](../SECURITY.md#not-protected-yet).
 3. **Check it.** `/health` should show `ens2-siglip2-dinov2-s13` and `geo-boundaries-v1`. Then compare with the [rollback triggers](RELEASE.md#rollback-triggers).
 4. **Or go back to the Mac,** with the tunnel command. The app's API address is fixed when its bundle is built (`docs/PHONE_RUN.md:38`), so use a hostname you own and can point at either machine, and put it in `API_HOSTS` on both.
 
-The map is separate, so rolling back the API leaves it alone.
+The map is separate, so rolling back the API changes nothing on it. But an API from before #251 has no map routes, and the map takes writes only from the API: with an older one, nobody can add to the map. [CHECK 2]
 
 ## Pages to check
 The names are examples from memory, not recommendations. None of these pages was opened for this guide.
