@@ -679,13 +679,14 @@ def test_a_long_title_without_a_contact_is_cut_at_80_as_before():
     assert {k: body[k] for k in R.TEXT_FIELDS} == untouched(title=long[:80])
 
 
-def test_an_id_that_the_limit_shortens_to_a_phone_number_is_cut():
+def test_an_id_that_the_limit_shortens_to_a_phone_number_is_cut_and_the_report_says_so():
     title = "x" * 60 + " case " + CASE + " here"
     assert R.contact_tokens(title, SF)["phones"] == [] and R.contact_tokens("x" * 60 + " case 1019990000", SF)["phones"]
     for size in range(52, 70):
         body = filtered(title="x" * size + " case " + CASE + " here")
         assert len(body["title"]) <= 80 and still_found(body["title"]) == []
-        assert note("en") not in body["title"] or body["next_steps"].endswith(R.SF_WORDS["en"]["advice"])
+        cut = size in (63, 64)
+        assert (body["title"] == "x" * size + " case") is cut and body["next_steps"].endswith(R.SF_WORDS["en"]["advice"]) is cut, size
 
 
 def test_a_field_that_is_only_a_contact_becomes_the_note():
