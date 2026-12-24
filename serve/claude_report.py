@@ -1735,7 +1735,7 @@ DATES_RE = re.compile(MONTH_DAY + r"(?:\s?[-,;&]\s?" + MONTH_DAY + r")+(?:,?\s(?
 AGENCY_RE = re.compile("|".join(re.escape(name).replace(r"\ \-\ ", r"\s{1,2}[-\u2010-\u2015]\s{1,2}").replace(r"\ ", r"\s{1,2}")
                                 for name in sorted(set(AGENCY.values()), key=len, reverse=True)))
 AGENCY_AFTER_STOP_RE = re.compile(r"(?<=\S)\.\s{1,3}(?P<agency>PW \(Public Works\)|" + AGENCY_RE.pattern + ")")
-PW_AFTER_STOP_RE = re.compile(r"(?:(?<=(?<![A-Za-z\d])311)|(?<=(?<![A-Za-z\d])(?i:sf311))|(?<=(?<![A-Za-z\d.@/_-])(?i:sf311\.org))|(?<=[" + CJK + "]))"
+PW_AFTER_STOP_RE = re.compile(r"(?:(?<=(?<![A-Za-z\d])311)|(?<=(?<![A-Za-z\d])(?i:sf311))|(?<=(?<![A-Za-z\d.@/_-])(?i:sf311\.org))|(?<=[" + CJK + r"])|(?<=(?<![A-Za-z\d])SF311 [Aa]pp)(?=\.))"
                               r"(?:\.\s{1,3}(?=PW(?:\s?[(\uff08]|['\u2019]s\b))|[" + SENTENCE_STOPS + r"]\s{0,3}(?=PW(?:\s?[(\uff08" + CJK + r"]|['\u2019]s\b)))(?P<agency>PW)")
 NEXT_WORD_RE = re.compile(r"[^\W\d_][\w-]*(?![\w@/-]|:[\d/])")
 ENDING_RE = re.compile(r"[^\W\d_]+(?=\s\w)")

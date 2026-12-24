@@ -432,7 +432,7 @@ LOCAL_NAMES = {"en": "San Francisco Public Works", "es": "Obras Públicas", "zh-
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_the_department_after_a_sentence_about_311_keeps_the_next_steps(language):
     """"SF311. PW (Obras Públicas)" and the like. The gate reads the PW as the web ending .pw. Only behind 311, SF311, sf311.org,
-    CJK text or a closing bracket is it surely the department."""
+    "SF311 app", CJK text or a closing bracket is it surely the department."""
     before = {"en": "Use {}", "es": "Use {}", "zh-Hans": "请使用{}", "fil": "Gamitin ang {}", "vi": "Hãy dùng {}", "ru": "Откройте {}"}[language]
     rest = {"en": "fixes it.", "es": "lo arregla.", "zh-Hans": "会处理。", "fil": "ang aayos nito.", "vi": "sẽ sửa.", "ru": "починит это."}[language]
     for place, stop in product(("311", "SF311", "sf311.org", "SF311 (sf311.org)", "SF311（应用）", "SF311应用"), (". ", "\u3002", "\u3002 ")):
@@ -446,9 +446,19 @@ def test_the_department_after_a_sentence_about_311_keeps_the_next_steps(language
 
 
 @pytest.mark.parametrize("text", [
+    "Use the SF311 app. PW (San Francisco Public Works) fixes it.", "Kopyahin ang ulat sa SF311 app. PW (Kagawaran ng Pagawaing Bayan) ang aayos nito.", "Open the SF311 App. PW (San Francisco Public Works) fixes it.",
+    "Use the SF311 app. PW's crew fixes it.", "SF311 app. PW\u2019s crew fixes it.", "(SF311 app. PW （公共工程局）)",
+])
+def test_the_department_after_the_sf311_app_keeps_the_next_steps(text):
+    for language, emergency in product(("en", "fil"), (False, True)):
+        assert filtered(language, emergency=emergency, next_steps=text)["next_steps"] == text
+
+
+@pytest.mark.parametrize("text", [
     "Go to evil.pw now", "Go to evil.PW (Obras Públicas)", "evil. PW (Obras Públicas)", "evil。PW（公共）", "evil。PW's crew", "evil .PW (Public Works)", "SF311.PW (Obras Públicas)", "sf311.org.PW (Obras Públicas)",
     "evil311. PW (pay)", "mysf311.org. PW (pay)", "help@sf311.org. PW (pay)", "evil.com/311。PW（公共）", "SF311. pw (pay)", "SF311。pw（pay）", "SF311. PW/pay (now)", "SF311。PW is it",
-    "Use the app. PW (Obras Públicas) fixes it.",
+    "evil app. PW (pay)", "SF311 app.PW (Obras Públicas)", "SF311app. PW (pay)", "SF311  app. PW (pay)", "sf311 app. PW (pay)", "SF311 APP. PW (pay)", "mySF311 app. PW (pay)", "SF311 webapp. PW (pay)", "SF311 apps. PW (pay)",
+    "SF311 app。PW（pay）", "SF311 app. PW/pay (now)", "SF311 app. pw (pay)", "Use the app. PW (Obras Públicas) fixes it.",
 ])
 def test_an_address_that_ends_in_pw_still_replaces_the_field(text):
     """The last one is no address. It is given up, because "evil. PW (pay)" can't be told from it."""
