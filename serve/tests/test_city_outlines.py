@@ -8,8 +8,9 @@ scripts/build_city_outlines.py and the server's resolver (serve/geo/resolver.py)
   mobile/scripts/place.test.mjs): the script rebuilds exactly what place.ts holds, and on a grid over each city the
   app's outline and the resolver agree everywhere but within BAND_M of the city line.
 - San Francisco is stricter (#319): its outline is not simplified, so every point the app counts as San Francisco is
-  San Francisco to the resolver, and the resolver answers San Francisco for a point the app does not count only within
-  ADAPTER_SNAP_M of the line, where near_boundary is true.
+  San Francisco to the resolver, and on land the resolver answers San Francisco for a point the app does not count only
+  within ADAPTER_SNAP_M of the line, where near_boundary is true. At sea, outside every county, the resolver goes on to
+  answer San Francisco for COASTAL_BUFFER_M past the line, since the city is its own county.
 - The server stays the final word (docs/V2-MUST-LAND.md row 1). Near a line the app may say outside where the server
   answers the city, or the reverse; a point the app counts as Los Angeles or San Diego but the server does not goes to
   /report as a point the server resolves, and a city REPORT_V2_CITIES does not list answers 503. No point the app
@@ -135,7 +136,9 @@ def test_the_app_outline_agrees_with_the_resolver_except_within_100_m_of_the_cit
     lngs = [p[0] for ring in line.rings for p in ring]
     south, north = min(lats) - PAD_DEG, max(lats) + PAD_DEG
     west, east = min(lngs) - PAD_DEG, max(lngs) + PAD_DEG
-    checked = inside = near = 0
+    counties = Rings([ring for feature in real_boundaries["features"] if feature["properties"].get("kind") == "county"
+                      for polygon in B.polygons(feature) for ring in polygon])
+    checked = inside = near = sea = 0
     far, to_sf = [], []
     rows = int((north - south) / STEP_DEG) + 1
     cols = int((east - west) / STEP_DEG) + 1
@@ -151,7 +154,9 @@ def test_the_app_outline_agrees_with_the_resolver_except_within_100_m_of_the_cit
                 to_sf.append((lat, lng))
             if in_app != (answer == pack):
                 off = line.distance_m(lat, lng)
-                if off > BAND_M:
+                if name == "SAN_FRANCISCO" and not in_app and off <= resolver.COASTAL_BUFFER_M and not counties.contains(lat, lng):
+                    sea += 1
+                elif off > BAND_M:
                     far.append(f"{lat:.4f}, {lng:.4f}: app {in_app}, server {answer}, {off:.0f} m from the line")
                 else:
                     near += 1
@@ -159,13 +164,14 @@ def test_the_app_outline_agrees_with_the_resolver_except_within_100_m_of_the_cit
     assert to_sf == []
     assert far == [], f"{len(far)} of {checked} grid points disagree beyond {BAND_M:.0f} m"
     assert near < checked * 0.01, (near, checked)
+    assert (sea > 0) == (name == "SAN_FRANCISCO") and sea < checked * 0.01, (sea, checked)
 
 
 def _sf_points():
     """A grid over the old v1 box, and points a few metres either side of the San Francisco line where it meets land."""
     south, north, west, east = OLD_SF_BOX
-    for i in range(int((north - south) / 0.001) + 1):
-        for j in range(int((east - west) / 0.001) + 1):
+    for i in range(round((north - south) / 0.001) + 1):
+        for j in range(round((east - west) / 0.001) + 1):
             yield south + i * 0.001, west + j * 0.001
     for ring in app_outlines()["SAN_FRANCISCO"]:
         for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
