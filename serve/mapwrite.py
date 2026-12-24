@@ -22,14 +22,16 @@ default, and any city but sf, la and sd in it turns it off for all.
 
 A save is taken only where /report would write a report (#354): once it has passed the limits and the body checks and
 the map is set up, reportable(rounded_lat, rounded_lng) decides, which serve/app.py answers with /report's own place
-rule. A refused place is a 422 NOT_HERE that Convex never sees, and it has counted for the limits. A +1 carries no place
-and is never asked about one, so an entry that is on the map keeps its +1 wherever it is.
+rule. A refused place is a 422 NOT_HERE that Convex never sees, and it has counted for the limits. A check that raises
+sends nothing either. A +1 carries no place and is never asked about one, so an entry that is on the map keeps its +1
+wherever it is.
 
 MAP_CONVEX_URL is the deployment's https://<name>.convex.cloud address (the HTTP action answers on the matching
 .convex.site address) and MAP_WRITE_KEY its write key, 32 to 256 characters, read at request time. Without both, or
-with either malformed, the routes answer 503 map_unavailable and send nothing. The call has no proxy, no redirect, a
-TIMEOUT_S (8 s) timeout and an answer cap of RESPONSE_MAX bytes. The limits live in memory, so a restart resets
-them. Nothing about a request is logged but a short reason."""
+with either malformed, the routes answer 503 map_unavailable and send nothing. A request reads them once, before the
+place is asked, and settings that arrive later are for the next one, so no save goes out unchecked. The call has no
+proxy, no redirect, a TIMEOUT_S (8 s) timeout and an answer cap of RESPONSE_MAX bytes. The limits live in memory, so a
+restart resets them. Nothing about a request is logged but a short reason."""
 import json
 import logging
 import math
@@ -117,10 +119,6 @@ def config():
     if not match or not KEY_MIN <= len(key) <= KEY_MAX:
         return None
     return f"https://{match.group(1)}.convex.site", key
-
-
-def ready():
-    return config() is not None
 
 
 def _area_setting():
@@ -237,15 +235,15 @@ def _round(value):
 
 
 def unrounded(lat, lng):
-    """The rounded point, then the corners of the square of points that round to it, without a corner off the map. A
-    written report's exact point is somewhere in that square. A city's line that runs straight through it leaves a
-    corner on either side, so a city that reaches into the square holds one of these points, unless only a tip or a
-    sliver of it does."""
+    """The rounded point, then the corners and the side middles of the square of points that round to it, without any
+    that is off the map. A written report's exact point is somewhere in that square. A city's line that runs straight
+    through it leaves a corner on either side, so a city that reaches into the square holds one of these points, unless
+    only a tip or a sliver of it does."""
     yield lat, lng
-    for y in (lat - ROUND_HALF, lat + ROUND_HALF):
-        for x in (lng - ROUND_HALF, lng + ROUND_HALF):
-            if abs(y) <= 90 and abs(x) <= 180:
-                yield y, x
+    for up in (-ROUND_HALF, 0, ROUND_HALF):
+        for right in (-ROUND_HALF, 0, ROUND_HALF):
+            if (up or right) and abs(lat + up) <= 90 and abs(lng + right) <= 180:
+                yield lat + up, lng + right
 
 
 def _request_id(body):
@@ -331,11 +329,9 @@ def confirm_args(body):
     return None, {"id": body["id"], "request_id": request_id}
 
 
-def _call(path, args):
-    """(status, answer dict) from one call to the keyed HTTP action, or the error to answer the app with."""
-    settings = config()
-    if settings is None:
-        return 503, UNAVAILABLE
+def _call(path, args, settings):
+    """(status, answer dict) from one call to the keyed HTTP action, or the error to answer the app with. settings is
+    what config() gave for this request."""
     base, key = settings
     request = urllib.request.Request(f"{base}{path}", data=json.dumps(args).encode(), method="POST",
                                      headers={"content-type": "application/json", "accept": "application/json",
@@ -379,8 +375,8 @@ def _call(path, args):
     return 503, UNAVAILABLE
 
 
-def save(args):
-    status, answer = _call("/map/save", args)
+def save(args, settings):
+    status, answer = _call("/map/save", args, settings)
     if status != 200:
         return status, answer
     value = answer.get("id")
@@ -390,8 +386,8 @@ def save(args):
     return 200, {"id": value}
 
 
-def confirm(args):
-    status, answer = _call("/map/confirm", args)
+def confirm(args, settings):
+    status, answer = _call("/map/confirm", args, settings)
     if status != 200:
         return status, answer
     value = answer.get("confirmations")
@@ -437,14 +433,17 @@ def make_router(client_of, load_env, area_of, reportable):
         problem, args = shape(body)
         if problem:
             return JSONResponse(status_code=problem[0], content=problem[1])
-        if not ready():
+        settings = config()
+        if settings is None:
             load_env()
-        if reportable is not None and ready():
-            if not await run_in_threadpool(reportable, args["lat"], args["lng"]):
-                return JSONResponse(status_code=422, content=NOT_HERE)
-        if area_of is not None and ready():
+            settings = config()
+        if settings is None:
+            return JSONResponse(status_code=503, content=UNAVAILABLE)
+        if reportable is not None and not await run_in_threadpool(reportable, args["lat"], args["lng"]):
+            return JSONResponse(status_code=422, content=NOT_HERE)
+        if area_of is not None:
             args = await run_in_threadpool(with_area, area_of, args)
-        status, content = await run_in_threadpool(send, args)
+        status, content = await run_in_threadpool(send, args, settings)
         return JSONResponse(status_code=status, content=content)
 
     @router.post("/map/save")
