@@ -5,15 +5,15 @@ Milestone: V2, three-city coverage (San Francisco, Los Angeles, San Diego) and a
 v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
 
 ## Now (Dec 23 2026)
-Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`, when `main` was at `0e8bc3e`. The live map's pull request merges before the one that brings this page. Neither is in the lists below, and anything here may have moved on since. What blocks the tag was updated on Dec 24, after that night's two iPhone sessions.
+Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`, when `main` was at `0e8bc3e`. Three pull requests merged after that and aren't in the lists below: the live map's, the one with the server fixes and #335, and the one that brings this page. What blocks the tag was updated on FILL (date). Anything here may have moved on since.
 
-**What v2.0.1 is** (settled by the coordinator on Dec 23; at 21:50 UTC Dhruv hadn't said yes to the tag yet): the fixes merged since v2.0, plus the live map's write protection, area names and the mark on its demo reports. Its milestone held four issues then: #251, #306, #332 and #333. #335 joined them on Dec 24. Another 33 moved to a milestone called "Later", because they can wait. The release notes name the limits people should know (#240, #243, #252 and #319).
+**What v2.0.1 is** (settled by the coordinator on Dec 23; at 21:50 UTC Dhruv hadn't said yes to the tag yet): the fixes merged since v2.0, plus the live map's write protection and the mark on its demo reports. Its milestone held four issues then: #251, #306, #332 and #333. #335 joined them on Dec 24. Another 33 moved to a milestone called "Later", because they can wait. The release notes name the limits people should know (#240, #243, #252 and #319).
 
 - **The live map takes writes only from our server since FILL (date),** and an entry can carry an area name in San Diego only (Live, below). Only San Francisco reports can be added to the map, so no new report gets a name. #306 has therefore left v2.0.1, and the release notes say so.
 - **Merged since v2.0:** 33 pull requests up to #330, then the live map's, which contains #323, and then FILL (the second pull request's number), which adds four server fixes, #302, #315, #322 and #328, and one on the map, #335. `docs/RELEASE.md`, Since v2.0, says what they all change. None of them is in a release.
 - **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). As of Dec 23 it has no committed result.
 - **Open pull requests at 21:50 UTC, both drafts:**
-  - #323: the server half of the live map's write protection (#251). Its commits merge with the live map's pull request.
+  - #323: the server half of the live map's write protection (#251). Its commits merged with the live map's pull request on FILL (date).
   - #310: `CLAUDE.md` names Claude Opus 5.6. It merges only if the report writer moves to that model.
 - **Open issues at 21:50 UTC:** 50 (v2.0.1 follow-up issues, below).
 
@@ -36,7 +36,14 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 
 ### Live
 - v2.0 (`a23cfc7`) is the latest release. v1.0 (`5cb644c`) was the San Francisco app. `geo-boundaries-v1` is a pre-release that holds the California boundary file.
-- **Since FILL (date and time) the live map runs the functions from FILL (commit).** It takes writes only from our server, which holds the map's key (#251). `MAP_AREA_CITIES` is `sd` on the server. Checked after the deploy: FILL (what was checked, and the result; whether the 7 demo rows were kept as they were or seeded again, and how they show now, #333).
+- **Since FILL (date and time) the live map runs the functions from FILL (commit).** It takes writes only from our server, which holds the map's key (#251). `MAP_AREA_CITIES` is `sd` on the server. Checked after the deploy, each FILL (result and time):
+  - the map lists the new functions, and gives its 7 reports, all 7 marked demo (#333): FILL;
+  - a write to the map without the key, twice, is refused with a 403 and adds nothing: FILL;
+  - a save through our server lands once, also when it's sent again: FILL;
+  - a +1 through our server counts once, also when it's sent again: FILL;
+  - the test entry is removed, and the 7 demo reports are still there: FILL;
+  - a +1 on the removed entry gets a 404: FILL;
+  - the Map tab, looked at on FILL (Dhruv's phone, or the Simulator): FILL.
 - Before that it ran #160's functions. They were first deployed on Dec 21: ready at 2026-12-21T09:17:42Z from `5637288` (`convex/` is identical to `043476e`), backfill at 09:18:05Z, `RETENTION_ENABLED` set at 09:18:21Z (`docs/V2-MUST-LAND.md`, row 17 still applies to the app's `jurisdiction` field).
   - **On Dec 23 the map moved to a new deployment,** because the old one's address had become public. The new address was never committed. It was set up from `d795d87` (`convex/` is unchanged since `5637288`), with `RETENTION_ENABLED` on. The 7 seeded demo rows came along: they matched the Dec 21 export before the move and again after the import, and the old deployment had no writes in between.
   - The old deployment was closed the same day at 07:26Z, and Dhruv deleted it later that day. A copy of the app whose settings still name it can't load the map.
@@ -122,7 +129,8 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
   - **The demo reports:** the cards had their words, for one report and for several, with no +1 and no *Report it too*. A real report 44 m away kept both, and its own pin. The totals and the list say demo.
   - **Two faults were seen.** #335: with the key open, a tapped pin hid the whole map behind its card. It's fixed in code since, not seen on a device yet, and blocks the tag until it is. #336 can wait: a place's own pin is usually hidden behind its card.
 - **Owed before v2.0.1 is tagged: a spot check of the 911 card and the late alert on the final version** (#332). The checks of Dec 23 to 24 ran at `5f025f9`. It needs a photo, and on Dec 24 the Mac was too busy for it.
-- **Owed before v2.0.1 is tagged: the live map's checks after its deploy** (#251), and the header check for #322 ("Now", above).
+- **Done: the live map's checks after its deploy** (#251). They're under Live, above.
+- **Owed before v2.0.1 is tagged: the header check for #322** ("Now", above).
 - Still open from earlier: Los Angeles's 2027 dataset, which the city hadn't published on Dec 23 (row 11; #240); a physical-phone run, and VoiceOver on a device.
 
 ## Done (with evidence)

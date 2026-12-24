@@ -237,7 +237,11 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 1. Revert the PR with `git revert`, through a PR. Never push to `main`, force-push or rewrite history (`CLAUDE.md`).
 2. API: once the revert is merged, run `git pull --ff-only` in the main checkout. Then stop and start `api-real`, and repeat the smoke tests above. A restart cuts any request in flight. The app keeps its state, and Retry works (`docs/STATUS.md`, the Android pass).
 3. Convex: once the revert is merged, push the functions from `main` again. Then check that `npx convex function-spec` matches the source.
-   - **Going back to before #251:** first empty `MAP_AREA_CITIES` and restart the API. Older functions don't know the `area` field, and Convex may refuse them while stored entries still have it. FILL (what the trial on a local copy showed). With older functions, the map takes writes from anyone again, and today's app can't add to it.
+   - **Going back to before #251** opens the map to writes from anyone again, so only Dhruv decides it. The lead tried these steps twice on December 24, 2026, on a local copy, never on the live map, and the entries stayed:
+     - Empty `MAP_AREA_CITIES` and restart the API.
+     - Before you push the older functions, add `area: v.optional(v.string())` to the `reports` table in their `convex/functions/schema.ts`. Without that line, Convex refuses them while any stored entry has an area name, and the new ones stay live.
+     - Empty the `writeRequests` table by hand. The privacy policy says that its records stay for about a day, and nothing deletes them any more.
+     - What it breaks: today's app can't add to the map. The demo marks go, and demo reports group with real ones again. Never run the older `npm run seed:clear` afterwards, because it deletes the demo reports too.
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
@@ -270,7 +274,7 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
 - **Accessibility.** #308: the README and STATUS say that the redesigned app doesn't meet WCAG 2.1 AA yet.
 
 ### The live map
-**Live since FILL (date), from FILL (commit).** Checked after the deploy: FILL (what was checked, and the result). The live map's pull request brings:
+**Live since FILL (date), from FILL (commit).** What was checked after the deploy, and the results, are in [STATUS](STATUS.md#live). The live map's pull request brings:
 - **Writes go only through Fixline's server (#251).** The map takes one only with a key that the server holds, so its address alone no longer lets anyone add a pin or a +1. The server limits each caller and all callers together ([serve/README.md](../serve/README.md), Live-map writes).
 - **What that doesn't stop:** a script that calls the server directly can still add false pins, within those limits. There is still no sign-in.
 - **A repeated Add to map or +1 counts once,** so a retry after a lost connection can't add a second pin.
