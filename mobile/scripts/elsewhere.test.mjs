@@ -26,6 +26,7 @@ const SF_WORDS = [
 
 const FINDING = 'Finding the city or county…';
 const COPY = 'Copy details';
+const HINT = 'We never file for you. In danger? Call 911';
 
 export function assertNoSanFrancisco(screen, why) {
   for (const line of everything(screen)) {
@@ -78,7 +79,7 @@ for (const [name, place] of Object.entries(PLACES)) {
   test(`${name}, before /context answers: no San Francisco agency, link or phone number anywhere, and the screen says it is finding the place (#319)`, async (t) => {
     const screen = await open(t, place.point, () => new Promise(() => {}));
     assert.ok(screen.text().includes(`Routed to ${FINDING} `), screen.text());
-    assert.ok(screen.footer().startsWith(`${FINDING} ${COPY} We never file for you.`), screen.footer());
+    assert.equal(screen.footer(), `${FINDING} ${COPY} ${HINT}`, 'the 911 link included');
     assert.deepEqual(said, ['Pothole or street pavement damage, 81 percent confident.'], 'the arrival says the category and nothing about a route or a check');
     assert.ok(!drawn.some((line) => /Checking open city reports|Open city reports within/.test(line)), 'no check is promised');
     assert.ok(!screen.has('Write my report'));
@@ -101,7 +102,7 @@ for (const [name, place] of Object.entries(PLACES)) {
       const screen = await open(t, place.point, fail);
       assert.ok(screen.text().includes('Routed to City or county not found '), screen.text());
       assert.ok(screen.text().includes(`Couldn't find the city or county Try again Fixline couldn't work out where to report this${reason}.`), screen.text());
-      assert.ok(screen.footer().startsWith(`Try again above, or copy the details and report the problem to your city or county. ${COPY} We never file for you.`), screen.footer());
+      assert.equal(screen.footer(), `Try again above, or copy the details and report the problem to your city or county. ${COPY} ${HINT}`, 'the 911 link included');
       assert.equal(said.at(-1), "Couldn't find the city or county. Try again.");
       assert.doesNotMatch(everything(screen).join('\n'), /Duplicate check|Retry check|Neighbors may|File without the check|DataSF/);
       assert.ok(!screen.has('Write my report'));
@@ -168,8 +169,6 @@ test('a point the app cannot place but the server puts in San Francisco or Los A
     });
   }
 });
-
-const HINT = 'We never file for you. In danger? Call 911';
 
 for (const [name, place, extra] of [
   ['Fresno', PLACES.Fresno],
