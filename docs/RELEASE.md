@@ -245,7 +245,13 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request (#340), which contains #323, and after it the one that brings the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request (#340), which contains #323, and after it #342, with the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. None of it is in a release yet. It is meant for v2.0.1.
+
+**What comes before the tag, in order** ([STATUS](STATUS.md), under "Now", has the details):
+1. the live map's checks, which are done; [CHECK 1 to 6]
+2. the late 911 alert on Android, with TalkBack;
+3. VoiceOver on Dhruv's iPhone;
+4. one CI run on `main`, started by hand on the commit to be tagged (Pre-deploy, above).
 
 **Only some of the changes to the app's screens listed here have been seen on a device,** and only on the iPhone Simulator (#332): the Call 911 card and the late 911 alert, taps on map pins, the cards of demo reports and the map's key folding when a card opens ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)), and Los Angeles and San Diego without *Write my report*. The rest rests on tests and reviews. What a screen reader says is still open.
 
@@ -317,7 +323,7 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
   - #282 removes one Mac's home folder from paths in the repo, and adds a test that keeps it out.
   - #298: a city pack whose content changes needs a new version number.
   - #330 also fixes a privacy test from #320 that could fail at random.
-  - The server fixes' pull request gives the tests that wait or measure time more room, so that a slow machine alone doesn't fail them. Some check an order, or count what a search reads, instead of timing it.
+  - #342 gives the tests that wait or measure time more room, so that a slow machine alone doesn't fail them. Some check an order, or count what a search reads, instead of timing it.
 - **CI** runs on pull requests, and on `main` only when someone starts it by hand (`docs/DECISIONS.md`, 2026-12-23). [CONTRIBUTING](../CONTRIBUTING.md#merge-checklist-every-pr-before-merging) says what that asks of a merge.
 - **Docs and evidence.**
   - #290 rebuilds the README, adds [ARCHITECTURE.md](ARCHITECTURE.md) and [SECURITY.md](../SECURITY.md), and checks every relative link in CI.

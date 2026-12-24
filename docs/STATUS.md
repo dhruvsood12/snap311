@@ -5,30 +5,30 @@ Milestone: V2, three-city coverage (San Francisco, Los Angeles, San Diego) and a
 v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
 
 ## Now (Dec 23 2026)
-Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`, when `main` was at `0e8bc3e`. The live map's pull request (#340) has merged since, and the one that brings this page comes after it. Neither is in the lists below, and anything here may have moved on. What blocks the tag was updated on Dec 24, after that day's checks on the iPhone Simulator, the Android emulator and the live map. [CHECK 1 to 6]
+Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`, when `main` was at `0e8bc3e`. The live map's pull request (#340) and #342 have merged since, and this page was changed again after them. The numbers of open pull requests and issues are still from Dec 23, and anything here may have moved on. What blocks the tag was updated on Dec 24, after that day's checks on the iPhone Simulator, the Android emulator and the live map. [CHECK 1 to 6]
 
 **What v2.0.1 is** (settled by the coordinator on Dec 23; Dhruv said yes to the tag on Dec 24, for when what blocks it is done): the fixes merged since v2.0, plus the live map's write protection and the mark on its demo reports. Its milestone held four issues on Dec 23: #251, #306, #332 and #333. On Dec 24 #335 joined them, and #306 moved to "Later". Another 33 were in "Later" already, because they can wait. The release notes name the limits people should know (#240, #243, #252, #306 and #319).
 
 - **The live map takes writes only from our server since FILL (date)** (Live, below). [CHECK 2 and 3]
 - **No report added in the app gets the name of the area near it yet.** Only San Francisco reports can be added to the map, and the test lookup for San Francisco's names was too slow (`docs/DECISIONS.md`, 2026-12-24). So someone who can't see the map still can't tell where a report on it is. #306 isn't in v2.0.1, and the release notes have to say that.
-- **Merged since v2.0:** 33 pull requests up to #330, and then the live map's, #340, which contains #323. The one that brings this page adds four server fixes, #302, #315, #322 and #328, and one on the map, #335. `docs/RELEASE.md`, Since v2.0, says what they all change. None of them is in a release.
+- **Merged since v2.0:** 33 pull requests up to #330, then the live map's, #340, which contains #323, and then #342. #342 has four server fixes, #302, #315, #322 and #328, one fix on the map, #335, and the release documentation. `docs/RELEASE.md`, Since v2.0, says what they all change. None of them is in a release.
 - **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). It ran on Dec 24, from 06:57 to 07:07 UTC. There's no final result yet.
 - **Open pull requests at 21:50 UTC, both drafts:**
   - #323: the server half of the live map's write protection (#251). Its commits are in the live map's pull request, #340, which has merged.
   - #310: `CLAUDE.md` names Claude Opus 5.6. It merges only if the report writer moves to that model.
 - **Open issues at 21:50 UTC:** 50 (v2.0.1 follow-up issues, below).
 
-**What blocks the v2.0.1 tag.** Dhruv said yes to it on Dec 24, for when a short list is done (`docs/DECISIONS.md`, 2026-12-24). The live map's checks were on that list and are done (Live, below). [CHECK 1 to 6] Two items are left:
-1. **On Android, with TalkBack:** the late 911 alert, when the app was paused at the moment it was asked for, and the order of its buttons (#317). Also whether TalkBack reads the Call 911 card's title (#305). The emulator is enough, because it runs the real TalkBack (the coordinator's ruling).
-2. **On Dhruv's iPhone, with VoiceOver:** whether VoiceOver reads the Call 911 card's title (#305). The Simulator doesn't have VoiceOver.
+**What blocks the v2.0.1 tag.** Dhruv said yes to it on Dec 24, for when a short list is done (`docs/DECISIONS.md`, 2026-12-24). That list is items 1 to 3. In order:
+1. **Done: the live map's checks** (Live, below). [CHECK 1 to 6]
+2. **On Android, with TalkBack:** the late 911 alert, when the app was paused at the moment it was asked for, and the order of its buttons (#317). Also whether TalkBack reads the Call 911 card's title (#305). The emulator is enough, because it runs the real TalkBack (the coordinator's ruling).
+3. **On Dhruv's iPhone, with VoiceOver:** whether VoiceOver reads the Call 911 card's title (#305). The Simulator doesn't have VoiceOver.
+4. **Last, one CI run on `main`,** started by hand on the commit to be tagged, because CI no longer runs there after a merge (`docs/RELEASE.md`, Pre-deploy).
 
 The iPhone Simulator has shown the rest of the 911 checks, all but the alert over the camera ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)).
 
-#332 lists the steps for these checks, and Release, below, says why they're owed. Never tap *Call 911* or *In danger? Call 911* to test them: both call 911 for real.
+#332 lists the steps for the checks on devices, and Release, below, says why they're owed. Never tap *Call 911* or *In danger? Call 911* to test them: both call 911 for real.
 
 **Doesn't block it** (decided Dec 23 and 24): the late 911 alert over the camera, which the Simulator doesn't have, and the alert coming back after a call that couldn't start. No phone has shown either.
-
-**Right before the tag:** one CI run on `main`, started by hand, because CI no longer runs there after a merge (`docs/RELEASE.md`, Pre-deploy).
 
 **One date:** from January 1, 2027 the Los Angeles check for existing reports is off, until the city publishes its 2027 dataset and Fixline is updated to read it. On December 23, 2026 the city's catalog didn't have it ([the search](evidence/la-2027-catalogue-2026-12-23.md), #240). The 2026 one was added on January 13, 2026. If the city does the same again, that is about two weeks without the check. Until then, the app says that it couldn't check. This doesn't block the tag, and the release notes say it.
 
@@ -103,10 +103,10 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
 - **In the v2.0.1 milestone, 4:** #251, #306, #332 and #333. On Dec 24 #306 moved to Later.
 - **In the Later milestone, 33:** #214, #219, #220, #225, #226, #229 to #237, #240, #242 to #248, #252, #255, #258, #261, #263, #268, #269, #271, #281, #292 and #296.
 - **In no milestone, 13, all opened on Dec 23:** #299, #301, #302, #307, #313, #315, #316, #319, #322, #326, #328, #329 and #331.
-- **Fixed since then, by the pull request that brings this page:** #302, #315, #322 and #328. What #322's check can't see, a plain GET to an `http` address, goes with #255.
+- **Fixed by #342, and closed on Dec 24 at 10:03:59 UTC:** #302, #315, #322, #328 and #335. What #322's check can't see, a plain GET to an `http` address, goes with #255.
 - **Closed since 13:41 UTC:** #304 (#321), #317 (#325), #324 (#327) and #305 (#330). Later also #231, the totals line that an open key hid at large text. #318 had fixed it, on `main` since Dec 23. The app's tests hold it, and no device has shown it. FILL (whether #251 and #333 are closed, and when).
 - **Ones that touch v2.0's wording:** #248 (the README's screens are v2.0's since #290; the Los Angeles one is retaken with #294's pictures), #252 (SF reports have no contact gate) and #258 (the two failing eval criteria, diagnosed in #264). Fixed since: #222 (without the boundary file, `/context` sent LA and SD points to DataSF) in #303, and #241 (LA and SD offered Write my report, which failed after a photo upload) in #294.
-- **Opened on Dec 24:** #335 (in the v2.0.1 milestone; fixed by the pull request that brings this page, and seen on the iPhone Simulator), #334 and #336 (in Later), and #339 (to fix before Los Angeles and San Diego reports are turned on).
+- **Opened on Dec 24:** #335 (in the v2.0.1 milestone; its fix was seen on the iPhone Simulator), #334 and #336 (in Later), and #339 (to fix before Los Angeles and San Diego reports are turned on).
 - **Next look for Los Angeles's 2027 dataset:** December 31, then weekly (#240).
 
 ### Release
@@ -895,7 +895,7 @@ Left open:
    - The rest of the governance proposal (`docs/proposals/claude-config-v2.md` and `.patch`) left the tree before the public flip and stays readable with `git show 3e27707:docs/proposals/claude-config-v2.patch` (and `.md`). Its parts are rule 7 for every city's 311, the Sessions entries and the 311-write-host hook. `git apply --check` on dbb3a95 showed none of it applied. The two applied lines were never in that patch.
 9. Optional: for an inline video player in the README, upload `docs/media/demo.mp4` through GitHub's web editor (drag it into the README edit box). The upload inserts a `user-attachments` URL on its own line, which GitHub plays inline; keep the GIF above it for clients that don't play video. Only the web upload can create that URL; the GIF and the MP4 link work without it.
 10. When the repo goes public, turn on private vulnerability reporting (GitHub, Settings, Security). `SECURITY.md` names it as the route for private reports and doesn't claim it is on. Added Dec 23.
-11. Check VoiceOver on Dhruv's iPhone: whether it reads the Call 911 card's title (#305). It is one of the two things that still block the v2.0.1 tag ("Now", above). The yes to the tag itself, which was this item, came on Dec 24. Never tap *Call 911* to test it.
+11. Check VoiceOver on Dhruv's iPhone: whether it reads the Call 911 card's title (#305). It still blocks the v2.0.1 tag ("Now", above, item 3). The yes to the tag itself, which was this item, came on Dec 24. Never tap *Call 911* to test it.
 12. The San Francisco evaluation on Claude Opus 5.6 (#295). It ran on Dec 24, from 06:57 to 07:07 UTC. There's no final result yet. Added Dec 23, updated Dec 24.
 
 ## Deferred past v1 (Dhruv, Dec 17)
