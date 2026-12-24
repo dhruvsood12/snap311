@@ -1529,7 +1529,8 @@ BUSTING_MULTIPLE = 12
 FLOOD_MULTIPLE = 5
 GAP_FLOOD_MULTIPLE = 6
 BUSTING_LARGE_MULTIPLE = 12
-PLAIN_GROWTH_LIMIT = 25
+PLAIN_GROWTH_LIMIT = 35
+PLAIN_GROWTH_LIMIT_10_KB = 25
 
 
 def test_the_plain_text_reaches_none_of_the_paths_the_floods_slow_down(monkeypatch):
@@ -1555,10 +1556,13 @@ def in_turn(rounds, *calls):
 def beside_plain(call, chars, *texts, rounds=5):
     """The least CPU time call takes on each text, then on plain text of chars characters with a 2 ms floor, all in
     turn, so the budget follows the speed of the machine (issue #239). Plain text a tenth of that size takes its turn
-    too: a gate that is quadratic on every input slows the baseline as much as a flood, and only the growth shows it."""
+    too: a gate that is quadratic on every input slows the baseline as much as a flood, and only the growth shows it.
+    Linear text grows about 10 times. A search of all the text before each word grows it about 60 times from 5 to 50 KB,
+    but only about 27 times from 1 to 10 KB, so the smaller size has the lower limit."""
+    limit = PLAIN_GROWTH_LIMIT if chars >= 50_000 else PLAIN_GROWTH_LIMIT_10_KB
     plain = flood(PLAIN_REPORT_TEXT, chars), flood(PLAIN_REPORT_TEXT, chars // 10)
     *costs, full, tenth = in_turn(rounds, *[functools.partial(call, text) for text in (*texts, *plain)])
-    assert full < PLAIN_GROWTH_LIMIT * max(tenth, 0.0002), (
+    assert full < limit * max(tenth, 0.0002), (
         f"plain text of {chars} characters {full * 1000:.1f} ms against a tenth of it {tenth * 1000:.1f} ms")
     return *costs, max(full, 0.002)
 
