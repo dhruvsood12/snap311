@@ -12,7 +12,7 @@ Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`,
 - **The live map takes writes only from our server since FILL (date)** (Live, below). [CHECK 2 and 3]
 - **No report added in the app gets the name of the area near it yet.** Only San Francisco reports can be added to the map, and the test lookup for San Francisco's names was too slow (`docs/DECISIONS.md`, 2026-12-24). So someone who can't see the map still can't tell where a report on it is. #306 isn't in v2.0.1, and the release notes have to say that.
 - **Merged since v2.0:** 33 pull requests up to #330, and then the live map's, #340, which contains #323. The one that brings this page adds four server fixes, #302, #315, #322 and #328, and one on the map, #335. `docs/RELEASE.md`, Since v2.0, says what they all change. None of them is in a release.
-- **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). It ran on Dec 24, and Dhruv's reading of the answers is next.
+- **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). It ran on Dec 24, from 06:57 to 07:07 UTC. There's no final result yet.
 - **Open pull requests at 21:50 UTC, both drafts:**
   - #323: the server half of the live map's write protection (#251). Its commits are in the live map's pull request, #340, which has merged.
   - #310: `CLAUDE.md` names Claude Opus 5.6. It merges only if the report writer moves to that model.
@@ -896,7 +896,7 @@ Left open:
 9. Optional: for an inline video player in the README, upload `docs/media/demo.mp4` through GitHub's web editor (drag it into the README edit box). The upload inserts a `user-attachments` URL on its own line, which GitHub plays inline; keep the GIF above it for clients that don't play video. Only the web upload can create that URL; the GIF and the MP4 link work without it.
 10. When the repo goes public, turn on private vulnerability reporting (GitHub, Settings, Security). `SECURITY.md` names it as the route for private reports and doesn't claim it is on. Added Dec 23.
 11. Check VoiceOver on Dhruv's iPhone: whether it reads the Call 911 card's title (#305). It is one of the two things that still block the v2.0.1 tag ("Now", above). The yes to the tag itself, which was this item, came on Dec 24. Never tap *Call 911* to test it.
-12. Read the answers of the San Francisco evaluation on Claude Opus 5.6 (#295). Dhruv started it on Dec 24, and it ran from 06:57 to 07:07 UTC. Added Dec 23, updated Dec 24.
+12. The San Francisco evaluation on Claude Opus 5.6 (#295). It ran on Dec 24, from 06:57 to 07:07 UTC. There's no final result yet. Added Dec 23, updated Dec 24.
 
 ## Deferred past v1 (Dhruv, Dec 17)
 Dhruv answered "Leave all out of v1 (Recommended)" for these four (`docs/DECISIONS.md`, 2026-12-17). They are deferred, not dropped.

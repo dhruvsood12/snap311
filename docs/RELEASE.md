@@ -311,7 +311,7 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
 - **The report writer for other cities.**
   - #264 changed its prompt and wrote down the rules for run 2 of its evaluation before the run.
   - #277 records the result, on Claude Opus 5.5: a pass under those rules, a fail under run 1's word check, and not final until a person has read the answers. Los Angeles and San Diego reports stay off.
-- **San Francisco's report writer.** #295 registers its first evaluation, on Claude Opus 5.6. It ran on Dec 24, and Dhruv's reading of the answers is next.
+- **San Francisco's report writer.** #295 registers its first evaluation, on Claude Opus 5.6. It ran on Dec 24, from 06:57 to 07:07 UTC. There's no final result yet.
 - **Tests.**
   - #278 and #293: timing tests compare against the machine they run on.
   - #282 removes one Mac's home folder from paths in the repo, and adds a test that keeps it out.
