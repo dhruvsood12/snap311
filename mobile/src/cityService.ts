@@ -207,7 +207,7 @@ export function noCheckText(plan: FilingPlan | null, jurisdictionId: string | nu
   const generic = !!jurisdictionId && !covered({ id: jurisdictionId });
   const place = plan && !plan.outside ? plan.place : null;
   if (generic) {
-    return place ? `Fixline can't check open city reports in ${place}.` : "Fixline can't check open city reports here.";
+    return place ? `Fixline can't check for open reports in ${place}.` : "Fixline can't check for open reports here.";
   }
   return place
     ? `Fixline can't check open city reports for this kind of problem in ${place}.`

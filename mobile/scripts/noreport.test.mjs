@@ -471,7 +471,7 @@ test("a point the app counts as one of its cities but the server places in anoth
           assert.ok(!screen.has(label), label);
         }
         assert.doesNotMatch(screen.text(), /Usually fixed in about|within 75 m/);
-        assert.equal(said.at(-1), `Routed to ${place}. Fixline can't check open city reports in ${place}.`);
+        assert.equal(said.at(-1), `Routed to ${place}. Fixline can't check for open reports in ${place}.`);
         assert.equal(reports(), 0);
       });
     }
@@ -495,7 +495,7 @@ test('a point at the border that the app takes for San Diego and the server plac
   assert.ok(button, 'the button was there from the first frame');
   assert.equal(screen.idOf(PLAIN), button, 'one and the same button, before and after');
   assert.doesNotMatch(screen.text().replace(DANGER, ''), /can't write reports|Open |Call \d/);
-  assert.equal(said.at(-1), "Fixline can't check open city reports here. Fixline only knows where to report problems in California.");
+  assert.equal(said.at(-1), "Fixline can't check for open reports here. Fixline only knows where to report problems in California.");
   await screen.press(PLAIN);
   assert.equal(copied[0], 'Category: Pothole or street pavement damage\nLocation: 200 Main St (32.54240, -117.03000)\nNote: By the gate');
   assert.equal(reports(), 0);

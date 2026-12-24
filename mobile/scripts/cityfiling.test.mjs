@@ -863,9 +863,9 @@ test('S4 case 5: a label the city does not handle (request_type null) shows the 
 
 test('S4 case 6: a generic place (no pack types) and a point outside California get the generic line', async () => {
   const fontana = { ...serverBody(LA_WHERE, 'graffiti', false), jurisdiction: FONTANA, request_type: null, filing: { name: 'Fontana', url: 'https://www.fontana311.org/s/', phone: '909-350-7600', app: 'Fontana 311', verified_on: '2026-12-17' }, pack_version: '1.0.0' };
-  await assertNoCheck(fontana, S4_SCREEN.fontana, "Fixline can't check open city reports in Fontana.");
+  await assertNoCheck(fontana, S4_SCREEN.fontana, "Fixline can't check for open reports in Fontana.");
   const outside = { ...fontana, jurisdiction: OUTSIDE, filing: { name: 'Outside California', url: null, phone: null, app: null, verified_on: null } };
-  await assertNoCheck(outside, { lat: 36.1699, lng: -115.1398 }, "Fixline can't check open city reports here.");
+  await assertNoCheck(outside, { lat: 36.1699, lng: -115.1398 }, "Fixline can't check for open reports here.");
 });
 
 test('S4: the line variants, and the strict rule (nearby_checked false, the request_type key present, null or live_check false)', async () => {
@@ -874,9 +874,14 @@ test('S4: the line variants, and the strict rule (nearby_checked false, the requ
   assert.equal(S.noCheckText(la, 'la'), "Fixline can't check open city reports for this kind of problem in Los Angeles.");
   assert.equal(S.noCheckText(null, 'sf'), "Fixline can't check open city reports for this kind of problem here.");
   assert.equal(S.noCheckText(null, undefined), "Fixline can't check open city reports for this kind of problem here.");
-  assert.equal(S.noCheckText(filingPlan(FONTANA, null, null), 'ca_generic'), "Fixline can't check open city reports in Fontana.");
-  assert.equal(S.noCheckText(null, 'ca_generic'), "Fixline can't check open city reports here.");
-  assert.equal(S.noCheckText(filingPlan(OUTSIDE, null, null), 'outside_ca'), "Fixline can't check open city reports here.");
+  assert.equal(S.noCheckText(filingPlan(FONTANA, null, null), 'ca_generic'), "Fixline can't check for open reports in Fontana.");
+  assert.equal(S.noCheckText(null, 'ca_generic'), "Fixline can't check for open reports here.");
+  assert.equal(S.noCheckText(filingPlan(OUTSIDE, null, null), 'outside_ca'), "Fixline can't check for open reports here.");
+  const county = { id: 'ca_generic', kind: 'ca_unincorporated', name: 'Alameda', county: 'Alameda', near_boundary: false };
+  assert.equal(S.noCheckText(filingPlan(county, null, null), 'ca_generic'), "Fixline can't check for open reports in Alameda County.", 'a county reads as a county (#263)');
+  for (const blank of ['', '  ', null, undefined]) {
+    assert.equal(S.noCheckText(filingPlan({ ...FONTANA, name: blank }, { name: blank }, null), 'ca_generic'), "Fixline can't check for open reports in this city.", 'an empty name never leaves "in ." (#263)');
+  }
   const off = { live_check: false, name: 'x', department: null, authority_group: 'streets' };
   const on = { ...off, live_check: true };
   assert.equal(S.noLiveCheck({ nearby_checked: false, request_type: null }), true);

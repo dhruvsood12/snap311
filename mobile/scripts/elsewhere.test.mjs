@@ -212,10 +212,10 @@ for (const [name, place, extra] of [
     const copy = extra === 'county' ? 'Copy details for the county' : 'Copy details for the city';
     const why = `${extra === 'county' ? "This spot isn't inside a city, so it goes to the county. " : ''}Fixline doesn't have a reporting link for ${where}. Look for 311 or public works on its website.`;
     const screen = await open(t, place.point, () => json(placeBody(place)));
-    assert.equal(screen.card(), `Routed to ${where} Streets and sidewalks ${why} Fixline can't check open city reports in ${where}.`);
+    assert.equal(screen.card(), `Routed to ${where} Streets and sidewalks ${why} Fixline can't check for open reports in ${where}.`);
     assert.equal(screen.footer(), `Fixline can't write reports for ${where} yet. Copy the details and report the problem to ${where} directly. ${copy} ${HINT}`);
     assert.equal(heightOf(screen.html(), copy), '52', 'Copy details is the primary button');
-    assert.deepEqual(said, ['Pothole or street pavement damage, 81 percent confident.', `Routed to ${where}. Fixline can't check open city reports in ${where}.`]);
+    assert.deepEqual(said, ['Pothole or street pavement damage, 81 percent confident.', `Routed to ${where}. Fixline can't check for open reports in ${where}.`]);
     const { url, phone, app } = placeBody(place).filing;
     for (const secret of [url, phone, app].filter(Boolean)) {
       assert.ok(!everything(screen).some((line) => line.includes(secret)), `"${secret}" is in the pack and not on the screen`);
@@ -247,10 +247,10 @@ for (const [name, place, sentence, extra] of [
     assert.ok(filing.url.startsWith('https://') && filing.takes.length >= 2, 'the pack has the page and the record of what it takes');
     const screen = await open(t, place.point, () => json(placeBody(place)));
     const why = `${extra === 'county' ? "This spot isn't inside a city, so it goes to the county. " : ''}Fixline doesn't know ${where}'s own category names. Pick the closest one when you file.`;
-    assert.equal(screen.card(), `Routed to ${where} Streets and sidewalks ${why} Fixline can't check open city reports in ${where}.`);
+    assert.equal(screen.card(), `Routed to ${where} Streets and sidewalks ${why} Fixline can't check for open reports in ${where}.`);
     assert.equal(screen.footer(), `${sentence(where)} ${copy} ${link} ${HINT}`);
     assert.equal(heightOf(screen.html(), copy), '52', 'Copy details stays the primary button');
-    assert.equal(said.at(-1), `Routed to ${where}. Fixline can't check open city reports in ${where}.`);
+    assert.equal(said.at(-1), `Routed to ${where}. Fixline can't check for open reports in ${where}.`);
     assert.doesNotMatch(screen.text(), /doesn't have a reporting link|Call (?!911)\d/);
     if (filing.app) {
       assert.ok(!everything(screen).some((line) => line.includes(filing.app)), filing.app);
@@ -279,7 +279,7 @@ test("the page sentence follows the resident's own pick: Modesto with a pothole,
     said.length = 0;
     await pick(screen, name);
     assert.equal(screen.footer(), `${sentence('Modesto')} ${rest}`, name);
-    assert.deepEqual(said, ["Routed to Modesto. Fixline can't check open city reports in Modesto."], `${name}: what is spoken stays as it was`);
+    assert.deepEqual(said, ["Routed to Modesto. Fixline can't check for open reports in Modesto."], `${name}: what is spoken stays as it was`);
   }
 });
 
@@ -362,10 +362,10 @@ test('near a city line the card asks the resident to check the place, and away f
 
 test('just past the state line, where the coarse outline still lets a point through: Outside California, one line, and no link', async (t) => {
   const screen = await open(t, { lat: 38.96, lng: -119.943 }, () => json(placeBody(PLACES['just past the Nevada line'])));
-  assert.equal(screen.card(), "Routed to Outside California Streets and sidewalks Fixline can't check open city reports here.");
+  assert.equal(screen.card(), "Routed to Outside California Streets and sidewalks Fixline can't check for open reports here.");
   assert.equal(screen.footer(), `Fixline only knows where to report problems in California. Copy details ${HINT}`);
   assert.equal(heightOf(screen.html(), COPY), '52', 'Copy details is the primary button');
-  assert.deepEqual(said, ['Pothole or street pavement damage, 81 percent confident.', "Fixline can't check open city reports here. Fixline only knows where to report problems in California."]);
+  assert.deepEqual(said, ['Pothole or street pavement damage, 81 percent confident.', "Fixline can't check for open reports here. Fixline only knows where to report problems in California."]);
   assert.ok(!screen.names().some((label) => /^(Open|Call) /.test(label)));
 });
 
@@ -377,7 +377,7 @@ test('the server cannot turn a written report, a city count or a fix time on for
   assert.deepEqual([answerFor(body).nearby_open, answerFor(body).fix_time, answerFor(body).nearby_checked, answerFor(body).request_type, answerFor(body).report_writer_on], [[], null, false, null, false]);
   assert.equal(answerFor(la), la, 'an answer for one of the three cities is used as it came');
   const screen = await open(t, PLACES.Oakland.point, () => json(body));
-  assert.equal(screen.card(), "Routed to Oakland Streets and sidewalks Fixline doesn't know Oakland's own category names. Pick the closest one when you file. Fixline can't check open city reports in Oakland.");
+  assert.equal(screen.card(), "Routed to Oakland Streets and sidewalks Fixline doesn't know Oakland's own category names. Pick the closest one when you file. Fixline can't check for open reports in Oakland.");
   assert.ok(!screen.has('Write my report'));
   assert.equal(requests.filter((request) => request.path === '/report').length, 0);
 });
