@@ -81,7 +81,7 @@ Claude's cost is the same in all three. It depends on the reports written, not o
 | Our own logs | **Done** for content: error classes, never the message (`serve/README.md:58`). **Open** for how long (#316) | Choose how long the host keeps them |
 | Daily report cap | **Done,** in memory: 100 a day in all, and a third of that for one caller (`serve/app.py:38`, `:150`) | It resets on a restart |
 | Anthropic spend limit | **Open** ([STATUS](STATUS.md#next-needs-dhruv), item 4) | Dhruv confirms it in the Console. It's the one cap that a restart can't reset |
-| Map writes | **Done** (#251), live since FILL (date) [CHECK 2 and 3] | Give the host the map's key. There is still no sign-in: once the API is public, a script can call it directly and add false pins, up to 100 a day from one caller and 1,000 a day in all (`serve/mapwrite.py`). Decide before hosting whether that's strict enough |
+| Map writes | **Done** (#251), live since December 24, 2026 | Give the host the map's key. There is still no sign-in: once the API is public, a script can call it directly and add false pins, up to 100 a day from one caller and 1,000 a day in all (`serve/mapwrite.py`). Decide before hosting whether that's strict enough |
 | HTTPS only | **Open** (#255) | The app still accepts an `http` address |
 | Data retention | **Done.** The API saves no photo, location or note. The map hides entries after 90 days, then deletes them | Set `RETENTION_ENABLED` and `MAP_WRITE_KEY` again on any new map deployment |
 | Privacy policy | **Open** (#316) | It names a tunnel service, but not a company that hosts our server |
@@ -97,7 +97,7 @@ The other known gaps are in [SECURITY.md](../SECURITY.md#not-protected-yet).
 3. **Check it.** `/health` should show `ens2-siglip2-dinov2-s13` and `geo-boundaries-v1`. Then compare with the [rollback triggers](RELEASE.md#rollback-triggers).
 4. **Or go back to the Mac,** with the tunnel command. The app's API address is fixed when its bundle is built (`docs/PHONE_RUN.md:38`), so use a hostname you own and can point at either machine, and put it in `API_HOSTS` on both.
 
-The map is separate, so rolling back the API changes nothing on it. But an API from before #251 has no map routes, and the map takes writes only from the API: with an older one, nobody can add to the map. [CHECK 2]
+The map is separate, so rolling back the API changes nothing on it. But an API from before #251 has no map routes, and the map takes writes only from the API: with an older one, nobody can add to the map.
 
 ## Pages to check
 The names are examples from memory, not recommendations. None of these pages was opened for this guide.

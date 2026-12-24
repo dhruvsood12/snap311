@@ -602,11 +602,13 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
     - The server counts its limits in memory. A restart clears them, and two server processes would each count alone (`docs/HOSTING.md`).
     - Many addresses together can still use up the limit for everyone. Then nobody can add until it clears, but the map can still be read.
     - There is still no sign-in. A script that calls our server can add false pins within the limits (`serve/README.md`, "Live-map writes").
-  - **Approved by Dhruv on 2026-12-24** ([their answers of that day](#2026-12-24)). Deployed on FILL (date), without area names in San Francisco. [CHECK deploy] The wording above is kept as it was proposed.
+  - **Approved by Dhruv on 2026-12-24** ([their answers of that day](#2026-12-24)). Deployed on 2026-12-24, without area names in San Francisco. The wording above is kept as it was proposed.
 
 ## 2026-12-24
 - **APPROVED (2026-12-24): the live map's deploy, the privacy policy's sentences, the v2.0.1 tag and three lines in `CLAUDE.md`.** Dhruv gave these answers at 07:00 UTC. The head session read them in the transcript.
   - **The live map goes out:** "Yes, with SF names (Recommended)". That option also said: "If the test lookup fails, the version without these names goes up." It did fail (next entry), so this yes covers the version that went out. The map's writes go through our server (#251), and its demo reports are marked (#333).
+    - **How the deploy went:** it was held up from 08:02 to 10:28 UTC. The auto mode check blocked the command in the lead's session, until Dhruv approved it there: "Yes, deploy now (Recommended)".
+    - The check of San Diego's area names came back empty twice, because the Mac was very busy. After that they were switched on, and a test entry got its name.
   - **The new sentences in the privacy policy:** "OK as written (Recommended)". The one on the San Francisco lookup was among them. It isn't used, because the map went out without those names.
   - **The tag and the release of v2.0.1:** "Yes, once it's done (Recommended)". The question named a short list:
     - the live map's checks after its deploy;

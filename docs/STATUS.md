@@ -5,11 +5,11 @@ Milestone: V2, three-city coverage (San Francisco, Los Angeles, San Diego) and a
 v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51 (M1 Stabilize: #1 to #3 on Oct 29, the self-test fix #4 on Nov 1 2026). The ViT-L experiment ended on Nov 30 with neither probe past its gate, so ens2 is the final model and the Nov 2 freeze holds (`docs/DECISIONS.md`, 2026-11-30). Dhruv ran the three ledgered test commands (`reports/TEST_LEDGER.md`) on Dec 2. Dhruv chose path B, with the Claude baseline, on Nov 3 (`docs/TEST_RUN.md`).
 
 ## Now (Dec 23 2026)
-Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`, when `main` was at `0e8bc3e`. The live map's pull request (#340) and #342 have merged since, and this page was changed again after them. The numbers of open pull requests and issues are still from Dec 23, and anything here may have moved on. What blocks the tag was updated on Dec 24, after that day's checks on the iPhone Simulator, the Android emulator and the live map. [CHECK 1 to 6]
+Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`, when `main` was at `0e8bc3e`. The live map's pull request (#340) and #342 have merged since, and this page was changed again after them. The numbers of open pull requests and issues are still from Dec 23, and anything here may have moved on. What blocks the tag was updated on Dec 24, after that day's checks on the iPhone Simulator, the Android emulator and the live map.
 
 **What v2.0.1 is** (settled by the coordinator on Dec 23; Dhruv said yes to the tag on Dec 24, for when what blocks it is done): the fixes merged since v2.0, plus the live map's write protection and the mark on its demo reports. Its milestone held four issues on Dec 23: #251, #306, #332 and #333. On Dec 24 #335 joined them, and #306 moved to "Later". Another 33 were in "Later" already, because they can wait. The release notes name the limits people should know (#240, #243, #252, #306 and #319).
 
-- **The live map takes writes only from our server since FILL (date)** (Live, below). [CHECK 2 and 3]
+- **The live map takes writes only from our server since Dec 24** (Live, below).
 - **No report added in the app gets the name of the area near it yet.** Only San Francisco reports can be added to the map, and the test lookup for San Francisco's names was too slow (`docs/DECISIONS.md`, 2026-12-24). So someone who can't see the map still can't tell where a report on it is. #306 isn't in v2.0.1, and the release notes have to say that.
 - **Merged since v2.0:** 33 pull requests up to #330, then the live map's, #340, which contains #323, and then #342. #342 has four server fixes, #302, #315, #322 and #328, one fix on the map, #335, and the release documentation. `docs/RELEASE.md`, Since v2.0, says what they all change. None of them is in a release.
 - **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). It ran on Dec 24, from 06:57 to 07:07 UTC. There's no final result yet.
@@ -19,7 +19,7 @@ Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`,
 - **Open issues at 21:50 UTC:** 50 (v2.0.1 follow-up issues, below).
 
 **What blocks the v2.0.1 tag.** Dhruv said yes to it on Dec 24, for when a short list is done (`docs/DECISIONS.md`, 2026-12-24). That list is items 1 to 3. In order:
-1. **Done: the live map's checks** (Live, below). [CHECK 1 to 6]
+1. **The live map's checks,** with a look at the Map tab on a device. The results are under Live, below.
 2. **On Android, with TalkBack:** the late 911 alert, when the app was paused at the moment it was asked for, and the order of its buttons (#317). Also whether TalkBack reads the Call 911 card's title (#305). The emulator is enough, because it runs the real TalkBack (the coordinator's ruling).
 3. **On Dhruv's iPhone, with VoiceOver:** whether VoiceOver reads the Call 911 card's title (#305). The Simulator doesn't have VoiceOver.
 4. **Last, one CI run on `main`,** started by hand on the commit to be tagged, because CI no longer runs there after a merge (`docs/RELEASE.md`, Pre-deploy).
@@ -37,14 +37,17 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 
 ### Live
 - v2.0 (`a23cfc7`) is the latest release. v1.0 (`5cb644c`) was the San Francisco app. `geo-boundaries-v1` is a pre-release that holds the California boundary file.
-- **Since FILL (date and time) the live map runs the functions from FILL (commit).** [CHECK deploy] It takes writes only from our server, which holds the map's key (#251). [CHECK 2 and 3] Area names are on for San Diego only (`MAP_AREA_CITIES` is `sd` on the server). [CHECK 5.2] The lead checked, each FILL (result and time):
-  - the map lists the new functions, and gives its 7 reports, all 7 marked demo (#333): FILL;
-  - a write to the map without the key, twice, is refused with a 403 and adds nothing: FILL;
-  - a save through our server lands once, also when it's sent again, and a test entry in San Diego gets its area name: FILL;
-  - a +1 through our server counts once, also when it's sent again: FILL;
-  - the test entry is removed, and the 7 demo reports are still there: FILL;
-  - a +1 on the removed entry gets a 404: FILL;
-  - the Map tab, looked at on FILL (Dhruv's phone, or the Simulator): FILL.
+- **Since Dec 24, 10:28:32 UTC, the live map runs the functions from `e9c4472` (#340).** It takes writes only from our server, which holds the map's key (#251). At the time of the checks below, the phone's server and app ran `e9c4472` too, without #342. How the deploy went is in `docs/DECISIONS.md`, 2026-12-24.
+- **Area names are on for San Diego only** (`MAP_AREA_CITIES` is `sd` on the server, seen in its log by 10:31:28 UTC). Nobody using the app gets a name on a new pin, because no San Diego report can be written.
+- **The lead's six checks after the deploy all passed,** on Dec 24 (UTC):
+  - 10:28:57: the map lists its 16 functions and gives its 7 reports, all 7 marked demo (#333);
+  - 10:29:03: a write straight to the map was refused with a 403 (`map_writes_closed`), once with no key and once with a wrong one;
+  - 10:31:43: a save through our server, sent twice, added one entry. It was a test entry in San Diego, and it got its area name, "Downtown San Diego";
+  - 10:31:47: a +1 through our server, sent twice, counted once;
+  - 10:31:59: the test entry was removed, and at 10:32:08 the map had its 7 demo reports and nothing else;
+  - 10:32:09: a +1 on the removed entry got a 404.
+- **The Map tab on Dhruv's phone:** FILL (check 7: when, and what they saw).
+- **The map's scheduled jobs:** FILL (what the map's log showed after 11:11 UTC).
 - Before that it ran #160's functions. They were first deployed on Dec 21: ready at 2026-12-21T09:17:42Z from `5637288` (`convex/` is identical to `043476e`), backfill at 09:18:05Z, `RETENTION_ENABLED` set at 09:18:21Z (`docs/V2-MUST-LAND.md`, row 17 still applies to the app's `jurisdiction` field).
   - **On Dec 23 the map moved to a new deployment,** because the old one's address had become public. The new address was never committed. It was set up from `d795d87` (`convex/` is unchanged since `5637288`), with `RETENTION_ENABLED` on. The 7 seeded demo rows came along: they matched the Dec 21 export before the move and again after the import, and the old deployment had no writes in between.
   - The old deployment was closed the same day at 07:26Z, and Dhruv deleted it later that day. A copy of the app whose settings still name it can't load the map.
@@ -75,7 +78,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
   - Deployed from `5637288`: functions ready at 09:17:42Z, backfill at 09:18:05Z, `RETENTION_ENABLED` set to true at 09:18:21Z. The map hides entries older than 90 days, and the daily job deletes them within about a day after that.
   - The lead's read-only checks after the deploy: `listRecent` returned 7 and `clusters` 5, summing to 7. Both return public keys only (`authority_group`, `category`, `confirmations`, `day`, `jurisdiction`, `lat`, `lng`, `place`). The 7 stored rows have 0 with an address, 0 with `title_en`, 0 unrounded and 0 encampment.
   - #238 (merged, `c328976`) is the in-app policy swap, so the policy text describes the deployed functions.
-  - Still open: the coarse place name on rows and pins (row 18, #306). The server, the map and the app can carry one [CHECK deploy], but no report added in the app has one yet. That now waits for a faster lookup or a longer limit, a new yes from Dhruv, and the sentence about it in the privacy policy (`docs/DECISIONS.md`, 2026-12-24).
+  - Still open: the coarse place name on rows and pins (row 18, #306). The server, the map and the app can carry one, but no report added in the app has one yet. That now waits for a faster lookup or a longer limit, a new yes from Dhruv, and the sentence about it in the privacy policy (`docs/DECISIONS.md`, 2026-12-24).
 
 ### Also merged since the milestone began
 - #260 (`cb582f7`): the v2.0 release polish (SD phone, no-check line, report promises, v2.0.0 and the Fixline name).
@@ -104,7 +107,7 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
 - **In the Later milestone, 33:** #214, #219, #220, #225, #226, #229 to #237, #240, #242 to #248, #252, #255, #258, #261, #263, #268, #269, #271, #281, #292 and #296.
 - **In no milestone, 13, all opened on Dec 23:** #299, #301, #302, #307, #313, #315, #316, #319, #322, #326, #328, #329 and #331.
 - **Fixed by #342, and closed on Dec 24 at 10:03:59 UTC:** #302, #315, #322, #328 and #335. What #322's check can't see, a plain GET to an `http` address, goes with #255.
-- **Closed since 13:41 UTC:** #304 (#321), #317 (#325), #324 (#327) and #305 (#330). Later also #231, the totals line that an open key hid at large text. #318 had fixed it, on `main` since Dec 23. The app's tests hold it, and no device has shown it. FILL (whether #251 and #333 are closed, and when).
+- **Closed since 13:41 UTC:** #304 (#321), #317 (#325), #324 (#327) and #305 (#330). Later also #231, the totals line that an open key hid at large text. #318 had fixed it, on `main` since Dec 23. The app's tests hold it, and no device has shown it. #251 and #333 were closed on Dec 24, at 10:32:49 and 10:32:52 UTC, after the live map's six checks.
 - **Ones that touch v2.0's wording:** #248 (the README's screens are v2.0's since #290; the Los Angeles one is retaken with #294's pictures), #252 (SF reports have no contact gate) and #258 (the two failing eval criteria, diagnosed in #264). Fixed since: #222 (without the boundary file, `/context` sent LA and SD points to DataSF) in #303, and #241 (LA and SD offered Write my report, which failed after a photo upload) in #294.
 - **Opened on Dec 24:** #335 (in the v2.0.1 milestone; its fix was seen on the iPhone Simulator), #334 and #336 (in Later), and #339 (to fix before Los Angeles and San Diego reports are turned on).
 - **Next look for Los Angeles's 2027 dataset:** December 31, then weekly (#240).
@@ -115,7 +118,7 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
 - The app name is "Fixline" in v2.0, by Dhruv's choice, renamed in #260 (`cb582f7`). v1.0 shipped as Fixline SF.
 - The README shows v2 screens: the demo since #286, and the hero and the other screenshots since #290 (Dec 23, #248). v2.0 itself shipped with v1 screenshots. Design built light and dark social previews (1280x640) from the new screens; they are not in the repo. Dhruv re-uploads the social preview himself after the tag.
 - Known limit: San Francisco reports use the v1 report path, which has no contact gate, so a web address or phone number in a photo or note can appear in an SF report shown to the resident. Los Angeles and San Diego reports have the gate (#252).
-- #160 and #251 are deployed (above). [CHECK deploy] Still open from #160: row 18, the coarse place name for map rows (#306). For San Francisco it waits for what is listed above, and for Los Angeles until its reports are turned on.
+- #160 and #251 are deployed (above). Still open from #160: row 18, the coarse place name for map rows (#306). For San Francisco it waits for what is listed above, and for Los Angeles until its reports are turned on.
 - **Done: the iPhone pictures of #294** (no Write my report button where the server can't write one, #241). A Claude agent took them in the Simulator in the night of Dec 23 to 24, in Los Angeles and San Diego, at `5f025f9` (#332). They aren't on the page linked below.
 - **v2.0.1 can't be tagged until the late 911 alert (#317) has been checked on Android, and a screen reader on the Call 911 card (#305).** Everything in this list blocks the tag except the first and the last item.
   - **Seen on the iPhone Simulator** in the same night, at `5f025f9`, each on the first try ([part 1 of the page, with pictures](evidence/v2/ios-911-2026-12-24/README.md#part-1-the-911-warnings)): the Call 911 card when it arrives with the category list open, and after an app switch (#304); the alert after going back, when the app is opened again, after a swipe back in the card's first second and over the photo picker, with Call 911 as its main button (#317). A Claude agent ran them, with made-up answers from a local server in place of Claude.
@@ -135,7 +138,7 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
   - With a card open, the notice that the map isn't updating can now be seen. Only the app's tests show that.
 - **Done: the spot check of the 911 card and the late alert** ([part 4](evidence/v2/ios-911-2026-12-24/README.md#part-4-the-request-headers-and-the-911-rows-again), #332). A Claude agent ran it on Dec 24, 06:13 to 06:16 UTC, at `6ed966c`, in the same Simulator, with made-up answers. Both rows passed on the first try: the list closed by itself and the whole card came on screen, and after going back to Report the late alert came with *Close* and *Call 911*.
 - **Done: the header check for #322** ([part 4](evidence/v2/ios-911-2026-12-24/README.md#part-4-the-request-headers-and-the-911-rows-again), #332). A Claude agent ran it on Dec 24, 06:10 to 06:24 UTC, at `6ed966c`, in Expo Go on the iPhone Simulator and the Android emulator, not in a store build. The app sends neither `Origin` nor `Sec-Fetch-Site`, the two headers by which the API now refuses other websites. [serve/README.md](../serve/README.md) says for which requests that was seen.
-- **Done: the live map's checks after its deploy** (#251). They're under Live, above. [CHECK 1 to 6]
+- **The live map's checks after its deploy** (#251): the lead's six passed on Dec 24. They're under Live, above, with the look at the Map tab on a device.
 - Still open from earlier: Los Angeles's 2027 dataset, which the city hadn't published on Dec 23 (row 11; #240); a physical-phone run, and VoiceOver on a device.
 
 ## Done (with evidence)
@@ -718,7 +721,7 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
 
 ## Known accessibility gaps
 **The redesigned app, reviewed on 2026-12-23.** A fresh agent read the code of `main` at `eb78037` (`docs/evidence/a11y/review-2026-12-23/`). No simulator or phone was used. It found four WCAG 2.1 AA blockers, 12 things to fix and 12 minor ones. Contrast, target size, labels and most focus moves and announcements are sound in the code. The blockers:
-- Without seeing the map, nobody can tell where a report added in the app is (1.1.1, 1.3.1): #306. The map can carry the name of the area near a report [CHECK deploy], but the lookup for San Francisco was too slow on Dec 24, and only San Francisco reports can be added (`docs/DECISIONS.md`, 2026-12-24).
+- Without seeing the map, nobody can tell where a report added in the app is (1.1.1, 1.3.1): #306. The map can carry the name of the area near a report, but the lookup for San Francisco was too slow on Dec 24, and only San Francisco reports can be added (`docs/DECISIONS.md`, 2026-12-24).
 - Map pins on iPhone have no name for VoiceOver (4.1.2, 1.1.1): #307. #318 gives each pin its name in the code. What VoiceOver says needs a real phone (#271).
 - At 200% text in landscape, a place card's details and buttons can't be reached, and the list and the "couldn't load" screen lose content (1.4.4, 1.4.10): #307 and #219. #318 makes the room, by sums and app tests; no device has shown it. In landscape an open key still takes the whole screen at 200% until Hide key (#219).
 - A translated report has no language mark on Android in Expo Go (3.1.2). Dhruv accepted this on 2026-12-05. It needs an Android build.
@@ -849,7 +852,7 @@ Left open:
   - A language-tagged SecondaryButton gives the Android overlay only checked and disabled, so TalkBack would lose "selected" and "busy", and its spinner sits outside the hidden row (`mobile/src/components/ui.tsx`).
   - `LocaleA11yView` sends no click event after `ACTION_CLICK`, and `refresh()` sends no content-change event, so a tagged control that keeps focus wouldn't announce its new state (`LocaleA11yView.kt`). #103's review noted the same.
   - On Android, `LangText`'s layout styles land on the inner Text, not on the wrapper (`mobile/src/components/LangText.tsx`).
-- **Server:** Gate important 1, a report saved twice, is fixed in the app (#117). Since FILL (date) the map also counts a repeat of the same save once (#251). [CHECK 3] It still takes a second, separate save of the same report.
+- **Server:** Gate important 1, a report saved twice, is fixed in the app (#117). Since Dec 24 the map also counts a repeat of the same save once (#251). It still takes a second, separate save of the same report.
 
 ## Known limitations, security (below the review bar)
 - Fixed by #122 (`56311cd`): the body-size guard used to check only the `Content-Length` header, so a chunked upload skipped it, and `/classify` read the whole upload before its 10 MB check (Done, #122).
@@ -878,9 +881,9 @@ Left open:
 - The end-of-round `/security-review` of `a8d7679..0d72088` found no finding (`docs/evidence/gate-a8d7679-0d72088/security-review.md`). Below its bar: if the limit trips after a response has started, the client gets a cut-off response instead of a 413, a robustness issue rather than a security one.
 
 ## Next (needs Dhruv)
-1. Nothing left here. The live map's deploy, which was this item, is done (V2 milestone, Live). [CHECK deploy] Its two questions are answered (`docs/DECISIONS.md`, 2026-12-24): Dhruv approved the privacy policy's new sentences as written, and San Francisco's area names were too slow to look up (#306, in Later).
+1. Look at the live map's Map tab on the phone: whether that has been done is under V2 milestone, Live. The map's deploy, which was this item, is done. Its two questions are answered (`docs/DECISIONS.md`, 2026-12-24): Dhruv approved the privacy policy's new sentences as written, and San Francisco's area names were too slow to look up (#306, in Later).
 
-   Added Dec 23, answered Dec 24.
+   Added Dec 23, changed Dec 24.
 2. A physical-phone run (`docs/PHONE_RUN.md`, from #48). It now covers VoiceOver throughout, the welcome, Retry check, a ring zoom, Add to map, and Android's largest font in landscape. Since round F it also covers the live map's "isn't updating" panel, and the TalkBack checks that host load stopped on the emulator (#123, #132 and #133). TalkBack's speech was checked on the emulator, but VoiceOver hasn't been checked on any device.
 3. Decide whether the camera second-tap bug is closed.
    - It was seen once, under heavy host load, and the first tap opened the camera in all 10 runs on `fixline_pixel` before #101.
@@ -901,7 +904,7 @@ Left open:
 ## Deferred past v1 (Dhruv, Dec 17)
 Dhruv answered "Leave all out of v1 (Recommended)" for these four (`docs/DECISIONS.md`, 2026-12-17). They are deferred, not dropped.
 - The Gradle download for an Android dev build on #112's SDK 58 versions. It is the only way to check the `locale-a11y` module (#103) and the native side of react-native 0.88.1 and react-native-safe-area-context 5.11.1 (Known limitations; `docs/PHONE_RUN.md`, §6). Delta gate nits 12 to 14 and grouping the language chips also wait on that build (Gate findings left open; Known accessibility gaps).
-- A server-side duplicate refusal in `reports:save`. The app already prevents its own double save (#117), and a server fix needs a Convex deploy (Gate findings left open). Partly done since FILL (date): the map counts a repeat of the same save once (#251). [CHECK 3]
+- A server-side duplicate refusal in `reports:save`. The app already prevents its own double save (#117), and a server fix needs a Convex deploy (Gate findings left open). Partly done since Dec 24: the map counts a repeat of the same save once (#251).
 - react-native 0.88.2, the version expo 58.1.2's bundled list expects (Known limitations). Expo Go runs its own native code, so only the dev build above would check it.
 - A merge pass for area rings that overlap at a grouping-cell edge. Zoomed out, places on either side of a cell edge can form two overlapping rings (`docs/evidence/ui-refresh/ios-ud2-rings-overlap.jpg`). `mobile/scripts/rings.test.mjs:94` asserts that such places stay apart, so a merge pass would reverse that decision (Known accessibility gaps, pin boxes across a grouping cell's edge).
 

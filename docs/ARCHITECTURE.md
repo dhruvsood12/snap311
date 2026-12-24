@@ -24,7 +24,7 @@ The JSON schemas in [contracts](../contracts/README.md) define the messages betw
 5. **Report.** `/report` resolves the city again from the point. In San Francisco it calls Claude, which returns the report, an English copy, a second opinion on the category and an emergency flag. The agency name is copied from the category list, never taken from Claude, and the answer names the Claude model that wrote it. Anywhere else it answers "not yet available" before it calls Claude or a city.
    - An answer that flags a danger always shows the Call 911 card while that photo's result is open, even if the resident has since opened the category list, chosen another category or retried the check ([#304](https://github.com/dhruvsood12/snap311/issues/304)). If the result isn't on screen when the warning arrives, the phone's own alert gives it instead ([lateWarning.ts](../mobile/src/lateWarning.ts)). A warning can still be missed if Fixline is closed or in the background ([STATUS](STATUS.md#known-limitations)).
 6. **Filing.** The resident copies the text and opens the city's site. No code in this repository sends a report to a city.
-7. **Map.** Add to map comes after a written report, but never for an emergency, an encampment or something that isn't a city issue. The save, and any +1, goes to `/map/save` or `/map/confirm`, and only the server can write to Convex. [CHECK 2]
+7. **Map.** Add to map comes after a written report, but never for an emergency, an encampment or something that isn't a city issue. The save, and any +1, goes to `/map/save` or `/map/confirm`, and only the server can write to Convex.
 
 ## Three cities, three sources
 | City | Open reports come from | Usual fix time comes from |
@@ -50,7 +50,7 @@ Each category was measured before it was switched on: [Los Angeles](evidence/v2/
 The Anthropic key stays on the server. The server sends it only to Anthropic's own address, or to this computer in a test, and follows no redirect ([serve/overrides.py](../serve/overrides.py)). The [privacy policy](PRIVACY.md) says the same to residents, with the code behind each sentence.
 
 ## What the public map stores
-The live map has run this since FILL (date). [CHECK deploy]
+The live map has run this since December 24, 2026.
 
 - **Stored:** the category and agency, the point rounded to three decimals (about 100 m), how the location was found, the report's language, how the category was chosen (the model's top guess and confidence, the resident's pick, whether Claude agreed, and the model version), the number of open city reports nearby, the time, a +1 count and, if one was found, the name of the area near the point. Our server finds that name ([area_name.py](../serve/area_name.py)), only for the cities `MAP_AREA_CITIES` turns on, and the map checks it again ([areaName.ts](../convex/functions/areaName.ts)). Only San Diego can be turned on today, and only San Francisco reports can be added to the map, so no report added in the app has a name yet ([#306](https://github.com/dhruvsood12/snap311/issues/306)).
 - **Shown to anyone:** the category, its work group, the rounded point, the day, the +1 count, a demo mark on an entry we made up and, when one is stored, the area name ([publicReport](../convex/functions/reports.ts)). There is a city field too, but the app doesn't fill it yet.
@@ -96,7 +96,7 @@ No alternative is on record.
 - **Evidence:** decisions of [December 17](DECISIONS.md#2026-12-17) and [December 19](DECISIONS.md#2026-12-19), [the test that replays the attack](../convex/tests/locationOracle.test.ts).
 
 ### What's added to the map goes through our server
-- **Why:** the map's address is in every copy of the app. Until FILL (date) that was enough to write to the map, so a script could add false pins and use up the one limit that everyone shared. [CHECK 2]
+- **Why:** the map's address is in every copy of the app. Until December 24, 2026, that was enough to write to the map, so a script could add false pins and use up the one limit that everyone shared.
 - **Cost:** adding to the map needs our server. Its limits are in memory, so a restart clears them. Many callers together can still use them up for everyone. There is no sign-in, so a script can add false pins within them. The other open gaps are in [SECURITY.md](../SECURITY.md#not-protected-yet).
 - **The alternatives, and the rest:** [decision](DECISIONS.md#the-maps-writes-go-through-our-server), [tests](../serve/tests/test_map_write.py).
 
