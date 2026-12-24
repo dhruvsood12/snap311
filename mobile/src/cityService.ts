@@ -1,7 +1,7 @@
 import type { CityContext, Filing, Jurisdiction, RequestType } from './api/types';
 import { type CheckNews, checkNews, countyText, findingPlaceText, linkText, noLinkText, outsideCaliforniaText, placeLostText, placeNews, reportPageText, retryOrCopyText, writerOffText } from './a11yText';
 import { agencyTitle } from './categories';
-import { type FilingPlan, filingPlan, routeDetailText, routeWhyText, safeUrl } from './filing';
+import { type FilingPlan, filingPlan, pageNames, routeDetailText, routeWhyText, safeUrl } from './filing';
 import { type CityId, PLACE_CITIES, type Point, cityAt } from './place';
 
 export type CityService = {
@@ -176,7 +176,7 @@ export function offersReport(context: (CityAnswer & { report_writer_on?: boolean
   return PLACE_CITIES.some((city) => city.id === id) && context?.report_writer_on === true;
 }
 
-export function noReportText(city: CityAnswer | null, location: Point | null, failed: boolean) {
+export function noReportText(city: CityAnswer | null, location: Point | null, failed: boolean, label: string | null = null) {
   if (!placeKnown(city, location)) {
     return failed ? placeLostText() : findingPlaceText();
   }
@@ -185,7 +185,7 @@ export function noReportText(city: CityAnswer | null, location: Point | null, fa
     return outsideCaliforniaText();
   }
   if (plan?.url && elsewhereOf(city)) {
-    return reportPageText(plan.place);
+    return reportPageText(plan.place, pageNames(city?.filing, label));
   }
   const place = plan?.place ?? 'San Francisco';
   const channel = cityServiceOf(routeCityId(city, location))?.channel ?? plan?.name ?? 'SF311';

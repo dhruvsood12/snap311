@@ -52,6 +52,13 @@ function pageRead(filing: Filing | null | undefined) {
   return Array.isArray(filing?.takes) && filing.takes.length >= 2;
 }
 
+const PAGE_KINDS: Record<string, string> = { pavement_defect: 'pothole', streetlight: 'streetlight', graffiti: 'graffiti', garbage_debris: 'dumping' };
+
+export function pageNames(filing: Filing | null | undefined, label: string | null) {
+  const kind = label ? PAGE_KINDS[label] : undefined;
+  return kind !== undefined && pageRead(filing) && filing?.takes?.includes(kind) === true;
+}
+
 export function filingPlan(
   where: Jurisdiction | null | undefined,
   filing: Filing | null | undefined,

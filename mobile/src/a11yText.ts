@@ -272,8 +272,9 @@ export function linkText(place: string) {
   return `Fixline doesn't know ${place}'s own category names. Pick the closest one when you file.`;
 }
 
-export function reportPageText(place: string) {
-  return `Fixline can't write reports for ${place} yet. Copy the details, then report the problem on ${place}'s page.`;
+export function reportPageText(place: string, named: boolean) {
+  const then = named ? `report the problem on ${place}'s page` : `check that ${place}'s page takes this kind of problem`;
+  return `Fixline can't write reports for ${place} yet. Copy the details, then ${then}.`;
 }
 
 export function countyText() {

@@ -231,10 +231,13 @@ for (const [name, place, extra] of [
   });
 }
 
-for (const [name, place, extra] of [
-  ['Oakland', PLACES.Oakland],
-  ['Modesto', PLACES.Modesto],
-  ['unincorporated Sacramento County', PLACES['unincorporated Sacramento County'], 'county'],
+const onPage = (where) => `Fixline can't write reports for ${where} yet. Copy the details, then report the problem on ${where}'s page.`;
+const askPage = (where) => `Fixline can't write reports for ${where} yet. Copy the details, then check that ${where}'s page takes this kind of problem.`;
+
+for (const [name, place, sentence, extra] of [
+  ['Oakland', PLACES.Oakland, onPage],
+  ['Modesto, whose page did not name potholes', PLACES.Modesto, askPage],
+  ['unincorporated Sacramento County', PLACES['unincorporated Sacramento County'], onPage, 'county'],
 ]) {
   test(`${name}, found, with a page someone read: the link opens that page and says what it is, and no phone number or app is shown`, async (t) => {
     const where = placeName(place);
@@ -245,7 +248,7 @@ for (const [name, place, extra] of [
     const screen = await open(t, place.point, () => json(placeBody(place)));
     const why = `${extra === 'county' ? "This spot isn't inside a city, so it goes to the county. " : ''}Fixline doesn't know ${where}'s own category names. Pick the closest one when you file.`;
     assert.equal(screen.card(), `Routed to ${where} Streets and sidewalks ${why} Fixline can't check open city reports in ${where}.`);
-    assert.equal(screen.footer(), `Fixline can't write reports for ${where} yet. Copy the details, then report the problem on ${where}'s page. ${copy} ${link} ${HINT}`);
+    assert.equal(screen.footer(), `${sentence(where)} ${copy} ${link} ${HINT}`);
     assert.equal(heightOf(screen.html(), copy), '52', 'Copy details stays the primary button');
     assert.equal(said.at(-1), `Routed to ${where}. Fixline can't check open city reports in ${where}.`);
     assert.doesNotMatch(screen.text(), /doesn't have a reporting link|Call (?!911)\d/);
@@ -257,6 +260,57 @@ for (const [name, place, extra] of [
     assert.deepEqual(requests.map((request) => request.path), ['/classify', '/context'], 'nothing goes to the place itself');
   });
 }
+
+const SAN_JOSE = { point: { lat: 37.3382, lng: -121.8863 }, kind: 'ca_city', name: 'San Jose', county: 'Santa Clara' };
+const pick = async (screen, name) => {
+  await screen.press('Change category');
+  if (screen.has('Something else, See all 17 categories')) {
+    await screen.press('Something else, See all 17 categories');
+  }
+  await screen.press(screen.names().find((label) => label.startsWith(name)));
+  await screen.press('Use this category');
+};
+
+test("the page sentence follows the resident's own pick: Modesto with a pothole, then graffiti, then a pothole again", async (t) => {
+  const screen = await open(t, PLACES.Modesto.point, () => json(placeBody(PLACES.Modesto)));
+  const rest = `Copy details for the city Open Modesto's report page ${HINT}`;
+  assert.equal(screen.footer(), `${askPage('Modesto')} ${rest}`);
+  for (const [name, sentence] of [['Graffiti', onPage], ['Pothole', askPage], ['Dumped garbage', onPage], ['Streetlight', askPage]]) {
+    said.length = 0;
+    await pick(screen, name);
+    assert.equal(screen.footer(), `${sentence('Modesto')} ${rest}`, name);
+    assert.deepEqual(said, ["Routed to Modesto. Fixline can't check open city reports in Modesto."], `${name}: what is spoken stays as it was`);
+  }
+});
+
+test('a kind of problem nobody looked for: San Jose, whose page named all four, with a tree problem', async (t) => {
+  const screen = await open(t, SAN_JOSE.point, () => json(placeBody(SAN_JOSE)));
+  assert.ok(screen.footer().startsWith(`${onPage('San Jose')} `), screen.footer());
+  await pick(screen, 'Tree problem');
+  assert.equal(screen.footer(), `${askPage('San Jose')} Copy details for the city Open San Jose's report page ${HINT}`);
+});
+
+test('all 12 places and all 17 categories: the app sends the resident to the page only for a kind that page named', async () => {
+  const { noReportText } = await appModule('cityService.ts');
+  const kinds = { pavement_defect: 'pothole', streetlight: 'streetlight', graffiti: 'graffiti', garbage_debris: 'dumping' };
+  const places = contract('jurisdictions/ca_generic.json').places.filter((one) => one.takes);
+  const labels = contract('categories.json').classes.map((entry) => entry.label);
+  assert.deepEqual([places.length, labels.length], [12, 17]);
+  assert.ok(Object.keys(kinds).every((label) => labels.includes(label)));
+  let sure = 0;
+  for (const one of places) {
+    const place = { point: PLACES.Oakland.point, kind: one.kind === 'city' ? 'ca_city' : 'ca_unincorporated', name: one.name, county: one.name };
+    const body = placeBody(place);
+    assert.deepEqual(body.filing.takes, one.takes, one.name);
+    for (const label of labels) {
+      const named = one.takes.includes(kinds[label]);
+      sure += named ? 1 : 0;
+      assert.equal(noReportText(body, place.point, false, label), (named ? onPage : askPage)(placeName(place)), `${one.name}, ${label}`);
+    }
+    assert.equal(noReportText(body, place.point, false, null), askPage(placeName(place)), `${one.name}: with no category, it only asks`);
+  }
+  assert.equal(sure, places.reduce((sum, one) => sum + one.takes.length, 0));
+});
 
 test('a link without the record of what its page takes is never opened, from an older server or a thin record', async (t) => {
   const { filing } = placeBody(PLACES.Oakland);

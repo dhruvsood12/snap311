@@ -448,7 +448,7 @@ test('source guard: the duplicate check announces its result where it arrives, n
     'each failure must be announced right after the state changes, and say whether the tick box is there',
   );
   assert.ok(effect.includes('const known = fits ? answerFor(result) : null; setContext(known); const unavailable = (failed: boolean) => (offersReport(known, location) ? null : noReportText(known, location, failed));'), 'what is said and what is shown come from the same answer');
-  assert.ok(code.includes("const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error');"), 'and from the same words');
+  assert.ok(code.includes("const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error', selected);"), 'and from the same words');
   assert.equal(code.split('checkFails(').length - 1, 2, 'unticking the box must not announce the failure again');
   const service = readFileSync(join(SRC, 'cityService.ts'), 'utf8').replace(/\s+/g, ' ');
   assert.match(service, /return checkNews\(\{ state: 'error' \}, radius, retry, offersReport\(city, location\) \? null : noReportText\(city, location, true\)\);/, 'and the failure says whether the tick box is there');

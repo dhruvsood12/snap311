@@ -1154,7 +1154,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const mapped = !!report && onMap(report.category);
   const fileHint = plan ? fileHintText(plan) : sf ? SF_FILE_HINT : NO_REPORT_HINT;
   const failedHint = plan ? reportFailedHintText(plan) : sf ? SF_FAILED_HINT : '';
-  const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error');
+  const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error', selected);
   const copyLabel = !placed || plan?.outside ? COPY_DETAILS_NO_PLACE : elsewhere === 'county' ? COPY_DETAILS_COUNTY : COPY_DETAILS;
   const details = detailsText(
     {
