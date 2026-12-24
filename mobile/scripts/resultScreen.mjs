@@ -15,6 +15,9 @@ export const hardware = [];
 export const alerts = [];
 export const showing = () => alerts.filter((alert) => alert.up);
 const appWatchers = new Set();
+let appState = 'active';
+let looked = 0;
+let planned = null;
 let paused = false;
 let dialler = async () => true;
 let leave = null;
@@ -84,19 +87,24 @@ stubModule('react-native', {
     alert: (title, text, buttons, options) => {
       const android = globalThis.__appStubs['react-native'].Platform.OS === 'android';
       const dropped = android && paused;
-      const [old] = android && !dropped ? showing() : [];
-      alerts.push({ title, text, buttons, options, up: !dropped });
+      const [old] = android && !dropped ? showing().filter((alert) => alert.drawn) : [];
+      alerts.push({ title, text, buttons, options, up: !dropped, drawn: false });
       assert.ok(alerts.length < 60, 'the alerts keep replacing each other');
       if (old) {
         takeDown(old);
       }
+      tellFalseActives('asked');
     },
   },
   AppState: {
-    currentState: 'active',
+    get currentState() {
+      looked += 1;
+      return appState;
+    },
     addEventListener: (name, watcher) => {
       assert.equal(name, 'change');
       appWatchers.add(watcher);
+      tellFalseActives('watched');
       return { remove: () => appWatchers.delete(watcher) };
     },
   },
@@ -215,15 +223,46 @@ export function pausePhone() {
   paused = true;
 }
 
-export function turnApp(state) {
-  paused = state === 'background';
-  globalThis.__appStubs['react-native'].AppState.currentState = state;
+export function tellApp(state) {
+  appState = state;
   for (const watcher of [...appWatchers]) {
     watcher(state);
   }
 }
 
+export function falseActiveWhen(moment, times) {
+  planned = { moment, times, sent: 0 };
+  return planned;
+}
+
+function tellFalseActives(moment) {
+  if (planned?.moment !== moment) {
+    return;
+  }
+  const now = planned;
+  planned = null;
+  while (now.sent < now.times) {
+    now.sent += 1;
+    tellApp('active');
+  }
+}
+
+export function drawAlerts() {
+  for (const alert of showing()) {
+    alert.drawn = true;
+  }
+}
+
+export function turnApp(state) {
+  paused = state === 'background';
+  if (state === 'active') {
+    drawAlerts();
+  }
+  tellApp(state);
+}
+
 export const watching = () => appWatchers.size;
+export const looks = () => looked;
 
 export const type = (field, text) => fields.get(field)(text);
 
@@ -247,6 +286,7 @@ const settle = async () => {
   for (let i = 0; i < 12; i += 1) {
     await new Promise((resolve) => setImmediate(resolve));
   }
+  drawAlerts();
 };
 
 const photo = (key, where = SF) => handOff({ uri: `file:///${key}.jpg`, key, language: 'en', note: '', ...where, address: '200 Main St', source: 'gps' });
