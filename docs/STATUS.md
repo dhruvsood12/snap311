@@ -9,7 +9,7 @@ Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`,
 
 **What v2.0.1 is** (settled by the coordinator on Dec 23; at 21:50 UTC Dhruv hadn't said yes to the tag yet): the fixes merged since v2.0, plus the live map's write protection, area names and the mark on its demo reports. Its milestone holds four issues: #251, #306, #332 and #333. Another 33 moved to a milestone called "Later", because they can wait. The release notes name the limits people should know (#240, #243, #252 and #319).
 
-- **Merged since v2.0:** 33 pull requests up to #330, and then the live map's, which contains #323. `docs/RELEASE.md`, Since v2.0, says what they change. None of them is in a release.
+- **Merged since v2.0:** 33 pull requests up to #330, and then the live map's, which contains #323. The one that brings this page adds four server fixes: #302, #315, #322 and #328. `docs/RELEASE.md`, Since v2.0, says what they all change. None of them is in a release.
 - **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). As of Dec 23 it has no committed result.
 - **Open pull requests at 21:50 UTC, both drafts:**
   - #323: the server half of the live map's write protection (#251). Its commits merge with the live map's pull request.
@@ -94,6 +94,7 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
 - **In the v2.0.1 milestone, 4:** #251, #306, #332 and #333.
 - **In the Later milestone, 33:** #214, #219, #220, #225, #226, #229 to #237, #240, #242 to #248, #252, #255, #258, #261, #263, #268, #269, #271, #281, #292 and #296.
 - **In no milestone, 13, all opened on Dec 23:** #299, #301, #302, #307, #313, #315, #316, #319, #322, #326, #328, #329 and #331.
+- **Fixed since then, by the pull request that brings this page:** #302, #315, #322 and #328. #322 closes once a device check, on iOS and Android, has shown that the app sends neither `Origin` nor `Sec-Fetch-Site`, the two headers its check reads. What it can't see, a plain GET to an `http` address, goes with #255.
 - **Closed since 13:41 UTC:** #304 (#321), #317 (#325), #324 (#327) and #305 (#330).
 - **Ones that touch v2.0's wording:** #248 (the README's screens are v2.0's since #290; the Los Angeles one is retaken with #294's pictures), #252 (SF reports have no contact gate) and #258 (the two failing eval criteria, diagnosed in #264). Fixed since: #222 (without the boundary file, `/context` sent LA and SD points to DataSF) in #303, and #241 (LA and SD offered Write my report, which failed after a photo upload) in #294.
 - **Next look for Los Angeles's 2027 dataset:** December 31, then weekly (#240).
