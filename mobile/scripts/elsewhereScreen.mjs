@@ -84,6 +84,8 @@ export const PLACES = {
   Fresno: { point: { lat: 36.7378, lng: -119.7871 }, kind: 'ca_city', name: 'Fresno', county: 'Fresno' },
   'Long Beach': { point: { lat: 33.7701, lng: -118.1937 }, kind: 'ca_city', name: 'Long Beach', county: 'Los Angeles' },
   'unincorporated East Los Angeles': { point: { lat: 34.0239, lng: -118.172 }, kind: 'ca_unincorporated', name: 'Los Angeles', county: 'Los Angeles' },
+  Modesto: { point: { lat: 37.6391, lng: -120.9969 }, kind: 'ca_city', name: 'Modesto', county: 'Stanislaus' },
+  'unincorporated Sacramento County': { point: { lat: 38.4, lng: -121.2 }, kind: 'ca_unincorporated', name: 'Sacramento', county: 'Sacramento' },
   'unincorporated Alameda County': { point: { lat: 37.6955, lng: -122.0754 }, kind: 'ca_unincorporated', name: 'Alameda', county: 'Alameda' },
   'just past the Nevada line': { point: { lat: 38.9667745, lng: -119.9442746 }, kind: 'outside_ca', name: 'Outside California', county: null },
 };
@@ -107,6 +109,7 @@ export function placeBody(place, more = {}) {
     filing: {
       name: placeName(place),
       url: linked ? listed.web : null,
+      ...(linked && listed.takes ? { takes: listed.takes } : {}),
       phone: linked ? listed.phone : null,
       app: linked ? listed.app : null,
       verified_on: linked ? listed.verified_on : null,

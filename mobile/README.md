@@ -1,6 +1,6 @@
 # mobile/
 
-The Fixline app for iOS and Android: Expo SDK 58, Expo Router, TypeScript. It works in San Francisco, Los Angeles and San Diego. Elsewhere in California it names the problem and the city or county to report it to, with no link, no check for open reports and no written report. Live map data comes from Convex (functions in [`../convex/functions`](../convex/functions)), and what the app adds to the map goes through the API.
+The Fixline app for iOS and Android: Expo SDK 58, Expo Router, TypeScript. It works in San Francisco, Los Angeles and San Diego. Elsewhere in California it names the problem and the city or county to report it to, with no check for open reports and no written report, and with a link only where someone has read the place's report page. Live map data comes from Convex (functions in [`../convex/functions`](../convex/functions)), and what the app adds to the map goes through the API.
 
 ## Run it
 ```bash
@@ -29,7 +29,7 @@ npx expo start
 - **Camera photo, or a photo with no GPS:** uses the phone's current location. On Android, if the resident declines Google's Location Accuracy prompt, the app waits up to 10 s for a GPS fix without it, then uses a last fix under 2 minutes old (`GPS_ONLY_WAIT_MS`, `LAST_FIX_MAX_AGE_MS` in `src/location.ts`).
 - **Location off, or wrong:** the resident types an address. It is geocoded and placed only inside California (`geocodeAddress` in `src/location.ts`). With no city typed, the three cities are tried first, and each match shows its city. A city's or county's name alone is refused; a landmark is fine. An address that can't be placed is used as text only after the resident confirms it is in San Francisco. It then has no map point, so there is no open-reports check and no add to map.
 - The location line always says which source it used ("from the photo", "your location", "address you entered").
-- **Elsewhere in California:** a location outside San Francisco, Los Angeles and San Diego is accepted, with a note that Fixline only names the problem and the city or county there (`elsewhereNote` in `src/place.ts`). Result shows no agency or link until the server names the place, and says so if it can't (`placeKnown` in `src/cityService.ts`).
+- **Elsewhere in California:** a location outside San Francisco, Los Angeles and San Diego is accepted, with a note that Fixline only names the problem and the city or county there (`elsewhereNote` in `src/place.ts`). Result shows no agency or link until the server names the place, and says so if it can't (`placeKnown` in `src/cityService.ts`). A place gets a link only when the API's answer has `takes`, the kinds of problem its page named (`pageRead` in `src/filing.ts`).
 - **Outside California:** a photo or phone location outside the state shows "Outside California" and a note to enter an address in California. Identify stays off until the resident enters one, or a new photo or phone location inside the state is found (*Use my location instead*, or a new photo).
 - **How it decides:** `PLACE_CITIES` and `inCalifornia` in `src/place.ts`. The three cities are outlines built by `../scripts/build_city_outlines.py`. San Francisco's is not simplified, so no neighbour is taken for it (#319). The old San Francisco box is kept only for live map entries that carry no city. The server then checks the place again from the point.
 

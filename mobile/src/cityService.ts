@@ -1,5 +1,5 @@
 import type { CityContext, Filing, Jurisdiction, RequestType } from './api/types';
-import { type CheckNews, checkNews, countyText, findingPlaceText, noLinkText, outsideCaliforniaText, placeLostText, placeNews, retryOrCopyText, writerOffText } from './a11yText';
+import { type CheckNews, checkNews, countyText, findingPlaceText, linkText, noLinkText, outsideCaliforniaText, placeLostText, placeNews, reportPageText, retryOrCopyText, writerOffText } from './a11yText';
 import { agencyTitle } from './categories';
 import { type FilingPlan, filingPlan, routeDetailText, routeWhyText, safeUrl } from './filing';
 import { type CityId, PLACE_CITIES, type Point, cityAt } from './place';
@@ -120,7 +120,7 @@ export function routeTexts(plan: FilingPlan, where: { id: string; kind?: Jurisdi
     return { detail: null, why: null };
   }
   if (where?.kind === 'ca_city' || where?.kind === 'ca_unincorporated') {
-    return { detail: null, why: [where.kind === 'ca_unincorporated' && countyText(), noLinkText(plan.place)].filter(Boolean).join(' ') };
+    return { detail: null, why: [where.kind === 'ca_unincorporated' && countyText(), plan.url ? linkText(plan.place) : noLinkText(plan.place)].filter(Boolean).join(' ') };
   }
   const service = cityServiceOf(where?.id);
   return service
@@ -183,6 +183,9 @@ export function noReportText(city: CityAnswer | null, location: Point | null, fa
   const plan = resultPlan(city, location);
   if (plan?.outside) {
     return outsideCaliforniaText();
+  }
+  if (plan?.url && elsewhereOf(city)) {
+    return reportPageText(plan.place);
   }
   const place = plan?.place ?? 'San Francisco';
   const channel = cityServiceOf(routeCityId(city, location))?.channel ?? plan?.name ?? 'SF311';

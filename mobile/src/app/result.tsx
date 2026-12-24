@@ -90,6 +90,7 @@ import {
   callFilingName,
   fileHintText,
   openFilingLabel,
+  openReportPageLabel,
   reportFailedHintText,
 } from '../filing';
 import {
@@ -1164,7 +1165,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   );
   const filingLink = plan ? (
     plan.url ? (
-      <OpenFiling label={openFilingLabel(plan)} url={plan.url} />
+      <OpenFiling label={elsewhere ? openReportPageLabel(plan) : openFilingLabel(plan)} url={plan.url} />
     ) : null
   ) : sf ? (
     <OpenSf311 />

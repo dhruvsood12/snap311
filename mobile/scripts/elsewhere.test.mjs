@@ -172,7 +172,6 @@ test('a point the app cannot place but the server puts in San Francisco or Los A
 const HINT = 'We never file for you. In danger? Call 911';
 
 for (const [name, place, extra] of [
-  ['Oakland', PLACES.Oakland],
   ['Fresno', PLACES.Fresno],
   ['Long Beach', PLACES['Long Beach']],
   ['unincorporated East Los Angeles', PLACES['unincorporated East Los Angeles'], 'county'],
@@ -202,6 +201,48 @@ for (const [name, place, extra] of [
   });
 }
 
+for (const [name, place, extra] of [
+  ['Oakland', PLACES.Oakland],
+  ['Modesto', PLACES.Modesto],
+  ['unincorporated Sacramento County', PLACES['unincorporated Sacramento County'], 'county'],
+]) {
+  test(`${name}, found, with a page someone read: the link opens that page and says what it is, and no phone number or app is shown`, async (t) => {
+    const where = placeName(place);
+    const copy = extra === 'county' ? 'Copy details for the county' : 'Copy details for the city';
+    const link = `Open ${where}'s report page`;
+    const { filing } = placeBody(place);
+    assert.ok(filing.url.startsWith('https://') && filing.takes.length >= 2, 'the pack has the page and the record of what it takes');
+    const screen = await open(t, place.point, () => json(placeBody(place)));
+    const why = `${extra === 'county' ? "This spot isn't inside a city, so it goes to the county. " : ''}Fixline doesn't know ${where}'s own category names. Pick the closest one when you file.`;
+    assert.equal(screen.card(), `Routed to ${where} Streets and sidewalks ${why} Fixline can't check open city reports in ${where}.`);
+    assert.equal(screen.footer(), `Fixline can't write reports for ${where} yet. Copy the details, then report the problem on ${where}'s page. ${copy} ${link} ${HINT}`);
+    assert.equal(heightOf(screen.html(), copy), '52', 'Copy details stays the primary button');
+    assert.equal(said.at(-1), `Routed to ${where}. Fixline can't check open city reports in ${where}.`);
+    assert.doesNotMatch(screen.text(), /doesn't have a reporting link|Call (?!911)\d/);
+    if (filing.app) {
+      assert.ok(!everything(screen).some((line) => line.includes(filing.app)), filing.app);
+    }
+    await screen.press(link);
+    assert.deepEqual(opened, [filing.url]);
+    assert.deepEqual(requests.map((request) => request.path), ['/classify', '/context'], 'nothing goes to the place itself');
+  });
+}
+
+test('a link without the record of what its page takes is never opened, from an older server or a thin record', async (t) => {
+  const { filing } = placeBody(PLACES.Oakland);
+  for (const [name, takes] of [['no record', undefined], ['one kind of problem', ['graffiti']], ['no kind of problem', []], ['a record that is not a list', 'pothole, graffiti']]) {
+    await t.test(name, async (one) => {
+      const screen = await open(one, PLACES.Oakland.point, () => json(placeBody(PLACES.Oakland, { filing: { ...filing, takes } })));
+      assert.ok(screen.text().includes("Fixline doesn't have a reporting link for Oakland."), screen.text());
+      assert.ok(!screen.names().some((label) => /^Open /.test(label)), JSON.stringify(screen.names()));
+    });
+  }
+  await t.test('an http page', async (one) => {
+    const screen = await open(one, PLACES.Oakland.point, () => json(placeBody(PLACES.Oakland, { filing: { ...filing, url: 'http://crmweb.riversideca.gov/' } })));
+    assert.ok(!screen.names().some((label) => /^Open /.test(label)));
+  });
+});
+
 test('Copy details is one button from the first frame to the last, and Copied survives the answer', async (t) => {
   for (const place of [PLACES.Oakland, PLACES['unincorporated Alameda County']]) {
     await t.test(placeName(place), async (one) => {
@@ -211,7 +252,7 @@ test('Copy details is one button from the first frame to the last, and Copied su
       await screen.tap(COPY);
       waiting[0](json(placeBody(place)));
       await screen.settle();
-      assert.ok(screen.footer().includes(' directly. Copied '), screen.footer());
+      assert.ok(/ (?:directly|page)\. Copied /.test(screen.footer()), screen.footer());
       await screen.hear();
       await screen.hear();
       const settled = place.kind === 'ca_unincorporated' ? 'Copy details for the county' : 'Copy details for the city';
@@ -251,7 +292,7 @@ test('the server cannot turn a written report, a city count or a fix time on for
   assert.deepEqual([answerFor(body).nearby_open, answerFor(body).fix_time, answerFor(body).nearby_checked, answerFor(body).request_type, answerFor(body).report_writer_on], [[], null, false, null, false]);
   assert.equal(answerFor(la), la, 'an answer for one of the three cities is used as it came');
   const screen = await open(t, PLACES.Oakland.point, () => json(body));
-  assert.equal(screen.card(), "Routed to Oakland Streets and sidewalks Fixline doesn't have a reporting link for Oakland. Look for 311 or public works on its website. Fixline can't check open city reports in Oakland.");
+  assert.equal(screen.card(), "Routed to Oakland Streets and sidewalks Fixline doesn't know Oakland's own category names. Pick the closest one when you file. Fixline can't check open city reports in Oakland.");
   assert.ok(!screen.has('Write my report'));
   assert.equal(requests.filter((request) => request.path === '/report').length, 0);
 });

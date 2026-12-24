@@ -70,6 +70,16 @@ def test_every_place_in_the_pack_answers_with_its_name(place):
     assert not any(json.dumps(value) in json.dumps(fields) for value in contacts(place))
 
 
+def test_a_page_someone_read_goes_out_with_what_it_takes_and_nothing_else():
+    read = [p for p in PLACES if p.get("takes")]
+    assert len(read) == 12
+    for place in read:
+        filing = C.jurisdiction_fields(where(place), "graffiti")["filing"]
+        name = place["name"] if place["kind"] == "city" else f"{place['name']} County"
+        assert filing == {"name": name, "url": place["web"], "takes": place["takes"], "phone": None, "app": None,
+                          "verified_on": place["verified_on"]}
+
+
 def test_the_three_cities_and_a_point_outside_california_send_what_they_did():
     for pack_id in ("sf", "la", "sd"):
         j = SimpleNamespace(id=pack_id, kind="adapter_city", name=packs.PACKS[pack_id]["name"], county=None, county_fips=None)

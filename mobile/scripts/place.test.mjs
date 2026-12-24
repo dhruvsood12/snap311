@@ -2305,6 +2305,8 @@ test('filing: other California places get their name and nothing else from the p
   const fontana = filingPlan(generic.jurisdiction, sent, generic.request_type);
   assert.deepEqual([generic.filing.url, generic.filing.phone, generic.filing.app], [null, null, null], 'the server sends the name alone');
   assert.equal(generic.filing.phone_label, undefined, 'a generic place has no labelled reporting line');
+  const read = filingPlan(generic.jurisdiction, { ...sent, takes: ['graffiti', 'dumping'] }, null);
+  assert.deepEqual([read.url, read.phone, read.app], [sent.url, null, null], 'with the record of what its page takes, the link counts; the number and the app never do');
   assert.deepEqual(fontana, { place: 'Fontana', name: 'Fontana', url: null, phone: null, phoneLabel: null, tel: null, app: null, general: false, outside: false });
   assert.equal(fileHintText(fontana), 'We never file for you. Report it to Fontana directly.');
   assert.equal(routeWhyText(fontana, null), null);

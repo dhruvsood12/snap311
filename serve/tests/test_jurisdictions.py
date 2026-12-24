@@ -29,14 +29,15 @@ ALLOWED_HOSTS = {
     "ca_generic": {
         "dof.ca.gov", "311.sanjoseca.gov", "iframe.publicstuff.com", "www.cityofsacramento.gov", "www.oaklandca.gov",
         "www.riversideca.gov", "www.cityofirvine.gov", "santa-ana.gov", "santaclarita.gov", "www.sanbernardino.gov",
-        "www.modestogov.com", "www.fontana311.org", "moval.org", "report.ontarioca.gov", "www.cityofrc.us",
-        "ggcity.org", "www.roseville.ca.gov", "user.govoutreach.com", "www.salinas.gov", "www.coronaca.gov",
+        "www.modestogov.com", "www.fontana311.org", "moval.org", "report.ontarioca.gov",
+        "ggcity.org", "www.roseville.ca.gov", "www.salinas.gov", "www.coronaca.gov",
         "escondidoca.citysourced.com", "aca-prod.accela.com", "www.cityofpasadena.net", "seeclickfix.com",
+        "survey123.arcgis.com", "app.govoutreach.com", "sjcdpw.public.311service.com",
         "berkeleyca.gov", "www.alamedacountyca.gov", "alpinecountyca.gov", "www.countyofcolusaca.gov",
         "www.co.del-norte.ca.us", "humboldtgov.org", "publicworks.imperialcounty.org", "www.inyocounty.us",
         "lacounty.gov", "mariposacounty.gov", "monocounty.ca.gov", "myoceservices.ocgov.com", "plumascounty.us",
         "rivco.gov", "sacdot.saccounty.gov", "dpw.sbcounty.gov", "www.sandiegocounty.gov", "www.sf.gov",
-        "www.sjgov.org", "www.smcgov.org", "sierracounty.ca.gov", "www.siskiyoucounty.gov", "www.solanocounty.gov",
+        "www.smcgov.org", "sierracounty.ca.gov", "www.siskiyoucounty.gov", "www.solanocounty.gov",
         "sonomacounty.gov", "yuba.org",
     },
 }
@@ -46,6 +47,7 @@ NOT_HANDLED = {
     "sd": {"blocked_sidewalk", "illegal_posting", "sewer_flooding", "sewer_vent_cover"},
 }
 LA_LINK_ONLY = {"encampment", "sidewalk_defect", "curb_ramp_defect"}
+FOUR_PROBLEMS = {"pothole", "streetlight", "graffiti", "dumping"}
 NEW_EXAMPLES = {
     "context.response.la.json": "context.response.schema.json",
     "context.response.ca_generic.json": "context.response.schema.json",
@@ -190,9 +192,59 @@ def test_generic_places_have_a_link_only_where_one_was_confirmed():
         if p["web"] is None:
             assert (p["phone"], p["app"], p["verified_on"], p["verification"]) == (None, None, None, None), p["name"]
         else:
-            assert p["verification"] in ("curl_ok", "read_from_official_page") and p["verified_on"], p["name"]
+            assert p["verification"] in ("page_read", "curl_ok", "read_from_official_page") and p["verified_on"], p["name"]
         assert (p["fips"] is not None) == (p["kind"] == "county"), p["name"]
     assert not any(p["name"] in ("San Francisco", "Los Angeles", "San Diego") for p in places if p["kind"] == "city")
+
+
+UNREAD_LINKS = {
+    ("city", name) for name in ("Escondido", "Fontana", "Fresno", "Garden Grove", "Irvine", "Pasadena", "Riverside", "Sacramento",
+                                "Salinas", "San Bernardino", "Santa Ana", "Santa Clarita", "Torrance", "Vallejo", "Victorville")
+} | {
+    ("county", name) for name in ("Alameda", "Alpine", "Colusa", "Del Norte", "Humboldt", "Imperial", "Inyo", "Los Angeles",
+                                  "Mariposa", "Mono", "Orange", "Plumas", "Riverside", "San Bernardino", "San Diego", "San Francisco",
+                                  "San Mateo", "Sierra", "Siskiyou", "Solano", "Sonoma", "Yuba")
+}
+UNREAD_PHONES = {("city", name) for name in ("Escondido", "Fontana", "Fresno", "Garden Grove", "Irvine", "Pasadena", "Sacramento",
+                                             "Salinas", "San Bernardino", "Santa Ana", "Santa Clarita", "Torrance", "Victorville")}
+
+
+def test_a_link_or_a_phone_number_needs_its_record_and_only_the_ones_from_before_the_rule_lack_it():
+    """The app opens a link only with takes: a page someone read, which names at least two of the four kinds of problem
+    and offers a way to report online. The two sets are what the pack held before the rule. They may only shrink: a new
+    link needs takes, and a new phone number needs phone_line, what the page says the line is for (#313)."""
+    places = pack("ca_generic")["places"]
+    read = {(p["kind"], p["name"]): p for p in places if p.get("takes")}
+    assert len(read) == 12
+    for key, p in read.items():
+        assert p["web"].startswith("https://") and p["verified_on"] == "2026-12-23" and p["verification"] == "page_read", key
+        assert len(set(p["takes"])) >= 2 and set(p["takes"]) <= FOUR_PROBLEMS, key
+        assert p["phone"] is None, key
+    assert {(p["kind"], p["name"]) for p in places if p["web"] and not p.get("takes")} == UNREAD_LINKS
+    assert {(p["kind"], p["name"]) for p in places if p["phone"] and not p.get("phone_line")} == UNREAD_PHONES
+
+
+@pytest.mark.parametrize("why, change", [
+    ("a page that named one kind of problem", {"takes": ["graffiti"]}),
+    ("a kind of problem that is not one of the four", {"takes": ["graffiti", "noise"]}),
+    ("a record with no link", {"web": None}),
+    ("a record with no day it was read", {"verified_on": None}),
+    ("a record of a link that only answered a check", {"verification": "curl_ok"}),
+    ("an http link", {"web": "http://crmweb.riversideca.gov/"}),
+    ("a line with no number", {"phone_line": "Police non-emergency"}),
+])
+def test_the_pack_schema_refuses_a_thin_record(why, change):
+    doc = pack("ca_generic")
+    oakland = next(p for p in doc["places"] if p["name"] == "Oakland")
+    assert schema_errors(doc, "jurisdiction.schema.json") == []
+    oakland.update(change)
+    assert schema_errors(doc, "jurisdiction.schema.json"), why
+
+
+def test_the_pack_schema_refuses_page_read_without_what_the_page_takes():
+    doc = pack("ca_generic")
+    del next(p for p in doc["places"] if p["name"] == "Oakland")["takes"]
+    assert schema_errors(doc, "jurisdiction.schema.json")
 
 
 @pytest.mark.parametrize("pack_id", PACK_IDS)

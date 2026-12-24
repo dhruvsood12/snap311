@@ -12,6 +12,7 @@ import {
   fileHintText,
   filingPlan,
   openFilingLabel,
+  openReportPageLabel,
   reportFailedHintText,
   routeWhyText,
 } from '../src/filing.ts';
@@ -46,7 +47,7 @@ function between(code, start, end) {
 function build() {
   const parts = ['OpenSf311', 'OpenFiling', 'CallFiling'].map((name) => declaration(RESULT, name)).join('\n');
   const expressions = between(RESULT, 'const filingLink = plan ?', 'const evidence');
-  const body = `${parts}\nfunction links(plan, sf = plan === null) {\n${expressions}\nreturn { filingLink, callLink };\n}\nreturn links;`;
+  const body = `${parts}\nfunction links(plan, sf = plan === null, elsewhere = null) {\n${expressions}\nreturn { filingLink, callLink };\n}\nreturn links;`;
   const js = ts.transpile(body, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, 'links.tsx');
   const opened = [];
   const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
@@ -59,6 +60,7 @@ function build() {
     'useStyles',
     'Text',
     'openFilingLabel',
+    'openReportPageLabel',
     'callFilingLabel',
     'callFilingName',
     js,
@@ -72,6 +74,7 @@ function build() {
     () => ({}),
     'Text',
     openFilingLabel,
+    openReportPageLabel,
     callFilingLabel,
     callFilingName,
   );

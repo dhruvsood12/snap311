@@ -23,12 +23,14 @@ from serve.geo.resolver import Jurisdiction
 
 def answer_filing(j: Jurisdiction, label: str) -> dict:
     """The filing /context sends. San Francisco, Los Angeles and San Diego send their pack's. Any other place sends its
-    name alone: nobody has recorded what the links, phone lines and apps the generic pack lists for it are for, so none
-    of them leaves the server (#313). packs.filing still reads them, because the report writer's evaluation builds two
-    of its places' prompts from them."""
+    name, and its link only with takes, the record of what its page named when someone read it. The generic pack's
+    other links, its phone lines and its apps have no such record, so none of them leaves the server (#313).
+    packs.filing still reads them, because the report writer's evaluation builds two of its places' prompts from them."""
     filing = packs.filing(j, label)
     if j.kind == "adapter_city":
         return filing
+    if filing.get("takes"):
+        return {**filing, "phone": None, "app": None}
     return {"name": filing["name"], "url": None, "phone": None, "app": None, "verified_on": None}
 
 

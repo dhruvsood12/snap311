@@ -15,7 +15,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 
 ### Merged, and part of the app and API on `main`
 - **The three-city gate (#210, `5637288`, titled the California gate).** The app covers three cities and opens San Francisco, Los Angeles and San Diego from `PLACE_CITIES` in `mobile/src/place.ts`. Outlines come from `scripts/build_city_outlines.py`. Geocoding names each match's city, typed text is used only after the resident confirms San Francisco, and Result and the place card name the city's own 311 service and the pack's request types. Device shots for Los Angeles and San Diego are pending (must-land rows 6 and 19).
-  - **Dec 24:** on `feat/v2-rest-of-california` the app takes a location anywhere in California. Outside the three cities it names the city or county and gives the details to copy, with no check for open reports and no written report. No device has shown those screens yet.
+  - **Dec 24:** on `feat/v2-rest-of-california` the app takes a location anywhere in California. Outside the three cities it names the city or county and gives the details to copy, with no check for open reports and no written report. Twelve places also get a link to their own report page. No device has shown those screens yet.
 - **`/report` resolves the jurisdiction (#207, `7efa268`).** A point outside San Francisco answers 503 `report_unavailable` with no Claude call unless its city is in `REPORT_V2_CITIES`, which is empty by default (rows 1 and 2).
 - **Work-group pins on the Map (#203, `aa4b858`).** Rows 3, 7 and 13.
 - **The map Key disclosure and unknown counts (#212, `0d35287`)**, **the San Diego curb split (#213, `76fe558`, row 21)** and **the v2 eval plan, option B, a seeded 119-row stratified subset (#201, `342129d`).**
@@ -71,7 +71,7 @@ Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, 
 
 ### Release
 - v2.0 was tagged on Dec 21 on `a23cfc7`, after the release-candidate device pass (`docs/evidence/v2/rc-pass/README.md`) and the polish PR (#260). It covers three cities: San Francisco, Los Angeles and San Diego. The server's statewide filing fallback exists, but the app doesn't use it yet.
-  - **Dec 24:** still true of v2.0. The change that names the city or county across California comes after v2.0.1 (`feat/v2-rest-of-california`), and both the answer and the screen carry the place's name only, not the fallback's contacts.
+  - **Dec 24:** still true of v2.0. The change that names the city or county across California comes after v2.0.1 (`feat/v2-rest-of-california`), and it shows the place's name and, for the twelve places whose page someone read, a link. The fallback's other links and its phone numbers stay on the server.
 - Deploy the API with or before the 2.0.0 app. The app now needs the server's phone label, so a 2.0.0 app talking to an older API loses the Call button for any city with a phone, such as Los Angeles's Call 311 button.
 - The app name is "Fixline" in v2.0, by Dhruv's choice, renamed in #260 (`cb582f7`). v1.0 shipped as Fixline SF.
 - The README shows v2 screens: the demo since #286, and the hero and the other screenshots since #290 (Dec 23, #248). v2.0 itself shipped with v1 screenshots. Design built light and dark social previews (1280x640) from the new screens; they are not in the repo. Dhruv re-uploads the social preview himself after the tag.

@@ -30,7 +30,7 @@
 - **Works out where to report it.** In San Francisco, that is the agency that usually handles the problem. In Los Angeles and San Diego, it is the city's 311 service and the request type to pick there. Elsewhere in California, it is the name of the city or county.
 - **Checks whether it's already reported,** in San Francisco, Los Angeles and San Diego. It looks in the city's open data for reports of the same kind within 75 m, and shows how long that kind of problem usually takes to fix.
 - **Writes the report, in San Francisco only.** Claude writes it in one of six languages with an English copy for the city, gives a second opinion on the category, and shows a Call 911 card when it flags a danger.
-- **Leaves filing to you.** You get the report, or the details to copy, and, in those three cities, a link to the city's service.
+- **Leaves filing to you.** You get the report, or the details to copy, and a link where Fixline has one: in those three cities, and in a few other places whose reporting page someone has read.
 
 <p>
   <picture>

@@ -268,6 +268,14 @@ export function noLinkText(place: string) {
   return `Fixline doesn't have a reporting link for ${place}. Look for 311 or public works on its website.`;
 }
 
+export function linkText(place: string) {
+  return `Fixline doesn't know ${place}'s own category names. Pick the closest one when you file.`;
+}
+
+export function reportPageText(place: string) {
+  return `Fixline can't write reports for ${place} yet. Copy the details, then report the problem on ${place}'s page.`;
+}
+
 export function countyText() {
   return "This spot isn't inside a city, so it goes to the county.";
 }

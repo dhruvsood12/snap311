@@ -131,6 +131,7 @@
       "properties": {
         "name": {"type": "string"},
         "url": {"type": ["string", "null"], "pattern": "^https://"},
+        "takes": {"type": "array", "minItems": 2, "uniqueItems": true, "items": {"enum": ["pothole", "streetlight", "graffiti", "dumping"]}, "description": "Optional (V2). Sent only with a url outside the city packs: which of four kinds of problem that page named when it was read, on verified_on. The app opens no such url without it"},
         "phone": {"type": ["string", "null"]},
         "phone_label": {"type": "string", "minLength": 1, "description": "Optional (V2). Sent only with a phone from the city's own pack: the pack's label for that line, shown next to the number. Absent when phone is null, and for a place outside the city packs"},
         "app": {"type": ["string", "null"], "description": "App name"},
