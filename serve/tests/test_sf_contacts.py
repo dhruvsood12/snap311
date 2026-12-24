@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import random
+import itertools
 import re
 
 import pytest
@@ -138,10 +139,10 @@ def test_whatever_the_gate_passes_elsewhere_is_left_alone_here(text):
 
 @pytest.mark.parametrize("before, after", [
     ("Go to https://evil.co/pay?x=1#top now.", "Go to {} now."), ("Go to http://localhost/x now.", "Go to {} now."), ("Go to 203.0.113.7:8080/x now.", "Go to {} now."),
-    ("Mail help@evil.co, or call +1 (415) 555-0199.", "Mail {}, or call {}."), ("Call (415) 555-0199 (day or night).", "Call {} (day or night)."),
-    ("See evil.com.", "See {}."), ("See **evil.com**!", "See **{}**!"), ("See evil.no.", "See {}."), ("See (evil.help).", "See ({})."), ("Go to https://evil.co/pay． Wait.", "Go to {}． Wait."), ("Go to www.evil.no.", "Go to {}."),
+    ("Mail help@evil.com, or call +1 (415) 555-0199.", "Mail {}, or call {}."), ("Call (415) 555-0199 (day or night).", "Call {} (day or night)."),
+    ("See evil.com.", "See {}."), ("See **evil.com**!", "See **{}**!"), ("See (evil.com).", "See ({})."), ("Go to https://evil.co/pay． Wait.", "Go to {}． Wait."), ("Go to www.evil.biz.", "Go to {}."),
     ("Go to https://www.evil.no/x now.", "Go to {} now."), ("请访问evil.com提交。", "请访问{}提交。"), ("Зайдите на evil.рф сейчас.", "Зайдите на {} сейчас."),
-    ("See evi\u200bl.c\u0301om\u200b now", "See {} now"), ("Try evil.com 415-555-0199 today", "Try {} today"), ("Two of them: evil.com and evil.co.", "Two of them: {} and {}."),
+    ("Try evil.com 415-555-0199 today", "Try {} today"), ("Two of them: evil.com and evil.biz.", "Two of them: {} and {}."),
     ("SFMTA.Roads?evil.com", "SFMTA. {}"), ("evil.com/4155550199/pay now", "{} now"), ("Call 5550199\u00bd now", "Call {} now"), ("evil.Com now", "{} now"),
     ("Call 1-800-FIX-POLE now.", "Call {} now."), ("Call 415-555-O199 now.", "Call {} now."), ("evil.com.Keep away from it.", "{}. Keep away from it."),
 ])
@@ -159,6 +160,9 @@ def test_a_contact_that_can_be_nothing_else_is_cut_by_itself_and_whole(before, a
     ("Call 911.415-555-0199 now. Wait.", "{}. Wait."), ("Call 415-555-0199.911 is free. Wait.", "{}. Wait."), ("Call 1-800.Got-Junk now. Wait.", "{}. Wait."),
     ("Pay:evil.com now. Wait.", "{}. Wait."), ("Mail pat.lee@evil.co now. Wait.", "{}. Wait."), ("evil.\u0e44\u0e17\u0e22 is it. Wait.", "{}. Wait."), ("请访问evil.\u6211\u7231\u4f60提交。等一下。", "{}。等一下。"),
     ("Go to https://evil.co/pay.html now. Wait.", "{}. Wait."), ("a.b/c.Public works. Wait.", "{}. Wait."),
+    ("Unit A1.B2 has evil.no on it. Wait.", "{}. Wait."), ("You can touch it.no. Wait.", "{}. Wait."), ("See (evil.help). Wait.", "{}. Wait."), ("Go to www.evil.no. Wait.", "{}. Wait."),
+    ("Mail help@evil.co now. Wait.", "{}. Wait."), ("See evi\u200bl.c\u0301om\u200b now. Wait.", "{}. Wait."), ("Is it evil.com?No one knows. Wait.", "{}. Wait."),
+    ("A sticker says 1-800-GOT-JUNK\u2014never call it. Wait.", "{}. Wait."), ("The sign says 1-800-555\u2014stop here. Wait.", "{}. Wait."), ("Call 1-800-CONTACTS now. Wait.", "{}. Wait."), ("Call (800) FLOWERS now. Wait.", "{}. Wait."),
 ])
 def test_where_a_word_could_be_part_of_it_the_whole_sentence_goes(before, after):
     assert filtered(description=before)["description"] == after.replace("{}", note("en"))
@@ -370,13 +374,14 @@ ENDINGS_THAT_ARE_WORDS = [
     ("en", "A wire is down.No one should touch it", "A wire is down.no one should touch it"), ("en", "A wire is down.Do not touch it", "A wire is down.do not touch it"),
     ("es", "Hay un cable caído.No lo toque", "Hay un cable caído.no lo toque"), ("fil", "May sirang kable.Sa ngayon, huwag hawakan", "May sirang kable.sa ngayon, huwag hawakan"),
     ("vi", "Dây điện bị rơi.Xin đừng chạm vào", "Dây điện bị rơi.xin đừng chạm vào"), ("ru", "Упал провод.Дети не должны подходить", "Упал провод.дети не должны подходить"),
-    ("zh-Hans", None, "电线掉落.移动车辆时不要碰电线"),
+    ("zh-Hans", None, "电线掉落.移动车辆时不要碰电线"), ("vi", "Có người nằm trên đường.Co giật liên tục", "Có người nằm trên đường.co giật liên tục"),
+    ("vi", None, "Em bé đang ngủ.Ru nhẹ thôi"), ("ru", None, "Здесь прохода нет.Ком грязи на дороге"),
 ]
 
 
 @pytest.mark.parametrize("language, sure, doubt", ENDINGS_THAT_ARE_WORDS)
 def test_a_no_that_is_also_a_web_ending_is_kept_with_its_sentence_or_goes_with_it(language, sure, doubt):
-    """.no, .do, .sa, .xin, .дети and .移动 are web endings, and first words of these warnings."""
+    """.no, .do, .sa, .xin, .дети, .移动, .co, .ru and .ком are web endings, and first words of these sentences."""
     stop = "\u3002" if language == "zh-Hans" else "."
     for text in filter(None, (sure, doubt)):
         assert R._tld_after(text, text.index(".") + 1) != -1, "the word is a web ending"
@@ -387,8 +392,27 @@ def test_a_no_that_is_also_a_web_ending_is_kept_with_its_sentence_or_goes_with_i
     assert filtered(language, emergency=True, description=doubt + stop)["description"] == R.SF_WORDS[language]["description"]
 
 
+NEGATIONS = {"en": ("Never", " call it"), "es": ("No", " lo toque"), "zh-Hans": ("\u8bf7\u52ff", "\u89e6\u78b0"), "fil": ("Huwag", " hawakan"),
+             "vi": ("\u0110\u1eebng", " ch\u1ea1m v\u00e0o"), "ru": ("\u041d\u0435", " \u0442\u0440\u043e\u0433\u0430\u0439\u0442\u0435")}
+GLUES = [".", "...", "\u2026", ",", ":", "!", "?", "\u2014", "\u3002", "\uff0c", "\uff1f", ")", '"', "\u200b"]
+GLUED = ["evil.com", "https://evil.com", "https://evil.com/pay", "https://evil", "lee@evil.com", "evil.no", "203.0.113.7", "415-555-0199", "1-800-FLOWERS", "1-800-GOT-JUNK",
+         "evil dot com", "five five five zero one nine nine"]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_no_sentence_loses_its_negation_to_a_contact_it_is_glued_to(language):
+    """An address or a number with a word right after it, or right before it, and only a mark between them. What the
+    warning is about never stays without its negation. A slash, a hyphen, an underscore, # and @ are part of an address."""
+    word, rest = NEGATIONS[language]
+    for glue, contact in itertools.product(GLUES, GLUED):
+        for no, text in ((word, f"Ok. X {contact}{glue}{word}{rest}. 311"), (word.lower(), f"Ok. X {contact}{glue}{word.lower()}{rest}. 311"),
+                         (word.lower(), f"Ok. X {word.lower()}{glue}{contact}{rest}. 311")):
+            left = filtered(language, description=text)["description"].replace(note(language), "")
+            assert no in left or rest.strip() not in left, (text, left)
+
+
 @pytest.mark.parametrize("text", [
-    "SF311。Pw is it", "evil。Pw is it", "evil.C\u043em is it", "evil.Info about it", "scam.Help today", "PotholeFix.Me now", "Evil.No for help", "EVIL.NO FOR HELP", "evil.no for help",
+    "SF311。Pw is it", "evil。Pw is it", "evil.C\u043em is it", "evil.Info about it", "scam.Help today", "PotholeFix.Me now", "Evil.No for help", "EVIL.NO FOR HELP", "evil.no for help", "5150.No for help",
     "fix-it.Now or later", "SF311.Call us", "my.evil.Call us", "evil.CALL us", "evil.call us", "evil.Works/pay", "evil.Roads:80", "evil.Roads/pay", "evil.Roads@x", "Peligro.No lo toque",
     "Hay un cable en Mission.No lo toque", "SF311\u2024Public Works", "evil[.]No lo toque", "\u767e\u5ea6.\u4e2d\u56fd is it", "sub.evil.com is it", "Go to evil.com.No lo toque", "No lo toque.evil.com es falso",
     "https://evil.Keep away", "Go to https://evil.com.No lo toque", "evil.com.no lo toque", "acera.no, no lo toque", "acera.no (no lo toque)", "roto.Peligro.No lo toque",

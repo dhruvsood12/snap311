@@ -1732,14 +1732,13 @@ AGENCY_AFTER_STOP_RE = re.compile(r"(?<=\S)\.\s{1,3}(?P<agency>PW \(Public Works
 NEXT_WORD_RE = re.compile(r"[^\W\d_][\w-]*(?![\w@/-]|:[\d/])")
 ENDING_RE = re.compile(r"[^\W\d_]+(?=\s\w)")
 SITE_ENDINGS = SPACED_TLDS | BARE_DOT_ENDINGS | {"app", "claims", "click", "help", "link", "pay", "support", "website"}
-SURE_ENDINGS = frozenset("com co org gov edu biz io xyz tk gq cc ws uk ru cn mobi xn--p1ai xn--j1aef".split())
+SURE_ENDINGS = frozenset("com org gov edu biz io xyz tk gq cc ws uk cn mobi xn--p1ai".split())
+SURE_REST = r"(?::\d+)?(?:/[A-Za-z\d/_~%+-]*)?(?:\?\w+=[A-Za-z\d_=&%+-]*)?(?:#[\w-]*)?"
 SURE_ADDRESS_RE = re.compile(
-    r"(?P<front>[A-Za-z]{2,10}://(?:www\.)?|www\.|[^\W.]+@)?(?P<name>(?:[\w-]+\.)*?[\w-]+)\.(?P<ending>[^\W\d_]+)(?P<rest>(?::\d+)?(?:[/?#]\S*)?)"
-    r"|[A-Za-z]{2,10}://[^\s.]*|[^\W.]+@[\w-]+|\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(?:/[^\s.]*)?")
-LOOSE_TAIL_RE = re.compile(r"\.[^\W\d_]+$")
+    r"(?P<front>[A-Za-z]{2,10}://(?:www\.)?|www\.|\w+@)?(?P<name>(?:[\w-]+\.)*?[\w-]+)\.(?P<ending>[^\W\d_]+)(?P<rest>" + SURE_REST + ")"
+    r"|[A-Za-z]{2,10}://[\w-]*" + SURE_REST + r"|\w+@[\w-]+|\d{1,3}(?:\.\d{1,3}){3}" + SURE_REST)
 STOPS_RE = re.compile(r"[.!?\uff01\uff1f\u3002\uff0e\uff61\u2026]+[\"')\]\u201d\u2019\u00bb\u300d\uff09]*|\n+")
 SPACES_RE = re.compile(r"\s*")
-AT_END_RE = re.compile(r"[\"')\]\u201d\u2019\u00bb\uff09]*(?:[.!?\u3002\uff01\uff1f]|\s*$)")
 ABBREVIATED = frozenset(a.casefold() for listed in ABBREVIATIONS.values() for a in listed)
 
 
@@ -1829,22 +1828,26 @@ def _sentence_dots(text: str, hits: list[Hit]) -> set[int]:
     return ends
 
 
-def _surely_address(piece: str, more: bool) -> bool:
+def _surely_address(piece: str) -> bool:
     """Whether piece, everything from one space to the next, can only be one web address or e-mail address, so that no
-    word of the sentence around it is in it. more says that its sentence goes on after it. It starts with https://, www.
-    or a name and an @, or is a single name; and it ends in one of SURE_ENDINGS, which are no words, in a path, or in any
-    ending in small letters when nothing more follows. "evil.no lo", "toque.evil.com", "evil.com.No", "evil.com/pay.No" and
-    "Pay:evil.com" are in doubt: one end of each could be a word that only lacks its space."""
-    plain = "".join("." if c in JOIN_DOTS or _dot_like(c) else c for c in piece
-                    if not (c in IGNORABLE or CONTROL_RE.match(c) or unicodedata.category(c) in DROPPED))
-    found = SURE_ADDRESS_RE.fullmatch(plain)
-    if found is None:
-        return False
-    if found["ending"] is None:
-        return True
-    sure = (_tld_key(found["ending"]) in SURE_ENDINGS or (found["front"] and found["rest"])
-            or (found["ending"].islower() and not found["rest"] and not more))
-    return bool(sure and (found["front"] or "." not in found["name"]) and not LOOSE_TAIL_RE.search(found["rest"]))
+    word of the sentence around it is in it. It starts with https://, www. or a name and an @, or is a single name; it
+    ends in one of SURE_ENDINGS, which are no word in any language of the app, or it has such a start and a path; and no
+    sentence mark or invisible character is in it before a word. "evil.no", "evil.co" (a Vietnamese word), "toque.evil.com",
+    "evil.com.No", "evil.com?No", "evil.com/pay.No" and "Pay:evil.com" are in doubt: one end of each could be a word that
+    only lacks its space."""
+    found = SURE_ADDRESS_RE.fullmatch("".join("." if c in JOIN_DOTS or _dot_like(c) else c for c in piece))
+    if found is None or found["ending"] is None:
+        return found is not None
+    sure = _tld_key(found["ending"]) in SURE_ENDINGS or (found["front"] and found["rest"])
+    return bool(sure and (found["front"] or "." not in found["name"]))
+
+
+def _surely_lettered(piece: str) -> bool:
+    """Whether a number with letters ("1-800-FLOWERS") has the ten characters of a phone number and no more, joined by
+    nothing or by plain hyphens. In "1-800-GOT-JUNK\u2014never call it" the gate's piece ends with "never", and "1-800-FLOWERS
+    no" can go on with a word too: both are in doubt."""
+    plain = re.sub(r"[-+()]", "", piece).removeprefix("1")
+    return len(plain) == 10 and plain.isascii() and plain.isalnum()
 
 
 def _plain_char(c: str) -> str:
@@ -1902,7 +1905,7 @@ def _sf_edits(text: str, names: tuple[str, ...], own: frozenset[str], address: s
     the three, except an exact contact of San Francisco (own), the case number the server gave the writer, dates and bare
     311 and 911 (_numbers_in), a dot between CJK words that ends no sentence and starts no web ending ("马丁·路德"), and
     "app. PW - Street and Sewer Repair", where the gate reads the agency's PW as the web ending .pw.
-    A contact is a number in digits, one like 1-800-FLOWERS without a space, or a piece that is _surely_address. A number in
+    A contact is a number in digits, one that is _surely_lettered, or a piece that is _surely_address. A number in
     words, an address in words and any other piece are in doubt, since a word of the sentence can be part of them. The gate
     gets a ";" for a comma right after 311 or 911, or it would read "911,555-0199" as an amount and find nothing."""
     hits = _hits(CODE_COMMA_RE.sub(r"\1;", text), names, address)
@@ -1925,7 +1928,7 @@ def _sf_edits(text: str, names: tuple[str, ...], own: frozenset[str], address: s
                 contacts.append((x, y))
             continue
         if hit.kind == "vanity":
-            (doubts if re.search(r"\s", text[a:b]) or any(a < dot < b for dot in ends) else contacts).append((a, b))
+            (contacts if _surely_lettered(text[a:b]) else doubts).append((a, b))
             continue
         if hit.kind == "words" or (hit.kind == "spoken" and not any(a <= stop and start < b <= end for start, end, stop in agencies)):
             doubts.append((a, b))
@@ -1941,7 +1944,7 @@ def _sf_edits(text: str, names: tuple[str, ...], own: frozenset[str], address: s
         while a < hit.start and text[a] in "[*_":
             a += 1
         if (a, b) not in sure:
-            sure[a, b] = None if _is_own(text[a:b], own) else _surely_address(text[a:b], AT_END_RE.match(text, b) is None)
+            sure[a, b] = None if _is_own(text[a:b], own) else _surely_address(text[a:b])
             if sure[a, b] is not None:
                 (contacts if sure[a, b] else doubts).append((a, b))
     return contacts, doubts, ends
@@ -2041,9 +2044,8 @@ def filter_sf_report(report: dict[str, Any], request: dict[str, Any],
     - Any other report: a contact is cut and SF_WORDS' note takes its place, in the report's language, in English in the
       English copy. What can't be told from a word that lacks its space takes the whole sentence with it, so no word is
       lost from a sentence that stays. No field ends up empty: one that was nothing but a contact is the note. After a cut
-      in any field,
-      next_steps ends with a sentence that says so and that the resident can add the piece back. It stands there because
-      the app shows next_steps and never copies it, so it isn't filed as part of the report.
+      in any field, next_steps ends with a sentence that says so and that the resident can add the piece back. It stands
+      there because the app shows next_steps and never copies it, so it isn't filed as part of the report.
     - If the filter itself fails, an emergency gets the fixed words. Any other report is a ReportFilterFailed then, so the
       API answers 503 and the app offers another try and the details to copy: unchecked text is never shown."""
     return explained_sf_report(report, request, context)[0]
