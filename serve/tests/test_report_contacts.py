@@ -860,7 +860,7 @@ def test_a_vanity_tail_needs_a_capital_and_a_street_is_no_vanity():
         assert R.REDACTED in R.redact_contacts(text) and R.contact_tokens(text, LA)["phones"], text
 
 
-CAPS_MULTIPLE = 5
+CAPS_MULTIPLE = 3.5
 
 
 def test_the_gate_is_fast_at_the_request_caps():

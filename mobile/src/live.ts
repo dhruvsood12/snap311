@@ -32,6 +32,7 @@ type PublicOnly = {
   place: string | null;
   area: string | null;
   day: string;
+  demo: true;
 };
 
 export type MapReport = { category: string; lat: number; lng: number; _id?: string; confirmations?: number } & Partial<V1Only> &

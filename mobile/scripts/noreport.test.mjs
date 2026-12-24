@@ -719,3 +719,45 @@ test('render: a busy map and the caller cap show "Retry +1" with the reason in i
     globalThis.fetch = realFetch;
   }
 });
+
+test('render: a demo card says demo reports at the top and that Fixline made them up, and has no +1, no Report it too and no line about filing; a real card reads as today (#333)', async () => {
+  const { readPlaces } = await appModule('mapPlace.ts');
+  const PUBLIC = JSON.parse(readFileSync(new URL('./fixtures/mapClusters.public.json', import.meta.url), 'utf8'));
+  const [pothole] = readPlaces(PUBLIC.clusters);
+  const realNow = Date.now;
+  Date.now = () => PUBLIC.now;
+  const card = async (place) => {
+    const html = await renderApp('components/ClusterCard.tsx', 'ClusterCard', { cluster: place, reportId: `${place.id}-333`, focusKey: 1, onClose() {}, room: null });
+    return { html, shown: shownText(html), labels: labels(html) };
+  };
+  try {
+    for (const [count, top, spoken, line] of [
+      [3, '3 demo reports within 160 m', '3 demo reports within 160 meters, first 3 days ago', texts.demoCardText(true)],
+      [1, '1 demo report', '1 demo report, today', texts.demoCardText(false)],
+      [null, 'demo reports', 'demo reports, today', texts.demoCardText(true)],
+    ]) {
+      const where = JSON.stringify(count);
+      const demo = await card({ ...pothole, count, latest: { ...pothole.latest, demo: true } });
+      assert.ok(demo.shown.startsWith(`${top} `), `${where}: ${demo.shown}`);
+      assert.ok(demo.labels.includes(spoken), `${where}: ${demo.labels.join(' | ')}`);
+      assert.ok(demo.shown.includes(`Streets and sidewalks ${line} `), `${where}: the line comes right after the title and the kind of work: ${demo.shown}`);
+      assert.doesNotMatch(demo.shown, /Same issue\? \+1|\+1 this report|Retry \+1|Saving|Report it too|sf311|To tell the city|counts on this map only|\bfile\b/i, `${where}: ${demo.shown}`);
+      assert.ok(!demo.labels.some((label) => /Plus one|\+1|Report it too/.test(label)), `${where}: ${demo.labels.join(' | ')}`);
+      assert.doesNotMatch(demo.html, /https?:/, `${where}: no link`);
+      const real = await card({ ...pothole, count });
+      assert.doesNotMatch(real.shown, /demo|made (?:it|them) up/i, `${where}: ${real.shown}`);
+      assert.ok(real.labels.includes(spoken.replace('demo reports, ', '').replace(' demo ', ' ')), `${where}: ${real.labels.join(' | ')}`);
+      assert.ok(real.shown.includes('Report it too'), where);
+      assert.ok(real.shown.endsWith('+1 counts on this map only. To tell the city, file on sf311.org.'), `${where}: ${real.shown}`);
+      assert.ok(real.labels.some((label) => label.endsWith('Plus one: I see the same issue here')), where);
+    }
+    assert.deepEqual([texts.demoCardText(false), texts.demoCardText(true)], [
+      'This is a demo. Fixline made it up to show how the map works.',
+      'These are demos. Fixline made them up to show how the map works.',
+    ]);
+    const code = readFileSync(new URL('../src/components/ClusterCard.tsx', import.meta.url), 'utf8');
+    assert.match(code, /demo: \{ \.\.\.type\.footnote, color: colors\.text \},/, 'the line is footnote text in the text colour, not red');
+  } finally {
+    Date.now = realNow;
+  }
+});
