@@ -151,7 +151,7 @@ What never happens:
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) follows one photo through the code and lists what leaves the phone, what reaches Anthropic and what the public map stores.
 
 ## Limits
-- **No physical phone has been tested.** Everything so far ran in the iOS Simulator and on an Android emulator, and nobody has checked it with VoiceOver on a device.
+- **There has been no full test on a physical phone.** The full checks ran in the iOS Simulator and on an Android emulator. There has been no full check with VoiceOver either, because the Simulator doesn't have it. [docs/STATUS.md](docs/STATUS.md) lists what has been checked and where.
 - **Accuracy is known for San Francisco only.** The 311 records Fixline reads for Los Angeles and San Diego come without photos, so there are no labelled photos to score the model on, and any number would be a guess. Here is [what measuring it would take](docs/ARCHITECTURE.md#measuring-accuracy-in-los-angeles-and-san-diego).
 - **The model hasn't been retrained for v2.0.** It is v1's model, trained on San Francisco photos. Retraining is [a separate track](docs/DECISIONS.md#2026-12-17) with its own conditions. The weakest category is damaged curbs and curb ramps, with an F1 score of 0.52.
 - **The 0.78 confidence bar fell a little short.** It was set so that, with 95% confidence, at least 90% of the confident answers would be right. On the test photos that lower bound was 88.5%, and the bar [wasn't moved afterward](docs/DECISIONS.md#2026-12-02).
@@ -171,7 +171,7 @@ npx expo start
 ```
 Press `i` for the iOS Simulator, or scan the QR code with Expo Go. The app shows a **Mock data** badge in this mode.
 
-To run all of it, with the model, live city lookups, Claude and the map, follow [Run it](docs/OVERVIEW.md#run-it) in the overview. For your own phone, use [docs/PHONE_RUN.md](docs/PHONE_RUN.md). The latest release is [v2.0](https://github.com/dhruvsood12/snap311/releases/tag/v2.0) (December 21, 2026).
+To run all of it, with the model, live city lookups, Claude and the map, follow [Run it](docs/OVERVIEW.md#run-it) in the overview. For your own phone, use [docs/PHONE_RUN.md](docs/PHONE_RUN.md). What changed in each version is under [Releases](https://github.com/dhruvsood12/snap311/releases).
 
 ## What it's built with
 | Part | Built with | Where |
