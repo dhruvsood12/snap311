@@ -376,7 +376,7 @@ for (const [name, place, context, copy, routed] of [
   ['outside California', PLACES['just past the Nevada line'], () => json(placeBody(PLACES['just past the Nevada line'])), COPY, 'Outside California'],
   ['a failed lookup', PLACES.Oakland, () => json({ detail: 'x' }, 500), COPY, 'City or county not found'],
 ]) {
-  test(`${name}: Why this route opens with the same five rows as anywhere, and Copy details puts the category, the location and the note on the clipboard, and nothing about a route`, async (t) => {
+  test(`${name}: Why this route opens with its five rows, and Copy details puts the category, the location and the note on the clipboard, and no agency or link`, async (t) => {
     const screen = await open(t, place.point, context);
     assert.ok(screen.text().includes(`Routed to ${routed} `), screen.text());
     const rows = () => screen.names().filter((label) => /^(Category|Confidence|Cross-check|Override|Location): /.test(label));
