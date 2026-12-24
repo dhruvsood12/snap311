@@ -28,7 +28,7 @@ These are known and open. A new way to use one of them is still worth reporting.
   - a number of fewer than seven digits, such as a text code;
   - a contact split over two sentences or two fields;
   - an address spelled out with an ending that isn't on the filter's short list, such as "evil dot support";
-  - a name to search for.
+  - a name or a social media handle to look up.
 - **A website can still make a visitor's browser run `/classify`.** It can't read the answer, but the server does the work, and the call counts against the visitor's own limit ([#322](https://github.com/dhruvsood12/snap311/issues/322)). [serve/README.md](serve/README.md) says what else a website can and can't do.
 - **The app accepts an API address without HTTPS.** The phone test on a home network uses one, so photos and locations cross that network unencrypted ([#255](https://github.com/dhruvsood12/snap311/issues/255)).
 
