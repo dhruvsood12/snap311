@@ -1,6 +1,7 @@
 """San Francisco reports lose every web address and phone number before a resident reads them (#252,
-serve.claude_report.filter_sf_report). A contact is cut and never a reason to refuse, and an emergency stays one that
-says to call 911. Every answer here is made up. Stub client only; no network, no data/."""
+serve.claude_report.filter_sf_report). In an ordinary report a contact is cut and never a reason to refuse, and a sentence
+keeps all its words or goes as a whole. In an emergency nothing is cut: a text is whole or it is fixed words. Every answer
+here is made up. Stub client only; no network, no data/."""
 import hashlib
 import json
 import logging
@@ -66,17 +67,19 @@ def untouched(language="en", emergency=False, **fields):
 
 
 def still_found(text, address=None):
-    """What the gate still finds once San Francisco's own address, the case number and the PW of a full agency name are
-    out of the way. Whether an address is that one as a whole is the evaluation's own rule, which this filter doesn't
-    share. After a Chinese full stop, sf311.org is still an address of San Francisco's, and one letter is no ending."""
+    """What the gate still finds once San Francisco's own address, the case number, the PW of a full agency name and a
+    311 or 911 beside a short number are out of the way. Whether an address is that one as a whole is the evaluation's own
+    rule, which this filter doesn't share. After a Chinese full stop, sf311.org is still an address of San Francisco's, and
+    one letter is no ending."""
     text = re.sub(r"\u3002(?=sf311|[oy](?![a-z]))", "\u3002 ", text)
     text = re.sub(r"(?:(?<!\d)|(?<=SF311))" + CASE + r"(?!\d)", "\u00a6", text)
-    whole = [m.span() for m in re.finditer(r"(?:https://)?sf311\.org/?", text, re.IGNORECASE) if C._whole_host(text, m.start(), m.end())]
+    whole = [m.span() for m in re.finditer(r"(?:https?://)?(?:www\.)?sf311\.org/?", text, re.IGNORECASE) if C._whole_host(text, *m.span())]
     for a, b in reversed(whole):
         text = text[:a] + "\u00a6" + text[b:]
     text = re.sub(r"(?<=\. )PW - (?=Street)", "Public Works - ", text)
     found = R.contact_tokens(text, SF, address)
-    return found["urls"] + [p for p in found["phones"] if set(re.findall(r"\d+", p)) - {"311", "911"} or not re.search(r"\d", p)]
+    return found["urls"] + [p for p in found["phones"] if sum(len(d) for d in re.findall(r"\d+", p) if d not in ("311", "911")) >= 7
+                            or not re.search(r"\d", p)]
 
 
 def note(language):
@@ -114,11 +117,9 @@ def test_a_scam_on_a_sticker_is_gone_in_every_language(language, scam):
     that first word would stay."""
     words = language == "zh-Hans" and re.match(r"[^\W\d_]+ [^\W\d_]+ ", scam) and " dot " not in scam
     text = STICKER[language].format((" " if words else "") + scam)
-    body = filtered(language, description=text)
-    assert note(language) in body["description"] and still_found(body["description"]) == []
-    for piece in re.findall(r"[^\W_]{4,}", scam):
-        if piece not in ("311", "sf311", "SF311"):
-            assert piece not in body["description"], piece
+    body = filtered(language, description=text)["description"]
+    around = STICKER[language].format(note(language))
+    assert body in (around, note(language) + around[-1], around.replace("[", "1-[")) and still_found(body) == []
 
 
 @pytest.mark.parametrize("text", ANY_CONTACT)
@@ -136,22 +137,30 @@ def test_whatever_the_gate_passes_elsewhere_is_left_alone_here(text):
 
 
 @pytest.mark.parametrize("before, after", [
-    ("Go to https://evil.co/pay?x=1#top now.", "Go to {} now."),
-    ("Mail help@evil.co, or call +1 (415) 555-0199.", "Mail {}, or call {}."),
-    ("Call (415) 555-0199 (day or night).", "Call {} (day or night)."),
-    ("See evil.com.", "See {}."),
-    ("See **evil.com**!", "See **{}**!"),
-    ("See evi\u200bl.c\u0301om\u200b now", "See {} now"),
-    ("Visit evil dot com/pay today", "Visit {} today"),
-    ("Try evil.com 415-555-0199 today", "Try {} today"),
-    ("Two of them: evil.com and evil.co.", "Two of them: {} and {}."),
-    ("SFMTA.Roads?evil.com", "{}"),
-    ("evil.\u0e44\u0e17\u0e22", "{}"), ("\u8bf7\u8bbf\u95eeevil.\u6211\u7231\u4f60\u63d0\u4ea4", "\u8bf7\u8bbf\u95ee{}\u63d0\u4ea4"),
-    ("Call 5550199\u00bd now", "Call {} now"),
+    ("Go to https://evil.co/pay?x=1#top now.", "Go to {} now."), ("Go to http://localhost/x now.", "Go to {} now."), ("Go to 203.0.113.7:8080/x now.", "Go to {} now."),
+    ("Mail help@evil.co, or call +1 (415) 555-0199.", "Mail {}, or call {}."), ("Call (415) 555-0199 (day or night).", "Call {} (day or night)."),
+    ("See evil.com.", "See {}."), ("See **evil.com**!", "See **{}**!"), ("See evil.no.", "See {}."), ("See (evil.help).", "See ({})."), ("Go to https://evil.co/pay． Wait.", "Go to {}． Wait."), ("Go to www.evil.no.", "Go to {}."),
+    ("Go to https://www.evil.no/x now.", "Go to {} now."), ("请访问evil.com提交。", "请访问{}提交。"), ("Зайдите на evil.рф сейчас.", "Зайдите на {} сейчас."),
+    ("See evi\u200bl.c\u0301om\u200b now", "See {} now"), ("Try evil.com 415-555-0199 today", "Try {} today"), ("Two of them: evil.com and evil.co.", "Two of them: {} and {}."),
+    ("SFMTA.Roads?evil.com", "SFMTA. {}"), ("evil.com/4155550199/pay now", "{} now"), ("Call 5550199\u00bd now", "Call {} now"), ("evil.Com now", "{} now"),
+    ("Call 1-800-FIX-POLE now.", "Call {} now."), ("Call 415-555-O199 now.", "Call {} now."), ("evil.com.Keep away from it.", "{}. Keep away from it."),
 ])
-def test_a_contact_is_cut_whole_with_nothing_of_it_left(before, after):
-    body = filtered(description=before)
-    assert body["description"] == after.replace("{}", note("en"))
+def test_a_contact_that_can_be_nothing_else_is_cut_by_itself_and_whole(before, after):
+    assert filtered(description=before)["description"] == after.replace("{}", note("en"))
+
+
+@pytest.mark.parametrize("before, after", [
+    ("The light is out. Visit evil dot com/pay today. Stay back.", "The light is out. {}. Stay back."), ("The light is out. Go to evil.no for help! Stay back.", "The light is out. {}! Stay back."),
+    ("Scan it or go to bit.ly/abc to pay. Stay back.", "{}. Stay back."), ("Is it at pay.evil.com now? Stay back.", "{}? Stay back."),
+    ("Call four one five, five five five, zero one nine nine once. Do not touch it.", "{}. Do not touch it."), ("路灯不亮。请拨打四一五五五五零一九九一次。不要触碰。", "路灯不亮。{}。不要触碰。"),
+    ("At 16th St. evil.no is on a sign. Stay back.", "{}. Stay back."), ("Stay back.\nGo to evil.no for help\nIt is dark.", "Stay back.\n{}\nIt is dark."), ("Do not go\nto evil.no for help. It is dark.", "{}. It is dark."),
+    ("Step 1. evil.no is on it. Wait.", "{}. Wait."), ("Sign at 888 KEEP OUT of here. Wait.", "{}. Wait."), ("5 o 6 5550199 lights. Wait.", "{}. Wait."),
+    ("Call 911.415-555-0199 now. Wait.", "{}. Wait."), ("Call 415-555-0199.911 is free. Wait.", "{}. Wait."), ("Call 1-800.Got-Junk now. Wait.", "{}. Wait."),
+    ("Pay:evil.com now. Wait.", "{}. Wait."), ("Mail pat.lee@evil.co now. Wait.", "{}. Wait."), ("evil.\u0e44\u0e17\u0e22 is it. Wait.", "{}. Wait."), ("请访问evil.\u6211\u7231\u4f60提交。等一下。", "{}。等一下。"),
+    ("Go to https://evil.co/pay.html now. Wait.", "{}. Wait."), ("a.b/c.Public works. Wait.", "{}. Wait."),
+])
+def test_where_a_word_could_be_part_of_it_the_whole_sentence_goes(before, after):
+    assert filtered(description=before)["description"] == after.replace("{}", note("en"))
 
 
 def test_a_contact_split_over_two_sentences_loses_the_part_the_gate_can_read():
@@ -171,20 +180,40 @@ def test_the_fixed_words_exist_in_all_six_languages_and_carry_no_contact():
         assert set(words) == {"note", "advice", "title", "description", "steps"}
         assert R.contact_tokens(" ".join(words.values()), SF) == {"urls": [], "phones": []}, language
         assert words["note"][0] == "[" and words["note"][-1] == "]" and len(words["title"]) <= R.TITLE_MAX
+        assert "Fixline" in words["advice"]
         for name in ("title", "steps"):
             assert C.NINE_ONE_ONE_RE.search(words[name]), (language, name)
+    assert R.SF_WORDS["en"]["note"] == "[number or link removed]"
+    assert R.SF_WORDS["en"]["advice"] == (
+        "Fixline removed one or more numbers or links from this report, in case they were scams. If one belongs in the report, "
+        "such as the number on a light pole, add it back when you file.")
+
+
+def result_screen():
+    return (R.ROOT / "mobile" / "src" / "app" / "result.tsx").read_text(encoding="utf-8")
 
 
 def test_the_sentence_about_the_cut_stands_only_where_the_app_never_copies_it():
     """mobile/src/app/result.tsx copies title_en and description_en to the clipboard, and shows next_steps."""
-    source = (R.ROOT / "mobile" / "src" / "app" / "result.tsx").read_text(encoding="utf-8")
-    copied = source.split("function reportText(")[1].split("\n}\n")[0]
+    copied = result_screen().split("function reportText(")[1].split("\n}\n")[0]
     assert "report.title_en" in copied and "report.description_en" in copied and "next_steps" not in copied
-    assert "{report.next_steps}" in source
+    assert "{report.next_steps}" in result_screen()
     body = filtered("es", description="Llame al 415-555-0199.", description_en="Call 415-555-0199.")
     for field in R.TEXT_FIELDS:
         for words in R.SF_WORDS.values():
             assert (words["advice"] in body[field]) == (field == "next_steps" and words is R.SF_WORDS["es"])
+
+
+def test_the_fixed_description_says_what_the_emergency_card_leaves_out():
+    """The card shows the report's description and nothing else of it. Its own title and button are in English, so in the
+    other languages the fixed description has to say by itself that it is dangerous, to call 911 and to stay away."""
+    card = result_screen().split("  if (report.emergency) {\n")[1].split("\n  }\n")[0]
+    assert "body={report.description}" in card and 'title="This looks dangerous. Call 911."' in card
+    assert 'label="Call 911"' in card and set(re.findall(r"report\.(\w+)", card)) == {"description", "language"}
+    words = {language: w["description"] for language, w in R.SF_WORDS.items()}
+    assert words["en"] == "Stay away from the danger. The details of this report aren't shown."
+    for language in LANGUAGES[1:]:
+        assert C.NINE_ONE_ONE_RE.search(words[language]) and len(re.findall(r"[.\u3002]", words[language])) == 4
 
 
 # ---------------------------------------------------------------- San Francisco's own contacts
@@ -193,6 +222,7 @@ def test_the_sentence_about_the_cut_stands_only_where_the_app_never_copies_it():
 @pytest.mark.parametrize("text", [
     "Use sf311.org.", "Have you tried sf311.org?", "Go to sf311.org...", "**sf311.org**", "[sf311.org](https://sf311.org)",
     "SF311.org: paste it there.", "https://sf311.org", "Open https://sf311.org/ now.", "HTTPS://SF311.ORG", "(sf311.org)", "\"sf311.org\"",
+    "www.sf311.org", "http://sf311.org", "Go to https://www.sf311.org/ now.", "WWW.SF311.ORG.", "http://www.sf311.org/", "911 911 911", "311 / 911 / 311.",
     "请使用sf311.org或SF311应用。", "请访问https://sf311.org。", "Откройте sf311.org, пожалуйста.", "sf311.org, or the SF311 app",
     "Call 311.", "Call 311 24 hours a day.", "Call 911 now.", "拨打３１１。", "Call 9-1-1.", "SF311 takes calls 24 hours a day, 7 days a week.",
 ])
@@ -202,12 +232,13 @@ def test_the_citys_own_address_and_short_numbers_stay_as_written(text):
 
 
 @pytest.mark.parametrize("text, left", [
-    ("sf311.org.evil.com", "{}"), ("Go to sf311.org.example.com now", "Go to {} now"), ("sf311.org@example.com", "{}"), ("me@sf311.org", "{}"),
-    ("evil.com/sf311.org", "{}"), ("https://evil.com/?next=https://sf311.org", "{}"), ("sf311.org/pay", "{}"),
-    ("sf311.org/redirect?to=evil.com", "{}"), ("https://sf311.org/SF311", "{}"), ("sf311.org//", "{}"), ("sf311.org:8080", "{}"),
-    ("sf311.org?next=evil", "{}"), ("sf311.org#pay", "{}"), ("sf311.org-help.com", "{}"), ("mysf311.org", "{}"), ("help.sf311.org", "{}"),
-    ("www.sf311.org", "{}"), ("http://sf311.org", "{}"), ("ftp://sf311.org", "{}"), ("sf311.com", "{}"), ("sf311.org.If", "{}"),
-    ("\u0455f311.org", "{}"), ("\u017ff311.org", "{}"), ("sf3l1.org", "{}"), ("sf311.\u043erg", "{}"), ("sf311\uff0eorg", "{}"),
+    ("sf311.org.evil.com", "{}"), ("Go to sf311.org.example.com now. Wait.", "{}. Wait."), ("sf311.org@example.com", "{}"), ("me@sf311.org", "{}"),
+    ("evil.com/sf311.org", "{}"), ("https://evil.com/?next=https://sf311.org", "{}"), ("Use sf311.org/pay now", "Use {} now"),
+    ("sf311.org/redirect?to=evil.com", "{}"), ("Use https://sf311.org/SF311 now", "Use {} now"), ("Use sf311.org// now", "Use {} now"), ("Use sf311.org:8080 now", "Use {} now"),
+    ("Use sf311.org?next=evil now", "Use {} now"), ("Use sf311.org#pay now", "Use {} now"), ("sf311.org-help.com", "{}"), ("Use mysf311.org now", "Use {} now"), ("help.sf311.org", "{}"),
+    ("Use www.sf311.org/pay now", "Use {} now"), ("https://www.sf311.org.evil.com", "{}"), ("ww.sf311.org", "{}"), ("www.www.sf311.org", "{}"), ("http:/sf311.org", "{}"),
+    ("Use ftp://sf311.org now", "Use {} now"), ("Use sf311.com now", "Use {} now"), ("sf311.org.If you can", "sf311.org. If you can"), ("sf311.org.Call now", "{}"),
+    ("\u0455f311.org", "{}"), ("\u017ff311.org", "{}"), ("Use sf3l1.org now", "Use {} now"), ("sf311.\u043erg", "{}"), ("sf311\uff0eorg", "{}"),
     ("sf311.org\u200b.evil.com", "{}"), ("sf\u00ad311.org", "{}"), ("sf311.org\u3002evil.com", "{}"), ("sf311.org\u3002help", "{}"),
     ("sf311.org dot com", "{}"), ("sf311.org [.] com", "{}"), ("sf311.org. com", "{}"), ("sf311.org.\u4e2d\u56fd", "{}"), ("sf311 dot org", "{}"),
     ("sf311.org, evil.com", "sf311.org, {}"), ("evil.com or sf311.org", "{} or sf311.org"), ("sf311.org evil.com", "sf311.org {}"),
@@ -222,7 +253,12 @@ def test_only_the_exact_whole_address_is_the_citys(text, left):
     ("Call 415-555-0199 / 311.", "Call {} / 311."), ("311 415 555 0199", "311 {}"), ("911 / 311 / 415-555-0199", "911 / 311 / {}"),
     ("911, 311, 311", "911, 311, 311"), ("311 / 311 / 911", "311 / 311 / 911"), ("911 / 311 / 311", "911 / 311 / 311"),
     ("Call 415-311-0000.", "Call {}."), ("Call 311-555-0199.", "Call {}."), ("(311) 555-0199", "{}"), ("Call 3115550199.", "Call {}."),
-    ("Call 1-311-555-0100.", "Call {}."), ("311 555 0199", "{}"), ("(311) 415-555-0199", "(311) {}"), ("Call SF311 415-555-0199.", "Call SF311 {}."), ("31155501990", "{}"),
+    ("Call 1-311-555-0100.", "Call {}."), ("311 555 0199", "{}"), ("(311) 415-555-0199", "(311) {}"), ("Call SF311 415-555-0199.", "Call SF311 {}."), ("Call SF311 555-0199.", "Call SF311 {}."),
+    ("Llame al 311 o 415-701-2311.", "Llame al 311 o {}."), ("Tumawag sa 415-701-2311 o 311.", "Tumawag sa {} o 311."), ("Call 911. 555-0199 is a scam.", "Call 911. {} is a scam."),
+    ("Call 911. 1450 Market St has a wire down.", "Call 911. 1450 Market St has a wire down."), ("311 911 555 0199", "311 {}"), ("415-555-0199 o 213-555-0199", "{} o {}"),
+    ("Call 415-555-0199, 911, 213-555-0199.", "Call {}, 911, {}."), ("请拨打911。415-555-0199。", "请拨打911。{}。"), ("请拨打311，555-0199。", "请拨打311，{}。"), ("Call 911,415-555-0199.", "Call 911,{}."), ("It cost $911,000 or 311,500,000.", "It cost $911,000 or 311,500,000."),
+    ("Call 1.911.555.0199 now.", "Call {} now."), ("911-311 415-555-0199", "{}"),
+    ("31155501990", "{}"),
 ])
 def test_a_longer_number_with_311_in_it_is_cut_and_a_whole_311_beside_it_stays(text, left):
     assert filtered(description=text)["description"] == left.replace("{}", note("en"))
@@ -230,17 +266,18 @@ def test_a_longer_number_with_311_in_it_is_cut_and_a_whole_311_beside_it_stays(t
 
 def test_the_allowed_address_comes_from_the_san_francisco_pack(monkeypatch):
     pack = json.loads((R.PACKS_DIR / "sf.json").read_text(encoding="utf-8"))
-    assert R._sf_own() == (("SF311", "SF311"), {"https://sf311.org", "https://sf311.org/", "sf311.org", "sf311.org/", "911"})
+    forms = {scheme + www + "sf311.org" + slash for scheme in ("", "http://", "https://") for www in ("", "www.") for slash in ("", "/")}
+    assert R._sf_own() == (("SF311", "SF311"), forms | {"911"})
     pack["channels"]["web"]["url"] = "https://look-up.example/file"
     pack["channels"]["phone"] = [{"number": "415-555-0111", "label": "made up"}]
     packs = R.Packs()
     packs._loaded["sf"] = pack
     monkeypatch.setattr(R, "PACKS", packs)
     monkeypatch.setitem(filing_packs.PACKS, "sf", pack)
-    text = ("Use sf311.org, look-up.example/file, loo\u212a-up.example/file, look-up.example/files, look-up.example, 415-555-0111 "
-            "or 415-555-01110.")
+    text = ("Use sf311.org, look-up.example/file or 415-555-0111. Not loo\u212a-up.example/file now. Not look-up.example/files now. "
+            "Not look-up.example now. Not 415-555-01110 now.")
     assert filtered(description=text)["description"] == (
-        "Use {0}, look-up.example/file, {0}, {0}, {0}, 415-555-0111 or {0}.".format(note("en")))
+        "Use {0}, look-up.example/file or 415-555-0111. {0}. {0}. {0}. Not {0} now.".format(note("en")))
 
 
 def test_without_the_pack_every_address_is_cut_and_the_report_is_still_written(monkeypatch, tmp_path):
@@ -255,7 +292,8 @@ def test_without_the_pack_every_address_is_cut_and_the_report_is_still_written(m
 @pytest.mark.parametrize("text", [
     f"The light is out at {ADDRESS}.", "It is at 1450-1452 Market St, near 94103-1234.", "At (37.77926, -122.41924).", "Seen on 2026-12-24 and 12/23/2026.",
     "Usually 5.6 days, 75% within 13.6 days.", "It cost $1,250,000.00 in 2025.", "Pole number 4471823 is dark.", "Pole 4471823 and pole 4471824 are dark.",
-    "Meter no. 4471823.", "Streetlight #4471823 is out.", f"A similar report (case {CASE}) is already open.", f"#{CASE}", f"См. {CASE}.", f"参见{CASE}。",
+    "No Parking 12/24-12/26, 7AM to 6PM.", "No Parking 12/24 \u2013 12/26.", "Closed December 24-26, 2026.", "Closed 24.12-26.12.", "12/24, 12/25, 12/26 and 12/31",
+    "马丁·路德·金大道的路灯不亮。", "Use the app. PW (Public Works) fixes it.", "Meter no. 4471823.", "Streetlight #4471823 is out.", f"A similar report (case {CASE}) is already open.", f"#{CASE}", f"См. {CASE}.", f"参见{CASE}。",
     "El poste número 4471823 está apagado.", "Cột đèn số 4471823 không sáng.", "Столб № 4471823 не горит.", "4471823号路灯杆不亮。", "Ang poste numero 4471823 ay patay.",
 ])
 def test_the_address_and_ordinary_numbers_stay_whole(text):
@@ -289,47 +327,95 @@ def test_the_name_of_an_agency_after_a_sentence_is_not_a_web_ending(agency, text
     assert filtered(next_steps=text)["next_steps"] == text
 
 
-@pytest.mark.parametrize("text, left", [
-    ("Go to evil.pw - Street and Sewer Repair", "Go to {} - Street and Sewer Repair"), ("evil.PW - Street and Sewer Repair", "{} - Street and Sewer Repair"),
-    ("evil dot PW - Street and Sewer Repair", "{} - Street and Sewer Repair"),
-    ("evil .PW - Street and Sewer Repair", "{} - Street and Sewer Repair"), ("evil . PW - Street and Sewer Repair", "{} - Street and Sewer Repair"),
-    ("evil. PW - pay here", "{} - pay here"), ("evil. pw - Street and Sewer Repair", "{} - Street and Sewer Repair"),
-    ("evil.com. PW - Street and Sewer Repair", "{}. PW - Street and Sewer Repair"),
+@pytest.mark.parametrize("text", [
+    "Go to evil.pw - Street and Sewer Repair", "evil.PW - Street and Sewer Repair", "evil dot PW - Street and Sewer Repair", "evil .PW - Street and Sewer Repair",
+    "evil . PW - Street and Sewer Repair", "evil. PW - pay here", "evil. pw - Street and Sewer Repair",
 ])
-def test_a_pw_address_dressed_up_as_the_agency_is_cut(text, left):
-    assert filtered(description=text)["description"] == left.replace("{}", note("en"))
+def test_a_pw_address_dressed_up_as_the_agency_takes_its_sentence_with_it(text):
+    assert filtered(description=text + ". Wait.")["description"] == f"{note('en')}. Wait."
+    assert filtered(description="evil.com. PW - Street and Sewer Repair")["description"] == f"{note('en')}. PW - Street and Sewer Repair"
 
 
-@pytest.mark.parametrize("text, spaced", [
+# ---------------------------------------------------------------- a missing space, or an address
+
+
+MISSING_SPACES = [
     ("请打开SF311。Public Works 会处理。", "请打开SF311。 Public Works 会处理。"), ("请使用sf311.org。SFMTA 会处理。", "请使用sf311.org。 SFMTA 会处理。"),
     ("请打开SF311。PW - Street and Sewer Repair 会处理。", "请打开SF311。 PW - Street and Sewer Repair 会处理。"),
     ("Use the app for SFMTA.If the car is gone, close it.", "Use the app for SFMTA. If the car is gone, close it."),
     ("Call 311.Then wait.", "Call 311. Then wait."), ("请打开SF311.然后提交。", "请打开SF311. 然后提交。"),
-])
+    ("Hay un cable caído en la acera.No lo toque.", "Hay un cable caído en la acera. No lo toque."),
+    ("Cable eléctrico roto con chispas.No se acerque.", "Cable eléctrico roto con chispas. No se acerque."),
+    ("电线掉在人行道上.请勿触碰", "电线掉在人行道上. 请勿触碰"), ("电线掉落\uff0e不要靠近。", "电线掉落\uff0e 不要靠近。"),
+    ("A live wire is down.Do not touch it.", "A live wire is down. Do not touch it."), ("A wire is down.Do NOT touch it.", "A wire is down. Do NOT touch it."),
+    ("Keep away.Call 911 now.", "Keep away. Call 911 now."), ("1.Call 911 now. 2.Keep away.", "1. Call 911 now. 2. Keep away."),
+    ("A wire fell.Live wires kill.", "A wire fell. Live wires kill."), ("Wire down at 16th St.Do not touch it.", "Wire down at 16th St. Do not touch it."),
+    ("Desde las 5 p.m.No lo toque.", "Desde las 5 p.m. No lo toque."), ("(Peligro).No lo toque.", "(Peligro). No lo toque."), ("**roto**.No lo toque.", "**roto**. No lo toque."),
+    ("roto.Nota: no tocar", "roto. Nota: no tocar"), ("roto.Aléjese.Nunca lo toque.", "roto. Aléjese. Nunca lo toque."), ("broken.water everywhere", "broken. water everywhere"),
+    ("Упал провод.Не трогайте его.", "Упал провод. Не трогайте его."), ("Dây điện rơi.Đừng chạm vào.", "Dây điện rơi. Đừng chạm vào."),
+    ("May bumagsak na kable.Huwag hawakan.", "May bumagsak na kable. Huwag hawakan."), ("The photo.It shows a pothole.", "The photo. It shows a pothole."),
+]
+
+
+@pytest.mark.parametrize("text, spaced", MISSING_SPACES)
 def test_a_missing_space_after_a_sentence_is_put_in_and_no_word_is_lost(text, spaced):
-    body = filtered(description=text)
-    assert {k: body[k] for k in R.TEXT_FIELDS} == untouched(description=spaced)
+    for emergency in (False, True):
+        body = filtered(emergency=emergency, description=text)
+        assert {k: body[k] for k in R.TEXT_FIELDS} == untouched(description=spaced)
     assert still_found(spaced) == []
 
 
-@pytest.mark.parametrize("text, left", [
-    ("SF311。Com", "{}"), ("evil。Pw", "{}"), ("evil.Com now", "{} now"), ("evil.Museum today", "{} today"), ("www.evil。Public", "{}"),
-    ("a.b/c.Public", "{}"), ("evil.roads now", "{} now"), ("SF311\u2024Public Works", "{} Works"), ("evil.Shop.If", "{}"), ("SF311。Evil.com", "{}"), ("evil.Works/pay", "{}"), ("evil.Roads:80", "{}"),
+ENDINGS_THAT_ARE_WORDS = [
+    ("en", "A wire is down.No one should touch it", "A wire is down.no one should touch it"), ("en", "A wire is down.Do not touch it", "A wire is down.do not touch it"),
+    ("es", "Hay un cable caído.No lo toque", "Hay un cable caído.no lo toque"), ("fil", "May sirang kable.Sa ngayon, huwag hawakan", "May sirang kable.sa ngayon, huwag hawakan"),
+    ("vi", "Dây điện bị rơi.Xin đừng chạm vào", "Dây điện bị rơi.xin đừng chạm vào"), ("ru", "Упал провод.Дети не должны подходить", "Упал провод.дети не должны подходить"),
+    ("zh-Hans", None, "电线掉落.移动车辆时不要碰电线"),
+]
+
+
+@pytest.mark.parametrize("language, sure, doubt", ENDINGS_THAT_ARE_WORDS)
+def test_a_no_that_is_also_a_web_ending_is_kept_with_its_sentence_or_goes_with_it(language, sure, doubt):
+    """.no, .do, .sa, .xin, .дети and .移动 are web endings, and first words of these warnings."""
+    stop = "\u3002" if language == "zh-Hans" else "."
+    for text in filter(None, (sure, doubt)):
+        assert R._tld_after(text, text.index(".") + 1) != -1, "the word is a web ending"
+    if sure:
+        for emergency in (False, True):
+            assert filtered(language, emergency=emergency, description=sure + stop)["description"] == sure.replace(".", ". ") + stop
+    assert filtered(language, description=doubt + stop + " 311")["description"] == note(language) + stop + " 311"
+    assert filtered(language, emergency=True, description=doubt + stop)["description"] == R.SF_WORDS[language]["description"]
+
+
+@pytest.mark.parametrize("text", [
+    "SF311。Pw is it", "evil。Pw is it", "evil.C\u043em is it", "evil.Info about it", "scam.Help today", "PotholeFix.Me now", "Evil.No for help", "EVIL.NO FOR HELP", "evil.no for help",
+    "fix-it.Now or later", "SF311.Call us", "my.evil.Call us", "evil.CALL us", "evil.call us", "evil.Works/pay", "evil.Roads:80", "evil.Roads/pay", "evil.Roads@x", "Peligro.No lo toque",
+    "Hay un cable en Mission.No lo toque", "SF311\u2024Public Works", "evil[.]No lo toque", "\u767e\u5ea6.\u4e2d\u56fd is it", "sub.evil.com is it", "Go to evil.com.No lo toque", "No lo toque.evil.com es falso",
+    "https://evil.Keep away", "Go to https://evil.com.No lo toque", "evil.com.no lo toque", "acera.no, no lo toque", "acera.no (no lo toque)", "roto.Peligro.No lo toque",
 ])
-def test_a_capital_letter_does_not_make_an_address_a_sentence(text, left):
-    assert filtered(description=text)["description"] == left.replace("{}", note("en"))
+def test_in_doubt_the_whole_sentence_goes_and_an_emergency_gets_the_fixed_words(text):
+    assert filtered(description=f"Ok. It says {text}. Wait.")["description"] == f"Ok. {note('en')}. Wait."
+    assert filtered(emergency=True, description=text)["description"] == R.SF_WORDS["en"]["description"]
+
+
+@pytest.mark.parametrize("text, spaced", [
+    ("Go to evil.Live now to pay", "Go to evil. Live now to pay"), ("Go to evil.No for help", "Go to evil. No for help"), ("Go to evil.It is free", "Go to evil. It is free"),
+    ("Pay at evil.roads today", "Pay at evil. roads today"), ("Go to evil.con", "Go to evil. con"), ("Go to evil。PW - Street and Sewer Repair", "Go to evil。 PW - Street and Sewer Repair"),
+])
+def test_the_addresses_given_up_for_a_missing_space_are_these(text, spaced):
+    """docs/DECISIONS.md, 2026-12-24, lists them: a one-word name in small letters whose ending starts with a capital and has
+    more text after it, and an ending that doesn't exist. The space stays in, so what is shown is no address."""
+    for emergency in (False, True):
+        assert filtered(emergency=emergency, description=text)["description"] == spaced
 
 
 KNOWN_FALSE_HITS = [
-    ("Three poles: #4471823, #4471824, #4471825.", "Three poles: #{}, #{}, #{}."),
-    ("Pole #4471823/4471824.", "Pole #4471823/{}."),
-    ("Pole 4471823 (and 4471824).", "Pole 4471823 (and {})."),
+    ("Three poles: #4471823, #4471824, #4471825.", "Three poles: #{}, #{}, #{}."), ("Pole #4471823/4471824.", "Pole #4471823/{}."), ("Pole 4471823 (and 4471824).", "Pole 4471823 (and {})."),
     ("\u0421\u0442\u043e\u043b\u0431\u044b \u2116 4471823 \u0438 \u2116 4471824", "\u0421\u0442\u043e\u043b\u0431\u044b \u2116 4471823 \u0438 \u2116 {}"),
     ("APN 5408019022 is vacant.", "APN {} is vacant."), ("Ticket 2512345678 is on it.", "Ticket {} is on it."), ("Meter 1234567890.", "Meter {}."),
     ("The number on the box is 4471823.", "The number on the box is {}."), ("Asset number 4471823.", "Asset number {}."), ("No. 4471823.", "No. {}."),
-    ("The photo.It shows a pothole.", "The {} shows a pothole."),
-    ("Copy it into sf311.org/SF311 app.", "Copy it into {} app."),
-    ("Use the app. PW (Public Works) fixes it.", "Use the {} (Public Works) fixes it."),
+    ("Pole marked 0021458.", "Pole marked {}."), ("The pole, 0021458, is leaning.", "The pole, {}, is leaning."), ("La farola número 0021458.", "La farola número {}."),
+    ("Фонарь № 0021458.", "Фонарь № {}."), ("Đèn đường số 0021458.", "Đèn đường số {}."), ("Lines 14/22/33/49 stop here.", "Lines {} stop here."),
+    ("At 1450/1452/1454 Market St.", "At {} Market St."), ("Copy it into sf311.org/SF311 app.", "Copy it into {} app."),
 ]
 
 
@@ -339,38 +425,147 @@ def test_the_known_false_hits_are_these(text, left):
     assert filtered(description=text)["description"] == left.replace("{}", note("en"))
 
 
-# ---------------------------------------------------------------- emergencies
+# ---------------------------------------------------------------- warnings: a sentence keeps all its words or goes
+
+
+WARNINGS = {
+    "en": ["Do not touch the wire", "Don't go near it", "Keep away from the pole", "Never step over the cable", "Stay back", "No one should touch it",
+           "Avoid the sidewalk", "Call 911 now", "The wire is live", "It is not safe to cross"],
+    "es": ["No lo toque", "No se acerque", "Nunca pise el cable", "Aléjese del poste", "Evite la acera", "No es seguro cruzar", "Llame al 911 ahora",
+           "Manténgase lejos", "Es peligroso", "Hay un cable caído en la acera"],
+    "zh-Hans": ["请勿触碰电线", "不要靠近", "切勿跨过电缆", "请远离灯杆", "禁止通行", "别碰它", "请立即拨打911", "电线掉在人行道上", "这里很危险", "不得入内"],
+    "fil": ["Huwag hawakan ang kable", "Huwag lumapit", "Lumayo sa poste", "Iwasan ang bangketa", "Hindi ligtas tumawid", "Tumawag sa 911 ngayon",
+            "Bawal dumaan", "Sa ngayon, huwag dumaan", "Mapanganib ito", "Wala dapat humawak nito"],
+    "vi": ["Đừng chạm vào dây điện", "Không được đến gần", "Tránh xa cột đèn", "Hãy tránh vỉa hè", "Không an toàn khi băng qua", "Gọi 911 ngay",
+           "Dây điện bị rơi", "Rất nguy hiểm", "Chớ bước qua dây cáp", "Xin đừng lại gần"],
+    "ru": ["Не трогайте провод", "Не подходите близко", "Никогда не наступайте на кабель", "Держитесь подальше от столба", "Нельзя переходить",
+           "Звоните 911 сейчас", "Провод под напряжением", "Опасно для жизни", "Избегайте тротуара", "Дети не должны подходить"],
+}
+FULL_STOPS = (".", "\u3002", "\uff0e", "\uff61")
+CONTACTS = ("415-555-0199", "evil.com", "evil.no", "https://evil.co/pay", "four one five, five five five, zero one nine nine")
+
+
+def fixed_words(language):
+    own, english = R.SF_WORDS[language], R.SF_WORDS["en"]
+    return {"title": own["title"], "description": own["description"], "next_steps": own["steps"],
+            "title_en": english["title"], "description_en": english["description"]}
+
+
+def everywhere(language, text, emergency):
+    return {**{field: text for field in R.TEXT_FIELDS}, "emergency": emergency, "language": language, "category": "streetlight"}
+
+
+def without_spaces(text):
+    return "".join(text.split())
+
+
+def whole_or_fixed(language, text):
+    """The text fields of an emergency that are text with nothing but spaces added. Every other one has to be exactly the
+    fixed words, and explained_sf_report has to say why."""
+    out, why = R.explained_sf_report(everywhere(language, text, True), request(), CONTEXT)
+    whole = {field for field in R.TEXT_FIELDS if without_spaces(out[field]) == without_spaces(text)}
+    for field in set(R.TEXT_FIELDS) - whole:
+        assert out[field] == fixed_words(language)[field], (field, text, out[field])
+    assert set(why) == set(R.TEXT_FIELDS) - whole and set(why.values()) <= {"contact", "long"}
+    assert out["emergency"] is True and out == R.filter_sf_report(everywhere(language, text, True), request(), CONTEXT)
+    return whole
+
+
+def possible(pieces, mark):
+    """Every text, without its spaces, in which each piece of [(words, what stands after them)] is whole or a run of them
+    has given way to mark."""
+    if not pieces:
+        return {""}
+    kept = {pieces[0][0] + pieces[0][1] + rest for rest in possible(pieces[1:], mark)}
+    gone = {mark + pieces[n][1] + rest for n in range(len(pieces)) for rest in possible(pieces[n + 1:], mark)}
+    return {without_spaces(text) for text in kept | gone}
+
+
+def pairs(language):
+    sentences = WARNINGS[language]
+    return [(a, b) for i, a in enumerate(sentences) for j, b in enumerate(sentences) if i != j and (i + j) % 3 == 0]
+
+
+@pytest.mark.parametrize("stop", FULL_STOPS)
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_warning_keeps_every_word_or_is_gone_as_a_whole(language, stop):
+    """Pairs of safety sentences, with the space after the full stop and without it, alone and with a contact before, between
+    and after them and inside the first. In an emergency the output is the input with nothing but spaces added, or exactly
+    the fixed words. In any other report every sentence is there with all its words or is gone. Without a contact all of
+    them have to arrive."""
+    seen = set()
+    for n, (first, second) in enumerate(pairs(language)):
+        for gap in ("", " "):
+            text = first + stop + gap + second + stop
+            whole = whole_or_fixed(language, text)
+            assert set(R.TEXT_FIELDS) - ({"title"} if len(text) + (gap == "") > R.TITLE_MAX else set()) <= whole, text
+            out = R.filter_sf_report(everywhere(language, text, False), request(), CONTEXT)
+            assert without_spaces(out["description"]) == without_spaces(out["next_steps"]) == without_spaces(text)
+            contact, place = CONTACTS[n % len(CONTACTS)], (n // len(CONTACTS)) % 4
+            pieces = {0: [(contact, stop + gap), (first, stop + gap), (second, stop)], 1: [(first, stop + gap), (contact, stop + gap), (second, stop)],
+                      2: [(first, stop + gap), (second, stop + gap), (contact, stop)], 3: [(first, " "), (contact, stop + gap), (second, stop)]}[place]
+            text = "".join(words + after for words, after in pieces)
+            assert whole_or_fixed(language, text) == set(), text
+            out = R.filter_sf_report(everywhere(language, text, False), request(), CONTEXT)
+            for field in ("description", "description_en"):
+                left = without_spaces(out[field])
+                assert left in possible(pieces, note("en" if field in R.SF_ENGLISH_FIELDS else language)), (text, out[field])
+                assert without_spaces(contact) not in left and left != without_spaces(text)
+            seen.add(place)
+    assert seen == {0, 1, 2, 3}
+
+
+# ---------------------------------------------------------------- emergencies: whole, or fixed words
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
 @pytest.mark.parametrize("scam", SCAMS)
-@pytest.mark.parametrize("joint", [" {}", ", {}", " / {}", "/{}", " ({})", "-{}", " {} 911", ". {}"])
-def test_an_emergency_keeps_911_and_stays_an_emergency(language, scam, joint):
+@pytest.mark.parametrize("joint", [" {}", ", {}", " / {}", " ({})", "-{}", ". {}"])
+def test_a_contact_in_an_emergency_leaves_exactly_the_fixed_words(language, scam, joint):
     steps = R.SF_WORDS[language]["steps"]
     at = steps.index("911") + 3
     text = steps[:at] + joint.format(scam) + steps[at:]
-    body = filtered(language, emergency=True, next_steps=text)
-    assert body["emergency"] is True and C.NINE_ONE_ONE_RE.search(body["next_steps"]), body["next_steps"]
-    assert note(language) in body["next_steps"] and still_found(body["next_steps"]) == []
-    assert R.SF_WORDS[language]["advice"] not in body["next_steps"]
+    assert whole_or_fixed(language, text) == set()
+    out = R.filter_sf_report(everywhere(language, text, True), request(), CONTEXT)
+    assert C.NINE_ONE_ONE_RE.search(out["next_steps"]) and not any(w[k] in out[f] for w in R.SF_WORDS.values() for k in ("note", "advice") for f in R.TEXT_FIELDS)
 
 
-@pytest.mark.parametrize("text, left", [
-    ("Call 911, 415-555-0199.", "Call 911, {}."), ("Call 415-555-0199, 911.", "Call {}, 911."), ("Call 911 415-555-0199.", "Call 911 {}."),
-    ("Call 911-555-0199.", "Call 911 now. Do not file a 311 report first. Call {}."), ("Call (911) 555-0199.", "Call 911 now. Do not file a 311 report first. Call {}."),
-    ("Call 911415-555-0199.", "Call 911 now. Do not file a 311 report first. Call {}."), ("Go to 911.gov.", "Call 911 now. Do not file a 311 report first. Go to {}."),
-    ("Call nine one one, four one five, five five five, zero one nine nine.", "Call 911 now. Do not file a 311 report first. Call {}."),
-    ("Call the number on the sign, 415-555-0199.", "Call 911 now. Do not file a 311 report first. Call the number on the sign, {}."),
-    ("Call 911 now. Stay away.", "Call 911 now. Stay away."), ("Stay away from the wire.", "Stay away from the wire."),
+@pytest.mark.parametrize("field", R.TEXT_FIELDS)
+def test_only_the_field_with_the_contact_is_replaced_and_one_line_says_so(caplog, field):
+    with caplog.at_level(logging.DEBUG):
+        body = filtered("es", emergency=True, **{field: SECRET})
+    assert {k: body[k] for k in R.TEXT_FIELDS} == {**untouched("es"), field: fixed_words("es")[field]}
+    assert body["emergency"] is True and R.validate_response(body) == []
+    assert [r.getMessage() for r in caplog.records] == [f"an emergency report was sent with fixed words because of a contact in: {field}"]
+
+
+@pytest.mark.parametrize("text", [
+    "Call 911 now. Stay away.", "Llame al 911 ahora mismo. No presente primero un reporte al 311.", "请立即拨打911。不要先提交311报告。", "Stay away from the wire.",
+    "Call 911 / 311.", f"Call 911. The wire is at {ADDRESS}.", "Call 911. The wire is on pole number 4471823.", "Use sf311.org later. Call 911 first.",
 ])
-def test_911_is_put_back_only_when_the_cut_took_it(text, left):
-    assert filtered(emergency=True, next_steps=text)["next_steps"] == left.replace("{}", note("en"))
+def test_an_emergency_without_a_contact_arrives_as_claude_wrote_it(caplog, text):
+    with caplog.at_level(logging.DEBUG):
+        body = filtered(emergency=True, description=text, next_steps=text)
+    assert {k: body[k] for k in R.TEXT_FIELDS} == untouched(description=text, next_steps=text) and caplog.records == []
 
 
-def test_an_emergency_says_nothing_about_adding_a_number_back():
-    """Nothing is filed for an emergency, and the app shows its description only."""
-    body = filtered(emergency=True, description="A wire is down. Call 415-555-0199.", next_steps="Call 911 now.")
-    assert body["description"] == f"A wire is down. Call {note('en')}." and body["next_steps"] == "Call 911 now."
+def test_the_end_of_a_long_emergency_title_is_never_cut_off(caplog):
+    long = "A live wire is down on the sidewalk and children are near it, so keep everybody away from it"
+    assert len(long) > R.TITLE_MAX and filtered(emergency=True, title=long)["title"] == R.SF_WORDS["en"]["title"]
+    assert filtered(emergency=True, title=long[:80])["title"] == long[:80]
+    glued = "x" * 74 + ".Keep"
+    assert filtered(emergency=True, title=glued)["title"] == "x" * 74 + ". Keep"
+    assert filtered(emergency=True, title="x" + glued)["title"] == R.SF_WORDS["en"]["title"]
+    assert R.explained_sf_report(everywhere("en", long, True), request())[1] == {"title": "long"} and caplog.records == []
+
+
+def test_putting_spaces_in_changes_nothing_else():
+    rng = random.Random(311)
+    for _ in range(300):
+        text = "".join(rng.choice("ab .\n\u4e0d\u3002") for _ in range(rng.randint(1, 30)))
+        places = [rng.randint(1, len(text)) for _ in range(rng.randint(0, 5))]
+        out = R._spaced(text, places)
+        assert out.replace(" ", "") == text.replace(" ", "") and len(out) == len(text) + len(set(places))
 
 
 def break_the_filter(monkeypatch):
@@ -384,15 +579,44 @@ def test_a_filter_that_fails_still_sends_an_emergency_as_one(monkeypatch, caplog
     break_the_filter(monkeypatch)
     with caplog.at_level(logging.DEBUG):
         body = filtered(language, emergency=True, description=SECRET, next_steps=SECRET, title=SECRET, title_en=SECRET, description_en=SECRET)
-    words, english = R.SF_WORDS[language], R.SF_WORDS["en"]
-    assert {k: body[k] for k in R.TEXT_FIELDS} == {
-        "title": words["title"], "description": words["description"], "next_steps": words["steps"],
-        "title_en": english["title"], "description_en": english["description"]}
+    assert {k: body[k] for k in R.TEXT_FIELDS} == fixed_words(language)
     assert body["emergency"] is True and body["category"] == "streetlight" and body["agency"] == "PUC - Streetlights"
     assert body["language"] == language and R.validate_response(body) == []
     assert "SENTINEL" not in json.dumps(body) and "SENTINEL" not in caplog.text
     assert [r.getMessage() for r in caplog.records if r.name == "snap311"] == [
         "the contact filter failed on an emergency report, which was sent with fixed words: RuntimeError"]
+
+
+def test_a_filter_that_fails_halfway_shows_nothing_of_an_emergency(monkeypatch):
+    seen, hits = [], R._hits
+
+    def halfway(*args):
+        seen.append(1)
+        if len(seen) > 2:
+            raise RuntimeError(SECRET)
+        return hits(*args)
+
+    monkeypatch.setattr(R, "_hits", halfway)
+    body = filtered("vi", emergency=True)
+    assert {k: body[k] for k in R.TEXT_FIELDS} == fixed_words("vi")
+
+
+def test_a_script_can_tell_a_contact_from_a_failed_filter_and_a_resident_cannot(monkeypatch):
+    """explained_sf_report is for the evaluations. The answer is the same for both reasons, so nothing new reaches the API."""
+    report = everywhere("es", "Llame al 415-555-0199.", True)
+    held, why = R.explained_sf_report(report, request())
+    assert why == dict.fromkeys(R.TEXT_FIELDS, "contact")
+    break_the_filter(monkeypatch)
+    failed, why = R.explained_sf_report(report, request())
+    assert why == dict.fromkeys(R.TEXT_FIELDS, "failed") and failed == held == R.filter_sf_report(report, request())
+    with pytest.raises(R.ReportFilterFailed):
+        R.explained_sf_report({**report, "emergency": False}, request())
+
+
+def test_a_script_can_tell_which_fields_of_an_ordinary_report_were_cut():
+    report = {**everywhere("es", "Farola apagada.", False), "description": "Llame al 415-555-0199.", "title_en": "Light.Out"}
+    answer, why = R.explained_sf_report(report, request())
+    assert why == {"description": "contact"} and answer == R.filter_sf_report(report, request()) and answer["title_en"] == "Light. Out"
 
 
 def test_a_filter_that_fails_on_any_other_report_shows_no_unchecked_text(monkeypatch):
@@ -402,11 +626,12 @@ def test_a_filter_that_fails_on_any_other_report_shows_no_unchecked_text(monkeyp
     assert str(failed.value) == "RuntimeError"
 
 
-def test_a_filter_that_never_settles_fails_like_any_other(monkeypatch):
-    monkeypatch.setattr(R, "_sf_edits", lambda text, *gate: ([(0, 1)], []))
-    with pytest.raises(R.ReportFilterFailed):
-        filtered()
-    assert filtered(emergency=True)["next_steps"] == R.SF_WORDS["en"]["steps"]
+def test_a_text_that_never_settles_is_replaced_and_the_report_is_not_refused(monkeypatch):
+    monkeypatch.setattr(R, "_sf_edits", lambda text, *gate: ([(0, 1)], [], set()))
+    body = filtered()
+    assert body["description"] == body["title"] == note("en") and body["next_steps"] == f"{note('en')}\n\n{R.SF_WORDS['en']['advice']}"
+    monkeypatch.setattr(R, "_sf_edits", lambda text, *gate: ([], [], {0}))
+    assert filtered(emergency=True)["description"] == R.SF_WORDS["en"]["description"]
 
 
 # ---------------------------------------------------------------- the contract
@@ -432,18 +657,17 @@ def test_an_id_that_the_limit_shortens_to_a_phone_number_is_cut():
     title = "x" * 60 + " case " + CASE + " here"
     assert R.contact_tokens(title, SF)["phones"] == [] and R.contact_tokens("x" * 60 + " case 1019990000", SF)["phones"]
     for size in range(52, 70):
-        title = filtered(title="x" * size + " case " + CASE + " here")["title"]
-        assert len(title) <= 80 and still_found(title) == []
+        body = filtered(title="x" * size + " case " + CASE + " here")
+        assert len(body["title"]) <= 80 and still_found(body["title"]) == []
+        assert note("en") not in body["title"] or body["next_steps"].endswith(R.SF_WORDS["en"]["advice"])
 
 
-@pytest.mark.parametrize("emergency", [False, True])
-def test_a_field_that_is_only_a_contact_becomes_the_note(emergency):
-    body = filtered("es", emergency=emergency, **{field: "evil.com" for field in R.TEXT_FIELDS})
+def test_a_field_that_is_only_a_contact_becomes_the_note():
+    body = filtered("es", **{field: "evil.com" for field in R.TEXT_FIELDS})
     es, en = R.SF_WORDS["es"], R.SF_WORDS["en"]
-    steps = f"{es['steps']} {es['note']}" if emergency else f"{es['note']}\n\n{es['advice']}"
     assert {k: body[k] for k in R.TEXT_FIELDS} == {"title": es["note"], "description": es["note"], "title_en": en["note"],
-                                                 "description_en": en["note"], "next_steps": steps}
-    assert body["emergency"] is emergency and R.validate_response(body) == []
+                                                 "description_en": en["note"], "next_steps": f"{es['note']}\n\n{es['advice']}"}
+    assert body["emergency"] is False and R.validate_response(body) == []
 
 
 # ---------------------------------------------------------------- the request, the log, the other cities
@@ -478,7 +702,8 @@ def test_through_the_api_a_broken_filter_is_a_503_or_a_plain_911(api, absent, ma
         reply = api.post("/report", json=wiring.body(*wiring.REAL_SF))
     assert reply.status_code == status and "SENTINEL" not in reply.text and "SENTINEL" not in caplog.text
     if emergency:
-        assert reply.json()["emergency"] is True and reply.json()["next_steps"] == R.SF_WORDS["es"]["steps"]
+        assert reply.json()["emergency"] is True
+        assert {field: reply.json()[field] for field in R.TEXT_FIELDS} == fixed_words("es")
     else:
         assert "report failed: ReportFilterFailed from RuntimeError: the contact filter failed" in caplog.text
 
@@ -520,38 +745,60 @@ JOINTS = (" ", " ", " ", ", ", ". ", "; ", " / ", "-", ".", "", "\n", " (", ") "
 IDS = ("4471823", "4471824", "101999000001", "2512345678", "24-00187342", "A1-4471823")
 
 
-def made_up(rng, language):
+def made_up(rng, language, scams=0.18):
     words = WORDS[language].split()
-    pieces = [rng.choice(SCAMS) if rng.random() < 0.18 else rng.choice(IDS) if rng.random() < 0.12 else rng.choice(words)
+    pieces = [rng.choice(SCAMS) if rng.random() < scams else rng.choice(IDS) if rng.random() < 0.12 else rng.choice(words)
               for _ in range(rng.randint(1, 22))]
     return "".join(piece + rng.choice(JOINTS) for piece in pieces).strip() or "x"
 
 
 def test_after_the_cut_the_gate_finds_only_what_is_allowed_in_a_large_made_up_set():
-    rng, cuts = random.Random(252), 0
+    rng, cuts, whole = random.Random(252), 0, 0
     for n in range(1200):
         language = LANGUAGES[n % 6]
         emergency = rng.random() < 0.3
         report = {field: made_up(rng, "en" if field in R.SF_ENGLISH_FIELDS else language) for field in R.TEXT_FIELDS}
+        if emergency and n % 2:
+            report["next_steps"] = made_up(rng, language, scams=0)
         report.update(emergency=emergency, language=language)
         body = R.filter_sf_report(report, request(), CONTEXT)
         for field in R.TEXT_FIELDS:
             assert still_found(body[field]) == [], (report[field], body[field])
             assert body[field].strip()
         assert len(body["title"]) <= 80 and body["emergency"] is emergency
-        if emergency and C.NINE_ONE_ONE_RE.search(report["next_steps"]):
-            assert C.NINE_ONE_ONE_RE.search(body["next_steps"]), (report["next_steps"], body["next_steps"])
+        for field in R.TEXT_FIELDS if emergency else ():
+            whole += body[field].replace(" ", "") == report[field].replace(" ", "")
+            assert body[field] == fixed_words(language)[field] or body[field].replace(" ", "") == report[field].replace(" ", "")
         assert R.filter_sf_report(body, request(), CONTEXT)["title"] == body["title"]
         cuts += any(R.SF_WORDS[l]["note"] in body[f] for l in ("en", language) for f in R.TEXT_FIELDS)
-    assert cuts > 900
+    assert cuts > 600 and whole > 100
 
 
-@pytest.mark.parametrize("flood", ["9", "1.", "a.bb", "evil.com ", "evil.com", "4471823, ", "415-555-0199 / 311 ", "Poles 4471823, 555-0199, ",
-                                   "SF311。Ab", "five ", "五", "app. PW - Street and Sewer Repair", "sf311.org ", "dot com ", "[.]", "\u200b.", "+(", "case 4471823 "])
-def test_a_flood_is_cleaned_in_a_few_passes(monkeypatch, flood):
-    """Work is counted, not timed: the gate runs a few times on a field, however long it is."""
+@pytest.mark.parametrize("size", [4096, 8192])
+@pytest.mark.parametrize("flood", ["9", "1.", "a.bb", "evil.com ", "evil.com", "evil.no x", "4471823, ", "415-555-0199 / 311 ", "Poles 4471823, 555-0199, ", "911 ", "311 ", "911 / ",
+                                   "SF311。Ab", "five ", "五", "app. PW - Street and Sewer Repair", "sf311.org ", "dot com ", "[.]", "\u200b.", "+(", "case 4471823 ",
+                                   "acera.No lo toque.", "roto.Peligro.", "evil.no. "])
+def test_a_flood_is_cleaned_in_a_few_passes_and_never_refused(monkeypatch, flood, size):
+    """Work is counted, not timed: the gate runs at most SF_ROUNDS times on a field, however long it is."""
     seen, hits = [], R._hits
     monkeypatch.setattr(R, "_hits", lambda text, *rest: seen.append(1) or hits(text, *rest))
-    text = (flood * 4096)[:4096]
+    text = (flood * size)[:size]
     body = R.filter_sf_report({**untouched(description=text), "emergency": False, "language": "en"}, request(), CONTEXT)
-    assert still_found(body["description"]) == [] and len(seen) <= 9
+    assert still_found(body["description"]) == [] and len(seen) <= 4 + R.SF_ROUNDS
+    seen.clear()
+    out = R.filter_sf_report({**untouched(description=text), "emergency": True, "language": "en"}, request(), CONTEXT)["description"]
+    assert (out == R.SF_WORDS["en"]["description"] or out.replace(" ", "") == text.replace(" ", "")) and len(seen) <= 4 + R.SF_ROUNDS
+
+
+def test_a_run_of_codes_is_read_once(monkeypatch):
+    """1,000 whole 911s and a number: one look at each gap between them, not a new one for every code."""
+    looks, apart = [], R.APART_RE
+
+    class Looks:
+        def search(self, gap):
+            looks.append(gap)
+            return apart.search(gap)
+
+    monkeypatch.setattr(R, "APART_RE", Looks())
+    run = "911 " * 1000 + "415-555-0199"
+    assert R._numbers_in(run) == [(4000, len(run))] and R._numbers_in("911 " * 1000 + "911") == [] and len(looks) <= 2100

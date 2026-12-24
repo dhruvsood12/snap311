@@ -65,7 +65,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
 Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, #254 and #276. 47 are open.
 - **In the v2.0.1 milestone, 34:** #214, #219, #220, #225, #226, #229 to #237, #240, #242 to #248, #251, #252, #255, #258, #261, #263, #268, #269, #271, #281, #292 and #296.
 - **In no milestone, 13, all opened on Dec 23:** #299, #301, #302, #304 to #307, #313, #315 to #317, #319 and #322.
-- **Ones that touch v2.0's wording:** #248 (re-shoot the README screenshots and hero in the v2 look), #252 (SF reports have no contact gate) and #258 (diagnose the two failing eval criteria). Fixed since: #222 (without the boundary file, `/context` sent LA and SD points to DataSF) in #303, and #241 (LA and SD offered Write my report, which failed after a photo upload) in #294.
+- **Ones that touch v2.0's wording:** #248 (re-shoot the README screenshots and hero in the v2 look), #252 (contacts are cut from SF reports since `docs/DECISIONS.md`, 2026-12-24) and #258 (diagnose the two failing eval criteria). Fixed since: #222 (without the boundary file, `/context` sent LA and SD points to DataSF) in #303, and #241 (LA and SD offered Write my report, which failed after a photo upload) in #294.
 - **Due Dec 31:** #240, "LA open checks stop on Jan 1 2027".
 
 ### Release
@@ -73,7 +73,7 @@ Checked on Dec 23 at 13:41 UTC (`gh issue list`), after #303 closed #222, #253, 
 - Deploy the API with or before the 2.0.0 app. The app now needs the server's phone label, so a 2.0.0 app talking to an older API loses the Call button for any city with a phone, such as Los Angeles's Call 311 button.
 - The app name is "Fixline" in v2.0, by Dhruv's choice, renamed in #260 (`cb582f7`). v1.0 shipped as Fixline SF.
 - The README shows v2 screens: the demo since #286, and the hero and the other screenshots since #290 (Dec 23, #248). v2.0 itself shipped with v1 screenshots. Design built light and dark social previews (1280x640) from the new screens; they are not in the repo. Dhruv re-uploads the social preview himself after the tag.
-- Known limit: San Francisco reports use the v1 report path, which has no contact gate, so a web address or phone number in a photo or note can appear in an SF report shown to the resident. Los Angeles and San Diego reports have the gate (#252).
+- Known limit of v2.0 and v2.0.1: a web address or phone number in a photo or note can appear in an SF report shown to the resident, because those releases don't check SF reports for contacts. #252 fixed it after v2.0.1 (`docs/DECISIONS.md`, 2026-12-24). Los Angeles and San Diego reports have had their own check since they were built.
 - #160 is deployed (above). Still open from it: row 18, the coarse place name for map rows.
 - **Owed before v2.0.1 is tagged: iPhone pictures of #294** (no Write my report button where the server can't write one, #241). #294 was merged on the code reviews, the text the test renderer drew and the full test run; nobody had seen it on a simulator or a phone. The session on Dec 23 took no pictures: the app's 15-second limit for preparing a photo ran out while other work filled the Mac. The README's Los Angeles screenshot is retaken in the same session, not before.
 - **v2.0.1 can't be tagged until both 911 fixes (#304 and #317) have been checked on an iPhone, and the late 911 alert on Android.** They were merged on tests and reviews alone.
