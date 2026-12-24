@@ -40,7 +40,7 @@ expo-router decodes route params twice, so a `%` in a param is changed on the wa
 - **iOS Simulator (iPhone 17 Pro), Expo Go,** against the real model, each city's open data and the Convex map. v2.0 was checked in all three cities ([device pass](../docs/evidence/v2/rc-pass/README.md)).
 - **Android 16 emulator, Expo Go:** the same pass in all three cities. Earlier runs checked location, photo handling and the camera, the camera only with the emulator's virtual scene ([docs/STATUS.md](../docs/STATUS.md)).
 - **A real Claude report:** the README's v2.0 recording shows one, written in San Francisco in the iOS Simulator on December 21, 2026 ([what is real](../docs/OVERVIEW.md#what-is-real-and-what-is-mocked)).
-- **Not tested:** a physical phone, and VoiceOver on a device. The screens for places outside San Francisco, Los Angeles and San Diego, which came after v2.0.1, have only been seen in the iPhone Simulator, on December 24, 2026, at `09b86c4`, not on Android.
+- **Not tested:** a physical phone, and VoiceOver on a device. The screens for places outside San Francisco, Los Angeles and San Diego, which came after v2.0.1, have only been seen in the iPhone Simulator, at `09b86c4` and `c582355`, and in part on the Android emulator, at `c582355`, both on December 24, 2026.
 
 ## Layout
 - `src/app/(tabs)/`: the tab screens. `index.tsx` is Report (capture), plus `map.tsx` and `about.tsx`.
