@@ -158,7 +158,7 @@ def test_whatever_the_gate_passes_elsewhere_is_left_alone_here():
 @pytest.mark.parametrize("before, after", [
     ("Go to evil.com or call 415-555-0199.", "Go to {} or call {}."), ("Call (415) 555-0199 (day or night).", "Call {} (day or night)."), ("Call +1 (415) 555-0199 now.", "Call {} now."),
     ("See evil.com.", "See {}."), ("See **evil.com**!", "See **{}**!"), ("See (evil.com).", "See ({})."), ("See \"evil.com\" now", "See \"{}\" now"), ("Go to www.evil.biz.", "Go to {}."),
-    ("Go to https://pay-evil.com/ now.", "Go to {} now."), ("Go to http://www.sf.evil.org now.", "Go to {} now."), ("evil.Com now", "{} now"), ("evil.com, no", "{}, no"), ("Is it evil.com?", "Is it {}?"),
+    ("Go to https://pay-evil.com/ now.", "Go to {} now."), ("Go to http://www.sf.evil.org now.", "Go to {} now."), ("evil.Com now", "{} now"), ("evil.com, no", "{}, no"), ("Is it evil.com?", "Is it {}?"), ("Go to evil.com\uff0e Wait.", "Go to {}\uff0e Wait."), ("请访问evil.com\uff61", "请访问{}\uff61"),
     ("请访问evil.com提交。", "请访问{}提交。"), ("请拨打415-555-0199提交。", "请拨打{}提交。"), ("Try evil.com 415-555-0199 today", "Try {} {} today"), ("Two of them: evil.com and evil.biz.", "Two of them: {} and {}."),
     ("415-555-0199 or 415-555-0188", "{} or {}"), ("evil.com.Keep away from it.", "{}. Keep away from it."), ("Call 415-555-0199never.", "Call {}never."),
     ("Call 4155550199! 3 feet away.", "Call {}! 3 feet away."), ("Call 415-555-0199 \u2014 now", "Call {} \u2014 now"), ("Call 415\u2011555\u20110199.", "Call {}."), ("Call 1-415-555-0199.", "Call {}."),
@@ -284,7 +284,7 @@ def test_the_fixed_description_says_what_the_emergency_card_leaves_out():
     "SF311.org: paste it there.", "https://sf311.org", "Open https://sf311.org/ now.", "HTTPS://SF311.ORG", "(sf311.org)", "\"sf311.org\"",
     "www.sf311.org", "http://sf311.org", "Go to https://www.sf311.org/ now.", "WWW.SF311.ORG.", "http://www.sf311.org/", "911 911 911", "311 / 911 / 311.",
     "请使用sf311.org或SF311应用。", "请访问https://sf311.org。", "Откройте sf311.org, пожалуйста.", "sf311.org, or the SF311 app",
-    "Call 311.", "Call 311 24 hours a day.", "Call 911 now.", "拨打３１１。", "Call 9-1-1.", "SF311 takes calls 24 hours a day, 7 days a week.",
+    "Call 311.", "Call 311 24 hours a day.", "Call 911 now.", "拨打３１１。", "Call 9-1-1.", "SF311 takes calls 24 hours a day, 7 days a week.", "请使用sf311.org\uff0e 谢谢", "请使用sf311.org\uff61",
 ])
 def test_the_citys_own_address_and_short_numbers_stay_as_written(text):
     assert ordinary(text) == text
