@@ -257,7 +257,7 @@ export async function open(t, { where = SF, check = CHECKED, classify = () => js
     list.length = 0;
   }
   handlers.clear();
-  answerCheck = () => json(check);
+  answerCheck = typeof check === 'function' ? check : () => json(check);
   answerPhoto = classify;
   first = photo('one', where);
   phoneIs('ios');
@@ -299,6 +299,7 @@ export async function open(t, { where = SF, check = CHECKED, classify = () => js
     text: () => shownText(live.html()),
     names: () => labels(live.html()),
     has: (label) => live.idOf(label) !== null,
+    buttons: () => [...handlers.keys()].filter((label) => live.idOf(label) !== null),
     grab(label) {
       assert.ok(live.idOf(label), `${label} is on screen`);
       return handlers.get(label);

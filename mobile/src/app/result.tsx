@@ -1332,7 +1332,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         </GroupedList>
       ) : null}
 
-      {!placed && contextState === 'error' ? (
+      {!placed && contextState === 'error' && !report && reportState !== 'loading' ? (
         <View style={styles.section}>
           <FaultCard
             compact
