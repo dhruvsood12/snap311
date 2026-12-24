@@ -13,8 +13,9 @@ caller keys can be forged, as /report's global caps do. Many callers together ca
 A save forwards only what the map stores: the shape is checked, the point is rounded to 3 decimals as Convex stores
 it, and the address and title are dropped. Every write carries the app's request_id, so a repeat after a timeout
 returns the same pin or +1 count; nothing here retries. An encampment is refused here with the 422 Convex gives
-(OFF_MAP, NOT_MAPPED in convex/functions/reports.ts), and a body that carries "area" is a 400: only the server names
-the area. Once the save has passed the limits and the body checks and the map is set up, area_of names the area near
+(OFF_MAP, NOT_MAPPED in convex/functions/reports.ts), and so is a save that claims the demo seed's model version
+(RESERVED_MODEL_VERSIONS, SEED_MODEL_VERSION in convex/functions/seed.ts), which the map would show as a demo; a body
+that carries "area" is a 400: only the server names the area. Once the save has passed the limits and the body checks and the map is set up, area_of names the area near
 the rounded point (with_area). MAP_AREA_CITIES turns that on for the cities it lists that AREA_LOOKUP_DESCRIBED also
 holds, the ones the privacy text describes (area_cities); it is off by default, and any city but sf, la and sd in it
 turns it off for all.
@@ -69,6 +70,7 @@ SERVER_ONLY = {"area"}
 KNOWN = set(TEXT_FIELDS) | set(OPTIONAL_TEXT) | set(CHOICES) | DROPPED | {
     "request_id", "lat", "lng", "confidence", "agrees_with_classifier", "city_open_nearby", "authority_group"}
 OFF_MAP = frozenset({"encampment"})
+RESERVED_MODEL_VERSIONS = frozenset({"demo-seed"})
 AREA_CITIES = frozenset({"sf", "la", "sd"})
 AREA_LOOKUP_DESCRIBED = frozenset({"sd"})
 
@@ -283,6 +285,8 @@ def save_args(body):
         args["authority_group"] = body["authority_group"]
     if args["category"] in OFF_MAP:
         return (422, NOT_MAPPED), None
+    if args["model_version"] in RESERVED_MODEL_VERSIONS:
+        return (422, REJECTED), None
     return None, args
 
 
