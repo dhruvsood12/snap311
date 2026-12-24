@@ -73,7 +73,6 @@ V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, co
 """
 from __future__ import annotations
 
-import bisect
 import contextlib
 import functools
 import hashlib
