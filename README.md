@@ -37,7 +37,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/01-report-dark.png">
-    <img src="docs/media/01-report-light.png" width="170" alt="The Report tab with a photo of a pothole chosen. A chip on the photo reads Phone 37.7793, −122.4193. The location is 400 Van Ness Ave, ±5 m, your location, with a note that the photo's own location couldn't be read, so the phone's was used. The report language is English.">
+    <img src="docs/media/01-report-light.png" width="170" alt="The Report tab with a photo of a pothole chosen, and the link In danger? Call 911 beside the title. A chip on the photo reads Phone 37.7793, −122.4193. The location is 400 Van Ness Ave, ±5 m, your location, with a note that the photo's own location couldn't be read, so the phone's was used. The report language is English.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/02-result-sf-dark.png">
@@ -53,7 +53,7 @@
   </picture>
 </p>
 
-*Fixline v2.0 on the iPhone 17 Pro Simulator in Expo Go, in your light or dark theme. The Los Angeles screen is from a newer build. All the photos are San Francisco validation photos; for the Los Angeles and San Diego screens, the Simulator's location was set to that city's City Hall. The category comes from the served model, and nearby reports and fix times come from each city's open data. The three result screens are cropped above the main button. The model's accuracy hasn't been measured in Los Angeles or San Diego.*
+*Fixline on the iPhone 17 Pro Simulator in Expo Go, on December 24, 2026, in your light or dark theme. The San Diego screen is a day older; its title now reads Result, step 2 of 2. All the photos are San Francisco validation photos; for the Los Angeles and San Diego screens, the Simulator's location was set to that city's City Hall. The category comes from the served model, and nearby reports and fix times come from each city's open data. The three result screens are cropped above the main button. The model's accuracy hasn't been measured in Los Angeles or San Diego.*
 
 <details>
 <summary><b>More screens</b></summary>
@@ -72,7 +72,7 @@
   </picture>
 </p>
 
-*The first welcome card, the San Francisco result at the largest accessibility text size, and the live map's summary card. The map's 7 reports are made up, as the card says.*
+*The first welcome card, the San Francisco result at the largest accessibility text size, and the live map's summary card, all on the iPhone 17 Pro Simulator, on December 23 and 24, 2026. The map's 7 reports are made up, as the card says.*
 </details>
 
 ## Headline numbers
