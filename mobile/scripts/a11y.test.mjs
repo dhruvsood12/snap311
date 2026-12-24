@@ -2962,7 +2962,7 @@ test('"Open [city 311]" is a tinted button announced as a link that opens the ci
     /function OpenFiling\(\{ label, url \}: \{ label: string; url: string \}\) \{ const styles = useStyles\(\); return \( <SecondaryButton label=\{label\} accessibilityRole="link" tinted icon="arrowUpRight" onPress=\{\(\) => Linking\.openURL\(url\)\} style=\{styles\.cell\} \/> \); \}/,
   );
   assert.ok(
-    code.includes('const filingLink = plan ? ( plan.url ? ( <OpenFiling label={openFilingLabel(plan)} url={plan.url} /> ) : null ) : sf ? ( <OpenSf311 /> ) : null;'),
+    code.includes('const filingLink = plan ? ( plan.url ? ( <OpenFiling label={elsewhere ? openReportPageLabel(plan) : openFilingLabel(plan)} url={plan.url} /> ) : null ) : sf ? ( <OpenSf311 /> ) : null;'),
     'another city opens its own https page; San Francisco keeps Open sf311.org, and only San Francisco has it (#319)',
   );
   assert.equal(code.split('<OpenSf311 />').length - 1, 1, 'SF opens sf311.org through the one filing link');
