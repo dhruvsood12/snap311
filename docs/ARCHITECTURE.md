@@ -1,6 +1,6 @@
 # Fixline: architecture
 
-How Fixline is put together, checked against the code at `e263803` (December 24, 2026). The reasons and the costs are under [Why it's built this way](#why-its-built-this-way). What a resident sees and how to run it are in the [overview](OVERVIEW.md).
+How Fixline is put together, checked against the code at `e263803` (December 24, 2026), and at `aedb58a` for the last two rows of [What fails closed](#what-fails-closed-and-what-fails-open). The reasons and the costs are under [Why it's built this way](#why-its-built-this-way). What a resident sees and how to run it are in the [overview](OVERVIEW.md).
 
 ## The parts
 | Part | What it does | Where |
@@ -112,7 +112,8 @@ Closed means that the step stops. Open means that the rest goes on without it.
 | Claude refuses, fails or is slow, or the server has no key or a wrong setting for it | **Closed.** `/report` answers 503, and the app offers the details to copy |
 | The server has no key for the map | **Closed.** Nothing is added, and the map can still be read |
 | A request comes in under a host name the server doesn't know | **Closed,** with a 421. So another website can't reach the API by pointing its name here ([hostcheck.py](../serve/hostcheck.py)) |
-| The server is started without `CLASSIFIER=model` | **Open, and it shouldn't be.** It serves made-up categories, and the result screen doesn't mark them ([#315](https://github.com/dhruvsood12/snap311/issues/315)) |
+| A browser says that another website sent the request | **Closed,** with a 403 before anything runs ([tests](../serve/tests/test_other_site.py)). **Open** for `/context` and `/jurisdiction` on an `http` address other than the computer's own, where a browser doesn't say so |
+| The server is started without a valid `CLASSIFIER` setting | **Closed.** It doesn't start, and one line names the setting and its two values ([tests](../serve/tests/test_classifier_setting.py)). `CLASSIFIER=stub`, for development and tests, serves made-up categories, and the result screen doesn't mark them |
 
 ## Measuring accuracy in Los Angeles and San Diego
 The model learned from photos that residents attached to San Francisco 311 cases. The Los Angeles and San Diego records Fixline reads have no photo column ([Los Angeles](evidence/v2/la_mapping_check.json), under `datasets`; [San Diego](evidence/v2/sd_mapping_check.json), under `columns`), so there is nothing labelled to score against.
