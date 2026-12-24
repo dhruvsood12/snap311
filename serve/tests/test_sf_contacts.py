@@ -1,13 +1,14 @@
 """San Francisco reports lose every web address and phone number before a resident reads them (#252,
-serve.claude_report.filter_sf_report). In an ordinary report a contact is cut and never a reason to refuse, and a sentence
-keeps all its words or goes as a whole. In an emergency nothing is cut: a text is whole or it is fixed words. Every answer
-here is made up. Stub client only; no network, no data/."""
+serve.claude_report.filter_sf_report), and a contact is never a reason to refuse one. In an ordinary report a text is whole,
+or loses exactly one number or address at a time, or is replaced as a whole. In an emergency nothing is cut: a text is
+whole or it is fixed words. Every answer here is made up. Stub client only; no network, no data/."""
 import hashlib
 import json
 import logging
 import random
-import itertools
 import re
+from collections import Counter
+from itertools import product
 
 import pytest
 
@@ -50,8 +51,10 @@ SCAMS = [
     "четыре один пять пять пять пять ноль один девять девять", "４１５-５５５-０１９９", "311-555-0199", "415-311-0000",
     "evil.com", "https://evil.co/pay?x=1", "www.evil.example", "evil[.]com", "evil dot com", "evil punto com", "evil точка ком",
     "百度点com", "evil．com", "evil。com", "help@evil.co", "help [at] evil", "203.0.113.7:8080/x", "bit.ly/abc123", "https://evil.sf311.org.co",
-    "sf311.org.evil.com", "sf311.org@evil.com",
+    "sf311.org.evil.com", "sf311.org@evil.com", "https://evil.com", "www.evil.org", "+14155550199",
 ]
+CUT_ALONE = {"415-555-0199", "(415) 555-0199", "+1 (415) 555.0199", "415 555 0199", "4155550199", "555-0199", "４１５-５５５-０１９９", "311-555-0199", "415-311-0000",
+             "evil.com", "https://evil.com", "www.evil.org", "+14155550199"}
 SECRET = "SENTINEL-evil.com-415-555-0199"
 
 
@@ -87,6 +90,22 @@ def note(language):
     return R.SF_WORDS[language]["note"]
 
 
+def gone(language="en"):
+    return R.SF_WORDS[language]["gone"]
+
+
+def ordinary(text, language="en", field="description", context=None, location=None):
+    """What an ordinary report's field becomes. The other fields are one letter, which keeps the long tables quick."""
+    report = {**dict.fromkeys(R.TEXT_FIELDS, "x"), field: text, "emergency": False, "language": language}
+    return R.filter_sf_report(report, {"location": location or {"lat": 37.77926, "lng": -122.41924}}, context)[field].removesuffix(
+        "\n\n" + R.SF_WORDS[language]["advice"])
+
+
+def shown(expected, language="en"):
+    """An expected text with {} for the note. Nothing but "gone" is the whole field replaced."""
+    return gone(language) if expected == "gone" else expected.replace("{}", note(language))
+
+
 # ---------------------------------------------------------------- what is cut, and what takes its place
 
 
@@ -112,65 +131,73 @@ def test_a_contact_is_cut_from_every_field_and_the_note_is_in_that_fields_langua
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-@pytest.mark.parametrize("scam", SCAMS)
-def test_a_scam_on_a_sticker_is_gone_in_every_language(language, scam):
+def test_a_scam_on_a_sticker_is_gone_in_every_language(language):
     """Chinese gets a space before a number in another language's words: the gate reads "\u62e8\u6253four" as one word, so
     that first word would stay."""
-    words = language == "zh-Hans" and re.match(r"[^\W\d_]+ [^\W\d_]+ ", scam) and " dot " not in scam
-    text = STICKER[language].format((" " if words else "") + scam)
-    body = filtered(language, description=text)["description"]
-    around = STICKER[language].format(note(language))
-    assert body in (around, note(language) + around[-1], around.replace("[", "1-[")) and still_found(body) == []
+    assert CUT_ALONE < set(SCAMS)
+    for scam in SCAMS:
+        words = language == "zh-Hans" and re.match(r"[^\W\d_]+ [^\W\d_]+ ", scam) and " dot " not in scam
+        body = filtered(language, description=STICKER[language].format((" " if words else "") + scam))
+        assert body["description"] == (STICKER[language].format(note(language)) if scam in CUT_ALONE else gone(language)), scam
+        assert body["description_en"] == (ENGLISH["description_en"] if scam in CUT_ALONE else gone()), scam
+        assert body["next_steps"].endswith(R.SF_WORDS[language]["advice"]), scam
 
 
-@pytest.mark.parametrize("text", ANY_CONTACT)
-def test_whatever_the_gate_refuses_elsewhere_is_cut_here_and_never_refused(text):
-    body = filtered(description=text, title_en=text, description_en=text)
-    for field in ("description", "title_en", "description_en"):
-        assert still_found(body[field]) == [] and body[field] != text, body[field]
+def test_whatever_the_gate_refuses_elsewhere_is_cut_here_and_never_refused():
+    for text in ANY_CONTACT:
+        left = ordinary(text)
+        assert still_found(left) == [] and left != text and explained(text, left), (text, left)
 
 
-@pytest.mark.parametrize("text", NO_CONTACT)
-def test_whatever_the_gate_passes_elsewhere_is_left_alone_here(text):
-    assert R.contact_tokens(text, SF) == {"urls": [], "phones": []}
-    body = filtered(description=text)
-    assert {k: body[k] for k in R.TEXT_FIELDS} == untouched(description=text)
-
-
-@pytest.mark.parametrize("before, after", [
-    ("Go to https://evil.co/pay?x=1#top now.", "Go to {} now."), ("Go to http://localhost/x now.", "Go to {} now."), ("Go to 203.0.113.7:8080/x now.", "Go to {} now."),
-    ("Mail help@evil.com, or call +1 (415) 555-0199.", "Mail {}, or call {}."), ("Call (415) 555-0199 (day or night).", "Call {} (day or night)."),
-    ("See evil.com.", "See {}."), ("See **evil.com**!", "See **{}**!"), ("See (evil.com).", "See ({})."), ("Go to https://evil.co/pay． Wait.", "Go to {}． Wait."), ("Go to www.evil.biz.", "Go to {}."),
-    ("Go to https://www.evil.no/x now.", "Go to {} now."), ("请访问evil.com提交。", "请访问{}提交。"), ("Зайдите на evil.рф сейчас.", "Зайдите на {} сейчас."),
-    ("Try evil.com 415-555-0199 today", "Try {} today"), ("Two of them: evil.com and evil.biz.", "Two of them: {} and {}."),
-    ("SFMTA.Roads?evil.com", "SFMTA. {}"), ("evil.com/4155550199/pay now", "{} now"), ("Call 5550199\u00bd now", "Call {} now"), ("evil.Com now", "{} now"),
-    ("Call 1-800-FIX-POLE now.", "Call {} now."), ("Call 415-555-O199 now.", "Call {} now."), ("evil.com.Keep away from it.", "{}. Keep away from it."),
-])
-def test_a_contact_that_can_be_nothing_else_is_cut_by_itself_and_whole(before, after):
-    assert filtered(description=before)["description"] == after.replace("{}", note("en"))
+def test_whatever_the_gate_passes_elsewhere_is_left_alone_here():
+    for text in NO_CONTACT:
+        assert R.contact_tokens(text, SF) == {"urls": [], "phones": []}
+        assert ordinary(text) == text
 
 
 @pytest.mark.parametrize("before, after", [
-    ("The light is out. Visit evil dot com/pay today. Stay back.", "The light is out. {}. Stay back."), ("The light is out. Go to evil.no for help! Stay back.", "The light is out. {}! Stay back."),
-    ("Scan it or go to bit.ly/abc to pay. Stay back.", "{}. Stay back."), ("Is it at pay.evil.com now? Stay back.", "{}? Stay back."),
-    ("Call four one five, five five five, zero one nine nine once. Do not touch it.", "{}. Do not touch it."), ("路灯不亮。请拨打四一五五五五零一九九一次。不要触碰。", "路灯不亮。{}。不要触碰。"),
-    ("At 16th St. evil.no is on a sign. Stay back.", "{}. Stay back."), ("Stay back.\nGo to evil.no for help\nIt is dark.", "Stay back.\n{}\nIt is dark."), ("Do not go\nto evil.no for help. It is dark.", "{}. It is dark."),
-    ("Step 1. evil.no is on it. Wait.", "{}. Wait."), ("Do not cross at 16th St. Evil.no is on a sign. Wait.", "{}. Wait."), ("Do step 1. Evil.no is on it. Wait.", "{}. Wait."),
-    ("Not in lot B. Evil.no is on it. Wait.", "{}. Wait."), ("Is it 3.5 m from evil.no now? Wait.", "{}? Wait."), ("Sign at 888 KEEP OUT of here. Wait.", "{}. Wait."), ("5 o 6 5550199 lights. Wait.", "{}. Wait."),
-    ("Call 911.415-555-0199 now. Wait.", "{}. Wait."), ("Call 415-555-0199.911 is free. Wait.", "{}. Wait."), ("Call 1-800.Got-Junk now. Wait.", "{}. Wait."),
-    ("Pay:evil.com now. Wait.", "{}. Wait."), ("Mail pat.lee@evil.co now. Wait.", "{}. Wait."), ("evil.\u0e44\u0e17\u0e22 is it. Wait.", "{}. Wait."), ("请访问evil.\u6211\u7231\u4f60提交。等一下。", "{}。等一下。"),
-    ("Go to https://evil.co/pay.html now. Wait.", "{}. Wait."), ("a.b/c.Public works. Wait.", "{}. Wait."),
-    ("Unit A1.B2 has evil.no on it. Wait.", "{}. Wait."), ("You can touch it.no. Wait.", "{}. Wait."), ("See (evil.help). Wait.", "{}. Wait."), ("Go to www.evil.no. Wait.", "{}. Wait."),
-    ("Mail help@evil.co now. Wait.", "{}. Wait."), ("See evi\u200bl.c\u0301om\u200b now. Wait.", "{}. Wait."), ("Is it evil.com?No one knows. Wait.", "{}. Wait."),
-    ("A sticker says 1-800-GOT-JUNK\u2014never call it. Wait.", "{}. Wait."), ("The sign says 1-800-555\u2014stop here. Wait.", "{}. Wait."), ("Call 1-800-CONTACTS now. Wait.", "{}. Wait."), ("Call (800) FLOWERS now. Wait.", "{}. Wait."),
+    ("Go to evil.com or call 415-555-0199.", "Go to {} or call {}."), ("Call (415) 555-0199 (day or night).", "Call {} (day or night)."), ("Call +1 (415) 555-0199 now.", "Call {} now."),
+    ("See evil.com.", "See {}."), ("See **evil.com**!", "See **{}**!"), ("See (evil.com).", "See ({})."), ("See \"evil.com\" now", "See \"{}\" now"), ("Go to www.evil.biz.", "Go to {}."),
+    ("Go to https://pay-evil.com/ now.", "Go to {} now."), ("Go to http://www.sf.evil.org now.", "Go to {} now."), ("evil.Com now", "{} now"), ("evil.com, no", "{}, no"), ("Is it evil.com?", "Is it {}?"),
+    ("请访问evil.com提交。", "请访问{}提交。"), ("请拨打415-555-0199提交。", "请拨打{}提交。"), ("Try evil.com 415-555-0199 today", "Try {} {} today"), ("Two of them: evil.com and evil.biz.", "Two of them: {} and {}."),
+    ("415-555-0199 or 415-555-0188", "{} or {}"), ("evil.com.Keep away from it.", "{}. Keep away from it."), ("Call 415-555-0199never.", "Call {}never."),
+    ("Call 4155550199! 3 feet away.", "Call {}! 3 feet away."), ("Call 415-555-0199 \u2014 now", "Call {} \u2014 now"), ("Call 415\u2011555\u20110199.", "Call {}."), ("Call 1-415-555-0199.", "Call {}."),
+    ("The pole marked 12345678 is out.", "The pole marked {} is out."), ("Call +525512345678.", "Call {}."), ("Call 555.0199 now.", "Call {} now."),
 ])
-def test_where_a_word_could_be_part_of_it_the_whole_sentence_goes(before, after):
-    assert filtered(description=before)["description"] == after.replace("{}", note("en"))
+def test_a_sure_contact_is_cut_by_itself_and_nothing_else_goes(before, after):
+    assert ordinary(before) == shown(after) and explained(before, ordinary(before))
+
+
+@pytest.mark.parametrize("text", [
+    "The sticker reads 415-555-0199. 1450 Market St is the nearest address.", "Do not go near pole 4155550199. 3 feet away is safe.", "Open since 2024. 415-555-0199 is painted on it.",
+    "Reporte en sf311.org/No toque el cable.", "Pague en evil.com/No lo toque.", "See https://evil.com/Do not touch the wire.", "It is NO-evil.com, the site is a scam.",
+    "Do not let evil.no or Capt. Jones touch the wire.", "No deje que evil.no o la Srta. Lee toque el cable.", "Không cho evil.no hay ThS. Lan chạm vào dây.",
+    "No toque el cable.Edu lo dice.", "Do not touch it.Gov says so.", "911-NO-TOQUE EL CABLE", "Go to https://evil.com/no lo toque.", "Mail no@evil.com now.",
+])
+def test_the_ways_a_reviewer_found_to_lose_a_word_replace_the_whole_field(text):
+    assert ordinary(text) == gone()
+
+
+@pytest.mark.parametrize("text", [
+    "The light is out. Visit evil dot com/pay today. Stay back.", "The light is out. Go to evil.no for help! Stay back.", "Scan it or go to bit.ly/abc to pay. Stay back.", "Is it at pay.evil.com now? Stay back.",
+    "Call four one five, five five five, zero one nine nine once. Do not touch it.", "路灯不亮。请拨打四一五五五五零一九九一次。不要触碰。", "Stay back.\nGo to evil.no for help\nIt is dark.",
+    "Do not cross at 16th St. Evil.no is on a sign. Wait.", "Do step 1. Evil.no is on it. Wait.", "Not in lot B. Evil.no is on it. Wait.", "Is it 3.5 m from evil.no now? Wait.", "You can touch it.no. Wait.",
+    "Sign at 888 KEEP OUT of here. Wait.", "5 o 6 5550199 lights. Wait.", "Call 911.415-555-0199 now. Wait.", "Call 415-555-0199.911 is free. Wait.", "Call 1-800.Got-Junk now. Wait.",
+    "Pay:evil.com now. Wait.", "Mail pat.lee@evil.co now. Wait.", "evil.\u0e44\u0e17\u0e22 is it. Wait.", "请访问evil.\u6211\u7231\u4f60提交。等一下。", "不要访问中国.com提交。", "Зайдите на evil.рф сейчас.",
+    "Go to https://evil.co/pay.html now. Wait.", "a.b/c.Public works. Wait.", "Unit A1.B2 has evil.no on it. Wait.", "See (evil.help). Wait.", "Go to www.evil.no. Wait.", "Mail help@evil.co now. Wait.",
+    "See evi\u200bl.c\u0301om\u200b now. Wait.", "Is it evil.com?No one knows. Wait.", "SFMTA.Roads?evil.com", "Go to http://localhost/x now.", "Go to 203.0.113.7:8080/x now.", "evil.com/4155550199/pay now", "Go to evil.com:3 feet",
+    "A sticker says 1-800-GOT-JUNK\u2014never call it.", "The sign says 1-800-555\u2014stop here.", "Call 1-800-CONTACTS now.", "Call (800) FLOWERS now.", "Call 1-800-FIX-POLE now.", "Call 415-555-O199 now.", "Call 5550199\u00bd now",
+    "Pole 4155550199 3 feet away.", "Sign 4155550199-3 feet away.", "Pole 4155550199\n3 feet away.", "Pole 4155550199, 3 feet away.", "Pole 4155550199 \u2014 3 feet away.", "3 4155550199 away", "Pole 4155550199.3 feet away.",
+    "Unit 101 1450 Market St.", "Call 555 0199 now.", "Call 415-5550199 now.", "Call 415-555-0199-22 now.", "Call 415-555-01990 now.", "Call 415-555-0199, 415-555-0188.", "It is 1234567890123456 long.", "Call 1 415-555-0199.",
+    "Call 415\n555\n0199.", "Go to https://evil.com/415 555 0199 now.", "Call 415\u2014555\u20140199.", "Call +52 55 1234 5678 30 times.", "Pay evil.xn--p1ai now", "Не трогайте, неevil.com", "Đừngevil.com now", "Pay ev\u0456l.com now", "Pay https://ev\u0456l.com now",
+])
+def test_one_doubt_replaces_the_whole_field(text):
+    assert ordinary(text) == gone()
 
 
 def test_a_contact_split_over_two_sentences_loses_the_part_the_gate_can_read():
-    body = filtered(description="The area code is 415. Then dial 555-0199. The site is evil. com is the ending.")
-    assert "555-0199" not in body["description"] and "evil. com" not in body["description"]
+    assert ordinary("The area code is 415. Then dial 555-0199.") == shown("The area code is 415. Then dial {}.")
+    assert ordinary("The site is evil. com is the ending.") == gone()
 
 
 @pytest.mark.parametrize("tag, language", [("es-MX", "es"), ("zh-Hant", "zh-Hans"), ("tl", "fil"), ("ko", "en"), ("", "en"), ("en-US", "en")])
@@ -182,16 +209,17 @@ def test_a_language_tag_gets_the_nearest_words_and_english_otherwise(tag, langua
 def test_the_fixed_words_exist_in_all_six_languages_and_carry_no_contact():
     assert set(R.SF_WORDS) == set(LANGUAGES)
     for language, words in R.SF_WORDS.items():
-        assert set(words) == {"note", "advice", "title", "description", "steps"}
+        assert set(words) == {"note", "gone", "advice", "title", "description", "steps"}
         assert R.contact_tokens(" ".join(words.values()), SF) == {"urls": [], "phones": []}, language
-        assert words["note"][0] == "[" and words["note"][-1] == "]" and len(words["title"]) <= R.TITLE_MAX
+        assert all(words[mark][0] == "[" and words[mark][-1] == "]" for mark in ("note", "gone")) and words["note"] != words["gone"]
+        assert len(words["title"]) <= R.TITLE_MAX
         assert "Fixline" in words["advice"]
         for name in ("title", "steps"):
             assert C.NINE_ONE_ONE_RE.search(words[name]), (language, name)
     assert R.SF_WORDS["en"]["note"] == "[number or link removed]"
-    assert R.SF_WORDS["en"]["advice"] == (
-        "Fixline removed one or more numbers or links from this report, in case they were scams. If one belongs in the report, "
-        "such as the number on a light pole, add it back when you file.")
+    assert gone() == "[text removed]" and R.SF_WORDS["en"]["advice"] == (
+        "Fixline removed part of this report, because it may have had a scam number or link in it. If the city needs something "
+        "that's missing, such as what's broken or the number on a light pole, add it when you file.")
 
 
 def result_screen():
@@ -203,10 +231,37 @@ def test_the_sentence_about_the_cut_stands_only_where_the_app_never_copies_it():
     copied = result_screen().split("function reportText(")[1].split("\n}\n")[0]
     assert "report.title_en" in copied and "report.description_en" in copied and "next_steps" not in copied
     assert "{report.next_steps}" in result_screen()
-    body = filtered("es", description="Llame al 415-555-0199.", description_en="Call 415-555-0199.")
-    for field in R.TEXT_FIELDS:
-        for words in R.SF_WORDS.values():
-            assert (words["advice"] in body[field]) == (field == "next_steps" and words is R.SF_WORDS["es"])
+    for hostile in ("Llame al 415-555-0199.", "Pague en evil.no hoy."):
+        for spoiled in R.TEXT_FIELDS:
+            body = filtered("es", **{spoiled: hostile})
+            for field in R.TEXT_FIELDS:
+                for words in R.SF_WORDS.values():
+                    assert (words["advice"] in body[field]) == (field == "next_steps" and words is R.SF_WORDS["es"])
+
+
+PAIRS = (("title", "title_en"), ("description", "description_en"), ("next_steps",))
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_field_and_its_english_copy_are_replaced_together_and_cut_apart(language):
+    """The resident reads one of the two and files the other. A field that is replaced takes its copy with it and no other
+    field; a contact that is cut in one of them changes only that one, and one that is cut in both leaves both."""
+    side = {f: "en" if f in R.SF_ENGLISH_FIELDS else language for f in R.TEXT_FIELDS}
+    advice = {f: "\n\n" + R.SF_WORDS[language]["advice"] if f == "next_steps" else "" for f in R.TEXT_FIELDS}
+    report = {**untouched(language), "emergency": False, "language": language}
+    plain = {f: report[f] + advice[f] for f in R.TEXT_FIELDS}
+    for pair, field in ((pair, field) for pair in PAIRS for field in pair):
+        other = [f for f in pair if f != field]
+        out, why = R.explained_sf_report({**report, field: "Do not pay at evil.no today."}, request())
+        assert {f: out[f] for f in R.TEXT_FIELDS} == {**plain, **{f: gone(side[f]) + advice[f] for f in pair}}
+        assert why == {field: "doubt", **dict.fromkeys(other, "copy")}
+        out, why = R.explained_sf_report({**report, field: "Do not pay at evil.com today."}, request())
+        assert {f: out[f] for f in R.TEXT_FIELDS} == {**plain, field: f"Do not pay at {note(side[field])} today." + advice[field]} and why == {field: "contact"}
+        out, why = R.explained_sf_report({**report, **dict.fromkeys(pair, "Do not call 415-555-0199.")}, request())
+        assert {f: out[f] for f in R.TEXT_FIELDS} == {**plain, **{f: f"Do not call {note(side[f])}." + advice[f] for f in pair}} and why == dict.fromkeys(pair, "contact")
+        for f in other:
+            out, why = R.explained_sf_report({**report, field: "Do not call 415-555-0199.", f: "Do not pay at evil.no today."}, request())
+            assert {f: out[f] for f in R.TEXT_FIELDS} == {**plain, field: gone(side[field]), f: gone(side[f])} and why == {field: "copy", f: "doubt"}
 
 
 def test_the_fixed_description_says_what_the_emergency_card_leaves_out():
@@ -232,41 +287,37 @@ def test_the_fixed_description_says_what_the_emergency_card_leaves_out():
     "Call 311.", "Call 311 24 hours a day.", "Call 911 now.", "拨打３１１。", "Call 9-1-1.", "SF311 takes calls 24 hours a day, 7 days a week.",
 ])
 def test_the_citys_own_address_and_short_numbers_stay_as_written(text):
-    body = filtered(description=text)
-    assert {k: body[k] for k in R.TEXT_FIELDS} == untouched(description=text)
+    assert ordinary(text) == text
 
 
 @pytest.mark.parametrize("text, left", [
-    ("sf311.org.evil.com", "{}"), ("Go to sf311.org.example.com now. Wait.", "{}. Wait."), ("sf311.org@example.com", "{}"), ("me@sf311.org", "{}"),
-    ("evil.com/sf311.org", "{}"), ("https://evil.com/?next=https://sf311.org", "{}"), ("Use sf311.org/pay now", "Use {} now"),
-    ("sf311.org/redirect?to=evil.com", "{}"), ("Use https://sf311.org/SF311 now", "Use {} now"), ("Use sf311.org// now", "Use {} now"), ("Use sf311.org:8080 now", "Use {} now"),
-    ("Use sf311.org?next=evil now", "Use {} now"), ("Use sf311.org#pay now", "Use {} now"), ("sf311.org-help.com", "{}"), ("Use mysf311.org now", "Use {} now"), ("help.sf311.org", "{}"),
-    ("Use www.sf311.org/pay now", "Use {} now"), ("https://www.sf311.org.evil.com", "{}"), ("ww.sf311.org", "{}"), ("www.www.sf311.org", "{}"), ("http:/sf311.org", "{}"),
-    ("Use ftp://sf311.org now", "Use {} now"), ("Use sf311.com now", "Use {} now"), ("sf311.org.If you can", "sf311.org. If you can"), ("sf311.org.Call now", "{}"),
-    ("\u0455f311.org", "{}"), ("\u017ff311.org", "{}"), ("Use sf3l1.org now", "Use {} now"), ("sf311.\u043erg", "{}"), ("sf311\uff0eorg", "{}"),
-    ("sf311.org\u200b.evil.com", "{}"), ("sf\u00ad311.org", "{}"), ("sf311.org\u3002evil.com", "{}"), ("sf311.org\u3002help", "{}"),
-    ("sf311.org dot com", "{}"), ("sf311.org [.] com", "{}"), ("sf311.org. com", "{}"), ("sf311.org.\u4e2d\u56fd", "{}"), ("sf311 dot org", "{}"),
-    ("sf311.org, evil.com", "sf311.org, {}"), ("evil.com or sf311.org", "{} or sf311.org"), ("sf311.org evil.com", "sf311.org {}"),
+    *((text, "gone") for text in (
+        "sf311.org.evil.com", "Go to sf311.org.example.com now.", "sf311.org@example.com", "me@sf311.org", "evil.com/sf311.org", "https://evil.com/?next=https://sf311.org", "Use sf311.org/pay now",
+        "sf311.org/redirect?to=evil.com", "Use https://sf311.org/SF311 now", "Use sf311.org// now", "Use sf311.org:8080 now", "Use sf311.org?next=evil now", "Use sf311.org#pay now", "sf311.org-help.com",
+        "help.sf311.org", "Use www.sf311.org/pay now", "ww.sf311.org", "http:/sf311.org", "Use ftp://sf311.org now", "sf311.org.Call now", "sf311.\u043erg", "sf311\uff0eorg", "sf311.org\u200b.evil.com",
+        "sf\u00ad311.org", "sf311.org\u3002evil.com", "sf311.org\u3002help", "sf311.org dot com", "sf311.org [.] com", "sf311.org. com", "sf311.org.\u4e2d\u56fd", "sf311 dot org", "Copy it into sf311.org/SF311 app.")),
+    ("https://www.sf311.org.evil.com", "{}"), ("www.www.sf311.org", "{}"), ("Use mysf311.org now", "Use {} now"), ("Use sf311.com now", "Use {} now"), ("Use sf3l1.org now", "Use {} now"),
+    ("\u0455f311.org", "gone"), ("\u017ff311.org", "gone"), ("sf311.org.If you can", "sf311.org. If you can"), ("sf311.org, evil.com", "sf311.org, {}"), ("evil.com or sf311.org", "{} or sf311.org"),
+    ("sf311.org evil.com", "sf311.org {}"),
 ])
 def test_only_the_exact_whole_address_is_the_citys(text, left):
-    body = filtered(description=text)
-    assert body["description"] == left.replace("{}", note("en"))
+    assert ordinary(text) == shown(left)
 
 
 @pytest.mark.parametrize("text, left", [
     ("Call 311 (415-701-2311).", "Call 311 ({})."), ("Call 311, 415-555-0199.", "Call 311, {}."), ("Call 311 or 415-555-0199.", "Call 311 or {}."),
-    ("Call 415-555-0199 / 311.", "Call {} / 311."), ("311 415 555 0199", "311 {}"), ("911 / 311 / 415-555-0199", "911 / 311 / {}"),
+    ("Call 415-555-0199 / 311.", "Call {} / 311."), ("LLAME AL 311 O 415-701-2311", "LLAME AL 311 O {}"), ("Call 911. 415-555-0199 is on it.", "Call 911. {} is on it."), ("311 415 555 0199", "311 {}"), ("911 / 311 / 415-555-0199", "911 / 311 / {}"),
     ("911, 311, 311", "911, 311, 311"), ("311 / 311 / 911", "311 / 311 / 911"), ("911 / 311 / 311", "911 / 311 / 311"),
-    ("Call 415-311-0000.", "Call {}."), ("Call 311-555-0199.", "Call {}."), ("(311) 555-0199", "{}"), ("Call 3115550199.", "Call {}."),
-    ("Call 1-311-555-0100.", "Call {}."), ("311 555 0199", "{}"), ("(311) 415-555-0199", "(311) {}"), ("Call SF311 415-555-0199.", "Call SF311 {}."), ("Call SF311 555-0199.", "Call SF311 {}."),
+    ("Call 415-311-0000.", "Call {}."), ("Call 311-555-0199.", "Call {}."), ("(311) 555-0199", "{}"), ("Call 911 415-555-0199. 3 feet", "gone"), ("Call 3115550199.", "Call {}."),
+    ("Call 1-311-555-0100.", "Call {}."), ("311 555 0199", "{}"), ("911 555-0199", "{}"), ("(311) 415-555-0199", "(311) {}"), ("Call SF311 415-555-0199.", "Call SF311 {}."), ("Call SF311 555-0199.", "Call SF311 {}."),
     ("Llame al 311 o 415-701-2311.", "Llame al 311 o {}."), ("Tumawag sa 415-701-2311 o 311.", "Tumawag sa {} o 311."), ("Call 911. 555-0199 is a scam.", "Call 911. {} is a scam."),
-    ("Call 911. 1450 Market St has a wire down.", "Call 911. 1450 Market St has a wire down."), ("311 911 555 0199", "311 {}"), ("415-555-0199 o 213-555-0199", "{} o {}"),
+    ("Call 911. 1450 Market St has a wire down.", "Call 911. 1450 Market St has a wire down."), ("311 911 555 0199", "311 {}"), ("Call 311 555 0199 3", "gone"), ("415-555-0199 o 213-555-0199", "{} o {}"),
     ("Call 415-555-0199, 911, 213-555-0199.", "Call {}, 911, {}."), ("请拨打911。415-555-0199。", "请拨打911。{}。"), ("请拨打311，555-0199。", "请拨打311，{}。"), ("Call 911,415-555-0199.", "Call 911,{}."), ("It cost $911,000 or 311,500,000.", "It cost $911,000 or 311,500,000."),
-    ("Call 1.911.555.0199 now.", "Call {} now."), ("911-311 415-555-0199", "{}"),
+    ("Call 1.911.555.0199 now.", "Call {} now."), ("Call 1 911 555 0199 now.", "gone"), ("911-311 415-555-0199", "gone"),
     ("31155501990", "{}"),
 ])
 def test_a_longer_number_with_311_in_it_is_cut_and_a_whole_311_beside_it_stays(text, left):
-    assert filtered(description=text)["description"] == left.replace("{}", note("en"))
+    assert ordinary(text) == shown(left)
 
 
 def test_the_allowed_address_comes_from_the_san_francisco_pack(monkeypatch):
@@ -279,10 +330,9 @@ def test_the_allowed_address_comes_from_the_san_francisco_pack(monkeypatch):
     packs._loaded["sf"] = pack
     monkeypatch.setattr(R, "PACKS", packs)
     monkeypatch.setitem(filing_packs.PACKS, "sf", pack)
-    text = ("Use sf311.org, look-up.example/file or 415-555-0111. Not loo\u212a-up.example/file now. Not look-up.example/files now. "
-            "Not look-up.example now. Not 415-555-01110 now.")
-    assert filtered(description=text)["description"] == (
-        "Use {0}, look-up.example/file or 415-555-0111. {0}. {0}. {0}. Not {0} now.".format(note("en")))
+    assert ordinary("Use look-up.example/file or 415-555-0111.") == "Use look-up.example/file or 415-555-0111."
+    for other in ("sf311.org/", "loo\u212a-up.example/file", "look-up.example/files", "look-up.example", "415-555-01110"):
+        assert ordinary(f"Not {other} now.") == (shown("Not {} now.") if other == "sf311.org/" else gone()), other
 
 
 def test_without_the_pack_every_address_is_cut_and_the_report_is_still_written(monkeypatch, tmp_path):
@@ -302,24 +352,22 @@ def test_without_the_pack_every_address_is_cut_and_the_report_is_still_written(m
     "El poste número 4471823 está apagado.", "Cột đèn số 4471823 không sáng.", "Столб № 4471823 не горит.", "4471823号路灯杆不亮。", "Ang poste numero 4471823 ay patay.",
 ])
 def test_the_address_and_ordinary_numbers_stay_whole(text):
-    body = filtered(description=text, context=CONTEXT, location={"lat": 37.77926, "lng": -122.41924, "address": ADDRESS})
-    assert {k: body[k] for k in R.TEXT_FIELDS} == untouched(description=text)
+    assert ordinary(text, context=CONTEXT, location={"lat": 37.77926, "lng": -122.41924, "address": ADDRESS}) == text
 
 
 def test_the_requests_own_address_stays_and_the_same_digits_elsewhere_are_cut():
     address = "Apt 302 1450 Market St"
     text = f"The light in front of {address} is out."
-    assert filtered(description=text, location={"address": address})["description"] == text
-    assert note("en") in filtered(description=text)["description"]
+    assert ordinary(text, location={"address": address}) == text and ordinary(text) == gone()
     hostile = "1450 Market St, 415-555-0199, evil.com"
-    assert filtered(description=hostile, location={"address": hostile})["description"] == f"1450 Market St, {note('en')}, {note('en')}"
+    assert ordinary(hostile, location={"address": hostile}) == shown("1450 Market St, {}, {}")
 
 
 def test_a_case_number_is_known_only_when_the_server_gave_that_very_number():
-    assert note("en") in filtered(description=f"See {CASE}.")["description"]
-    assert note("en") in filtered(description=f"See {CASE}1.", context=CONTEXT)["description"]
+    assert ordinary(f"See {CASE}.") == shown("See {}.") and ordinary(f"See {CASE}.", context=CONTEXT) == f"See {CASE}."
+    assert ordinary(f"See {CASE}1.", context=CONTEXT) == shown("See {}.")
     two = {"nearby_open": [{"service_request_id": "101999000009"}, {"service_request_id": CASE}]}
-    assert note("en") in filtered(description=f"See {CASE}.", context=two)["description"]
+    assert ordinary(f"See {CASE}.", context=two) == shown("See {}.")
 
 
 @pytest.mark.parametrize("agency", sorted(set(R.AGENCY.values())))
@@ -329,16 +377,16 @@ def test_a_case_number_is_known_only_when_the_server_gave_that_very_number():
 def test_the_name_of_an_agency_after_a_sentence_is_not_a_web_ending(agency, text):
     """PW is also .pw, so "app. PW - Street and Sewer Repair" reads as an address to the gate."""
     text = text.format(agency)
-    assert filtered(next_steps=text)["next_steps"] == text
+    assert ordinary(text, field="next_steps") == text
 
 
 @pytest.mark.parametrize("text", [
     "Go to evil.pw - Street and Sewer Repair", "evil.PW - Street and Sewer Repair", "evil dot PW - Street and Sewer Repair", "evil .PW - Street and Sewer Repair",
     "evil . PW - Street and Sewer Repair", "evil. PW - pay here", "evil. pw - Street and Sewer Repair",
 ])
-def test_a_pw_address_dressed_up_as_the_agency_takes_its_sentence_with_it(text):
-    assert filtered(description=text + ". Wait.")["description"] == f"{note('en')}. Wait."
-    assert filtered(description="evil.com. PW - Street and Sewer Repair")["description"] == f"{note('en')}. PW - Street and Sewer Repair"
+def test_a_pw_address_dressed_up_as_the_agency_replaces_the_field(text):
+    assert ordinary(text + ". Wait.") == gone()
+    assert ordinary("evil.com. PW - Street and Sewer Repair") == shown("{}. PW - Street and Sewer Repair")
 
 
 # ---------------------------------------------------------------- a missing space, or an address
@@ -380,7 +428,7 @@ ENDINGS_THAT_ARE_WORDS = [
 
 
 @pytest.mark.parametrize("language, sure, doubt", ENDINGS_THAT_ARE_WORDS)
-def test_a_no_that_is_also_a_web_ending_is_kept_with_its_sentence_or_goes_with_it(language, sure, doubt):
+def test_a_no_that_is_also_a_web_ending_is_kept_or_goes_with_the_whole_field(language, sure, doubt):
     """.no, .do, .sa, .xin, .дети, .移动, .co, .ru and .ком are web endings, and first words of these sentences."""
     stop = "\u3002" if language == "zh-Hans" else "."
     for text in filter(None, (sure, doubt)):
@@ -388,27 +436,27 @@ def test_a_no_that_is_also_a_web_ending_is_kept_with_its_sentence_or_goes_with_i
     if sure:
         for emergency in (False, True):
             assert filtered(language, emergency=emergency, description=sure + stop)["description"] == sure.replace(".", ". ") + stop
-    assert filtered(language, description=doubt + stop + " 311")["description"] == note(language) + stop + " 311"
+    assert ordinary(doubt + stop, language) == gone(language)
     assert filtered(language, emergency=True, description=doubt + stop)["description"] == R.SF_WORDS[language]["description"]
 
 
 NEGATIONS = {"en": ("Never", " call it"), "es": ("No", " lo toque"), "zh-Hans": ("\u8bf7\u52ff", "\u89e6\u78b0"), "fil": ("Huwag", " hawakan"),
              "vi": ("\u0110\u1eebng", " ch\u1ea1m v\u00e0o"), "ru": ("\u041d\u0435", " \u0442\u0440\u043e\u0433\u0430\u0439\u0442\u0435")}
-GLUES = [".", "...", "\u2026", ",", ":", "!", "?", "\u2014", "\u3002", "\uff0c", "\uff1f", ")", '"', "\u200b"]
-GLUED = ["evil.com", "https://evil.com", "https://evil.com/pay", "https://evil", "lee@evil.com", "evil.no", "203.0.113.7", "415-555-0199", "1-800-FLOWERS", "1-800-GOT-JUNK",
-         "evil dot com", "five five five zero one nine nine"]
+GLUES = [".", "...", "\u2026", ",", ";", ":", "!", "?", "\u2014", "\u2013", "\u3002", "\uff0c", "\uff1f", ")", '"', "\u200b", "/", "-", "_", "#", "@", "~", "+", "%", "?x=", " ", ". ", "\n"]
+GLUED = ["evil.com", "https://evil.com", "https://evil.com/pay", "evil.no", "203.0.113.7", "415-555-0199", "4155550199", "1-800-GOT-JUNK", "evil dot com", "five five five zero one nine nine"]
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_no_sentence_loses_its_negation_to_a_contact_it_is_glued_to(language):
-    """An address or a number with a word right after it, or right before it, and only a mark between them. What the
-    warning is about never stays without its negation. A slash, a hyphen, an underscore, # and @ are part of an address."""
+def test_no_text_that_stays_loses_its_negation_to_a_contact_it_is_glued_to(language):
+    """A contact with a word right after it, or right before it, and only a mark between them, the marks of an address
+    among them. What the warning is about never stays without its negation."""
     word, rest = NEGATIONS[language]
-    for glue, contact in itertools.product(GLUES, GLUED):
+    for glue, contact in product(GLUES, GLUED):
         for no, text in ((word, f"Ok. X {contact}{glue}{word}{rest}. 311"), (word.lower(), f"Ok. X {contact}{glue}{word.lower()}{rest}. 311"),
                          (word.lower(), f"Ok. X {word.lower()}{glue}{contact}{rest}. 311")):
-            left = filtered(language, description=text)["description"].replace(note(language), "")
-            assert no in left or rest.strip() not in left, (text, left)
+            left = ordinary(text, language)
+            assert no in left or left == gone(language), (text, left)
+            assert explained(text, left, language), (text, left)
 
 
 @pytest.mark.parametrize("text", [
@@ -417,8 +465,8 @@ def test_no_sentence_loses_its_negation_to_a_contact_it_is_glued_to(language):
     "Hay un cable en Mission.No lo toque", "SF311\u2024Public Works", "evil[.]No lo toque", "\u767e\u5ea6.\u4e2d\u56fd is it", "sub.evil.com is it", "Go to evil.com.No lo toque", "No lo toque.evil.com es falso",
     "https://evil.Keep away", "Go to https://evil.com.No lo toque", "evil.com.no lo toque", "acera.no, no lo toque", "acera.no (no lo toque)", "roto.Peligro.No lo toque",
 ])
-def test_in_doubt_the_whole_sentence_goes_and_an_emergency_gets_the_fixed_words(text):
-    assert filtered(description=f"Ok. It says {text}. Wait.")["description"] == f"Ok. {note('en')}. Wait."
+def test_in_doubt_the_whole_field_goes_and_an_emergency_gets_the_fixed_words(text):
+    assert ordinary(f"Ok. It says {text}. Wait.") == gone()
     assert filtered(emergency=True, description=text)["description"] == R.SF_WORDS["en"]["description"]
 
 
@@ -439,18 +487,18 @@ KNOWN_FALSE_HITS = [
     ("APN 5408019022 is vacant.", "APN {} is vacant."), ("Ticket 2512345678 is on it.", "Ticket {} is on it."), ("Meter 1234567890.", "Meter {}."),
     ("The number on the box is 4471823.", "The number on the box is {}."), ("Asset number 4471823.", "Asset number {}."), ("No. 4471823.", "No. {}."),
     ("Pole marked 0021458.", "Pole marked {}."), ("The pole, 0021458, is leaning.", "The pole, {}, is leaning."), ("La farola número 0021458.", "La farola número {}."),
-    ("Фонарь № 0021458.", "Фонарь № {}."), ("Đèn đường số 0021458.", "Đèn đường số {}."), ("Lines 14/22/33/49 stop here.", "Lines {} stop here."),
-    ("At 1450/1452/1454 Market St.", "At {} Market St."), ("Copy it into sf311.org/SF311 app.", "Copy it into {} app."),
+    ("Фонарь № 0021458.", "Фонарь № {}."), ("Đèn đường số 0021458.", "Đèn đường số {}."), ("Lines 14/22/33/49 stop here.", "gone"), ("At 1450/1452/1454 Market St.", "gone"),
+    ("Dark since 2024. 1450 Market St is next to it.", "gone"),
 ]
 
 
 @pytest.mark.parametrize("text, left", KNOWN_FALSE_HITS)
 def test_the_known_false_hits_are_these(text, left):
-    """#234 and #235: numbers that are no contact and are cut all the same. SECURITY.md and docs/OVERVIEW.md say so."""
-    assert filtered(description=text)["description"] == left.replace("{}", note("en"))
+    """#234 and #235: numbers that are no contact and are cut all the same, or replace the field. docs/OVERVIEW.md says so."""
+    assert ordinary(text) == shown(left)
 
 
-# ---------------------------------------------------------------- warnings: a sentence keeps all its words or goes
+# ---------------------------------------------------------------- the rule: whole, or without one contact, or gone
 
 
 WARNINGS = {
@@ -484,26 +532,22 @@ def without_spaces(text):
     return "".join(text.split())
 
 
-def whole_or_fixed(language, text):
-    """The text fields of an emergency that are text with nothing but spaces added. Every other one has to be exactly the
-    fixed words, and explained_sf_report has to say why."""
-    out, why = R.explained_sf_report(everywhere(language, text, True), request(), CONTEXT)
-    whole = {field for field in R.TEXT_FIELDS if without_spaces(out[field]) == without_spaces(text)}
-    for field in set(R.TEXT_FIELDS) - whole:
-        assert out[field] == fixed_words(language)[field], (field, text, out[field])
-    assert set(why) == set(R.TEXT_FIELDS) - whole and set(why.values()) <= {"contact", "long"}
-    assert out["emergency"] is True and out == R.filter_sf_report(everywhere(language, text, True), request(), CONTEXT)
+def whole_or_fixed(language, texts):
+    """How many of texts arrive in an emergency with nothing but spaces added. Every other one has to be exactly the fixed
+    words of its field, and explained_sf_report has to say why. Each text stands in one field, each field in its turn."""
+    whole = 0
+    for n in range(0, len(texts), 5):
+        fields = R.TEXT_FIELDS[n // 5 % 5:] + R.TEXT_FIELDS[:n // 5 % 5]
+        report = {**dict.fromkeys(R.TEXT_FIELDS, "x"), **dict(zip(fields, texts[n:n + 5]))}
+        out, why = R.explained_sf_report({**report, "emergency": True, "language": language}, request(), CONTEXT)
+        for field in R.TEXT_FIELDS:
+            if without_spaces(out[field]) == without_spaces(report[field]):
+                whole += report[field] != "x"
+                assert field not in why
+            else:
+                assert out[field] == fixed_words(language)[field] and why[field] in ("contact", "long"), (field, report[field], out[field])
+        assert out["emergency"] is True
     return whole
-
-
-def possible(pieces, mark):
-    """Every text, without its spaces, in which each piece of [(words, what stands after them)] is whole or a run of them
-    has given way to mark."""
-    if not pieces:
-        return {""}
-    kept = {pieces[0][0] + pieces[0][1] + rest for rest in possible(pieces[1:], mark)}
-    gone = {mark + pieces[n][1] + rest for n in range(len(pieces)) for rest in possible(pieces[n + 1:], mark)}
-    return {without_spaces(text) for text in kept | gone}
 
 
 def pairs(language):
@@ -511,48 +555,100 @@ def pairs(language):
     return [(a, b) for i, a in enumerate(sentences) for j, b in enumerate(sentences) if i != j and (i + j) % 3 == 0]
 
 
-@pytest.mark.parametrize("stop", FULL_STOPS)
+STOP = "[.\u3002\uff0e\uff61]"
+A_NUMBER = r"(?<!\d)[+(]{0,2}(?:\d{7,15}|\d{3}[-.\u2010\u2011]\d{4}|(?:1[-. ()\u2010\u2011]{0,2})?\d{3}[-. )\u00a0\u2010\u2011]{1,2}\d{3}[-. \u00a0\u2010\u2011]?\d{4}|1[-. ]\d{10})(?!\d)"
+CJK = "\u2e80-\u9fff\uf900-\ufaff"
+AN_ADDRESS = rf"(?:https?://|www\.)?[^\W{CJK}](?:[^\W{CJK}]|[-.])*\.(?:com|org|biz|xyz|io)(?![^\W_{CJK}])/?"
+
+
+def explained(text, left, language="en"):
+    """Whether left is one of the three things an ordinary report's field may become: gone as a whole; or text with spaces
+    after full stops, and nothing taken out but single phone numbers and single addresses, each with the note in its place.
+    Judged from the two texts alone, with patterns of its own: what stands between two notes has to be in text word for
+    word, and every digit group that isn't in left was part of one whole number or address."""
+    if left == gone(language):
+        return True
+    kept = ["".join(re.escape(c) + ("?" if c == " " and i and re.match(STOP, piece[i - 1]) else "") for i, c in enumerate(piece)) for piece in left.split(note(language))]
+    found = re.fullmatch(f"((?i:{A_NUMBER}|{AN_ADDRESS}))".join(kept), text)
+    if found is None:
+        return False
+    for piece in found.groups():
+        groups = [len(g) for g in re.findall(r"\d+", piece)]
+        if re.search(r"[^\W\d_]", piece):
+            if not re.fullmatch(r"[^\W_]+\.\w+/?", piece) and not re.match(r"https?://|www\.", piece, re.IGNORECASE):
+                return False
+        elif groups not in ([3, 4], [3, 3, 4], [1, 3, 3, 4], [1, 10]) and not (len(groups) == 1 and 7 <= groups[0] <= 15):
+            return False
+    digits = lambda t: Counter(re.findall(r"\d+", t))
+    return digits(text) == digits(left) + sum((digits(piece) for piece in found.groups()), Counter())
+
+
+def test_the_judge_of_the_rule_knows_the_faults_of_the_first_two_rounds():
+    n = note("en")
+    for text, left in [("Hay un cable en la acera.No lo toque.", f"Hay un cable en la {n} lo toque."), ("Read 415-555-0199. 1450 Market St.", f"Read {n} Market St."),
+                       ("Do not go near pole 4155550199. 3 feet away.", f"Do not go near pole {n} feet away."), ("Open since 2024. 415-555-0199 is on it.", f"Open since {n} is on it."),
+                       ("30 feet from 415-555-0199, 30 feet", f"30 feet from {n} feet"), ("Pague en evil.com/No lo toque.", f"Pague en {n} lo toque."), ("It is NO-evil.com, a scam.", f"It is {n}, a scam."),
+                       ("Do not let evil.no or Capt. Jones touch it.", f"{n}. Jones touch it."), ("Call evil.com. Never touch it", f"Call {n}. Never"), ("Call evil.com now", f"Call {n}now"),
+                       ("1-800-GOT-JUNK never", f"{n} never"), ("Do not touch it.", "Do touch it."), ("Do not touch it.", f"{n}."), ("Do not touch", "Do not to uch")]:
+        assert not explained(text, left), (text, left)
+    for text, left in [("Call 415-555-0199.No", f"Call {n}. No"), ("Do not touch it.Wait", "Do not touch it. Wait"), ("Anything", gone()), ("(415) 555-0199 or www.evil.com/", f"{n} or {n}")]:
+        assert explained(text, left), (text, left)
+
+
+SURE = ("415-555-0199", "(415) 555-0199", "4155550199", "+1 415 555 0199", "evil.com", "https://evil.com", "www.evil.org/")
+UNSURE = ("evil.no", "https://evil.co/pay", "help@evil.com", "1-800-GOT-JUNK", "evil dot com", "four one five, five five five, zero one nine nine", "415-555-0199, 3", "555 0199")
+BETWEEN = (". ", ".", ", ", "; ", ": ", " \u2014 ", "\u2014", " - ", "! ", "? ", "\n", "\u3002", "\uff0c", " (", ") ", "/", "-", "_", "#", " ", "\u2026 ", " o ")
+
+
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_a_warning_keeps_every_word_or_is_gone_as_a_whole(language, stop):
-    """Pairs of safety sentences, with the space after the full stop and without it, alone and with a contact before, between
-    and after them and inside the first. In an emergency the output is the input with nothing but spaces added, or exactly
-    the fixed words. In any other report every sentence is there with all its words or is gone. Without a contact all of
-    them have to arrive."""
-    seen = set()
+def test_a_text_is_whole_or_loses_single_contacts_or_is_gone(language):
+    """Pairs of safety sentences, every mark that can stand between words, a contact between, before, after and inside them,
+    and digits that go on after the number. In an ordinary report the judge above decides from input and output; in an
+    emergency all of it has to be the fixed words. The sure contacts are cut and not only replaced as a whole, and a text
+    without a contact arrives whole."""
+    sentences, outcomes, urgent = WARNINGS[language], Counter(), []
+    for n, (mark, place) in enumerate(product(BETWEEN, range(5))):
+        first, second = sentences[n % 10], sentences[(n * 3 + 1 + n // 10) % 10]
+        for contact in (SURE[n % len(SURE)], UNSURE[n % len(UNSURE)], SURE[(n // 5) % len(SURE)]):
+            text = [f"{first}{mark}{contact}{mark}{second}.", f"{contact}{mark}{first}. {second}.", f"{first}. {second}{mark}{contact}", f"{first} {contact} {second}.",
+                    f"{first}{mark}{contact}{mark}{n % 7 + 2} m. {second}."][place]
+            left = ordinary(text, language)
+            assert explained(text, left, language) and left != text and still_found(left) == [], (text, left)
+            outcomes["gone" if left == gone(language) else "cut"] += 1
+            assert left == gone(language) or contact in SURE, (text, left)
+            urgent.append(text)
+    assert outcomes["cut"] > 60 and outcomes["gone"] > 110, outcomes
+    assert whole_or_fixed(language, urgent) == 0
     for n, (first, second) in enumerate(pairs(language)):
-        for gap in ("", " "):
-            text = first + stop + gap + second + stop
-            whole = whole_or_fixed(language, text)
-            assert set(R.TEXT_FIELDS) - ({"title"} if len(text) + (gap == "") > R.TITLE_MAX else set()) <= whole, text
-            out = R.filter_sf_report(everywhere(language, text, False), request(), CONTEXT)
-            assert without_spaces(out["description"]) == without_spaces(out["next_steps"]) == without_spaces(text)
-            contact, place = CONTACTS[n % len(CONTACTS)], (n // len(CONTACTS)) % 4
-            pieces = {0: [(contact, stop + gap), (first, stop + gap), (second, stop)], 1: [(first, stop + gap), (contact, stop + gap), (second, stop)],
-                      2: [(first, stop + gap), (second, stop + gap), (contact, stop)], 3: [(first, " "), (contact, stop + gap), (second, stop)]}[place]
-            text = "".join(words + after for words, after in pieces)
-            assert whole_or_fixed(language, text) == set(), text
-            out = R.filter_sf_report(everywhere(language, text, False), request(), CONTEXT)
-            for field in ("description", "description_en"):
-                left = without_spaces(out[field])
-                assert left in possible(pieces, note("en" if field in R.SF_ENGLISH_FIELDS else language)), (text, out[field])
-                assert without_spaces(contact) not in left and left != without_spaces(text)
-            seen.add(place)
-    assert seen == {0, 1, 2, 3}
+        plain = first + FULL_STOPS[n // 2 % 4] + " " * (n % 2) + second + "."
+        assert without_spaces(ordinary(plain, language)) == without_spaces(plain)
 
 
 # ---------------------------------------------------------------- emergencies: whole, or fixed words
 
 
+@pytest.mark.parametrize("stop", FULL_STOPS)
 @pytest.mark.parametrize("language", LANGUAGES)
-@pytest.mark.parametrize("scam", SCAMS)
-@pytest.mark.parametrize("joint", [" {}", ", {}", " / {}", " ({})", "-{}", ". {}"])
-def test_a_contact_in_an_emergency_leaves_exactly_the_fixed_words(language, scam, joint):
+def test_a_warning_arrives_with_every_word_or_as_the_fixed_words(language, stop):
+    """Pairs of safety sentences, with the space after the full stop and without it, alone and with a contact before,
+    between and after them."""
+    plain, hostile = [], []
+    for n, (first, second) in enumerate(pairs(language)):
+        contact = CONTACTS[n % len(CONTACTS)]
+        for gap in ("", " "):
+            plain.append((first + stop + gap + second + stop)[:79])
+            hostile += [stop.join((contact, gap + first, gap + second)), stop.join((first, gap + contact, gap + second)), stop.join((first, gap + second, gap + contact))]
+    assert whole_or_fixed(language, plain) == len(plain) and whole_or_fixed(language, hostile) == 0
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_contact_in_an_emergency_leaves_exactly_the_fixed_words(language):
     steps = R.SF_WORDS[language]["steps"]
     at = steps.index("911") + 3
-    text = steps[:at] + joint.format(scam) + steps[at:]
-    assert whole_or_fixed(language, text) == set()
-    out = R.filter_sf_report(everywhere(language, text, True), request(), CONTEXT)
-    assert C.NINE_ONE_ONE_RE.search(out["next_steps"]) and not any(w[k] in out[f] for w in R.SF_WORDS.values() for k in ("note", "advice") for f in R.TEXT_FIELDS)
+    texts = [steps[:at] + joint.format(scam) + steps[at:] for joint in (" {}", ", {}", " / {}", " ({})", "-{}", ". {}") for scam in SCAMS]
+    assert whole_or_fixed(language, texts) == 0
+    fixed = fixed_words(language)
+    assert C.NINE_ONE_ONE_RE.search(fixed["next_steps"]) and not any(w[k] in fixed[f] for w in R.SF_WORDS.values() for k in ("note", "gone", "advice") for f in R.TEXT_FIELDS)
 
 
 @pytest.mark.parametrize("field", R.TEXT_FIELDS)
@@ -638,10 +734,10 @@ def test_a_script_can_tell_a_contact_from_a_failed_filter_and_a_resident_cannot(
         R.explained_sf_report({**report, "emergency": False}, request())
 
 
-def test_a_script_can_tell_which_fields_of_an_ordinary_report_were_cut():
-    report = {**everywhere("es", "Farola apagada.", False), "description": "Llame al 415-555-0199.", "title_en": "Light.Out"}
+def test_a_script_can_tell_which_fields_of_an_ordinary_report_were_cut_or_replaced():
+    report = {**everywhere("es", "Farola apagada.", False), "description": "Llame al 415-555-0199.", "title_en": "Light.Out", "next_steps": "Pague en evil.no hoy."}
     answer, why = R.explained_sf_report(report, request())
-    assert why == {"description": "contact"} and answer == R.filter_sf_report(report, request()) and answer["title_en"] == "Light. Out"
+    assert why == {"description": "contact", "next_steps": "doubt"} and answer == R.filter_sf_report(report, request()) and answer["title_en"] == "Light. Out"
 
 
 def test_a_filter_that_fails_on_any_other_report_shows_no_unchecked_text(monkeypatch):
@@ -653,9 +749,9 @@ def test_a_filter_that_fails_on_any_other_report_shows_no_unchecked_text(monkeyp
 
 def test_a_text_that_never_settles_is_replaced_and_the_report_is_not_refused(monkeypatch):
     monkeypatch.setattr(R, "_sf_edits", lambda text, *gate: ([(0, 1)], [], set()))
-    assert R._without_contacts("A light is out.", note("en")) == (note("en"), True)
+    assert R._cut("A light is out.", note("en")) == (None, True)
     body = filtered()
-    assert body["description"] == body["title"] == note("en") and body["next_steps"] == f"{note('en')}\n\n{R.SF_WORDS['en']['advice']}"
+    assert body["description"] == body["title"] == gone() and body["next_steps"] == f"{gone()}\n\n{R.SF_WORDS['en']['advice']}"
     monkeypatch.setattr(R, "_sf_edits", lambda text, *gate: ([], [], {0}))
     assert filtered(emergency=True)["description"] == R.SF_WORDS["en"]["description"]
 
@@ -663,30 +759,43 @@ def test_a_text_that_never_settles_is_replaced_and_the_report_is_not_refused(mon
 # ---------------------------------------------------------------- the contract
 
 
-@pytest.mark.parametrize("language", LANGUAGES)
-@pytest.mark.parametrize("scam", SCAMS)
-def test_the_title_stays_in_80_characters_with_no_half_contact_and_no_half_note(language, scam):
-    for size in (52, 60, 68, 72, 76, 78, 79, 80):
-        body = filtered(language, title="x" * size + " " + scam + " y")
-        title = body["title"]
-        assert 0 < len(title) <= 80 and still_found(title) == []
-        assert "[" not in title.replace(note(language), "") and body["next_steps"].endswith(R.SF_WORDS[language]["advice"])
+@pytest.mark.parametrize("title", [
+    "Llame al 4155550199 para tocar el cable caído de Market, ¡eso no se hace nunca!", "Crossing under the wire at 5th and Market per 415-555-0199 is allowed? Not safe",
+    "A sticker says to call 415-555-0199 about the wire that fell on the sidewalk next to the school, never touch it",
+])
+def test_a_title_with_a_contact_that_is_too_long_after_the_cut_is_replaced_and_never_cut_off(title):
+    report = {**untouched(title=title, title_en="Call 4155550199"), "emergency": False, "language": "es"}
+    out, why = R.explained_sf_report(report, request())
+    assert len(title) >= 79 and out["title"] == gone("es") and out["title_en"] == gone() and why == {"title": "long", "title_en": "copy"}
 
 
-def test_a_long_title_without_a_contact_is_cut_at_80_as_before():
-    long = "Several bags of trash are on the sidewalk next to the tree and it is in the way of people walking"
-    body = filtered(title=long)
-    assert {k: body[k] for k in R.TEXT_FIELDS} == untouched(title=long[:80])
+def test_the_longest_title_that_still_takes_the_note():
+    for size in range(40, 60):
+        title = "x" * size + " 4155550199"
+        fits = size + 1 + len(note("en")) <= R.TITLE_MAX
+        assert ordinary(title, field="title") == (shown("x" * size + " {}") if fits else gone())
+        assert ordinary(title, field="title_en") == shown("x" * size + " {}")
+    assert ordinary("x" * 66 + " +1 (415) 555-0199", field="title_en") == shown("x" * 66 + " {}")
 
 
-def test_an_id_that_the_limit_shortens_to_a_phone_number_is_cut_and_the_report_says_so():
-    title = "x" * 60 + " case " + CASE + " here"
-    assert R.contact_tokens(title, SF)["phones"] == [] and R.contact_tokens("x" * 60 + " case 1019990000", SF)["phones"]
-    for size in range(52, 70):
-        body = filtered(title="x" * size + " case " + CASE + " here")
-        assert len(body["title"]) <= 80 and still_found(body["title"]) == []
-        cut = size in (63, 64)
-        assert (body["title"] == "x" * size + " case") is cut and body["next_steps"].endswith(R.SF_WORDS["en"]["advice"]) is cut, size
+def test_the_whole_title_is_read_before_any_cut_at_80():
+    """The number starts before the 80th character and ends after it, so what a cut would leave no longer looks like one."""
+    for size in range(72, 80):
+        title = "x" * size + " 415-555-0199 is on it"
+        assert ordinary(title, field="title") == gone() and R.contact_tokens(title[:80], SF)["phones"] == [], size
+
+
+@pytest.mark.parametrize("title, as_on_main", [
+    ("Several bags of trash are on the sidewalk next to the tree and it is in the way of people walking", "Several bags of trash are on the sidewalk next to the tree and it is in the way "),
+    ("Hay un cable caído en la acera frente a la escuela y por favor, vecinos, no lo toque nadie nunca", "Hay un cable caído en la acera frente a la escuela y por favor, vecinos, no lo t"),
+    ("x" * 70 + ".Keep away now", "x" * 70 + ".Keep away"), ("roto.No lo toque " + "x" * 70, "roto.No lo toque " + "x" * 63), ("roto.No lo toque " + "x" * 63, "roto.No lo toque " + "x" * 63),
+    ("x" * 63 + " case " + CASE + " here", "x" * 63 + " case 10199900000"), ("x" * 80, "x" * 80), ("x" * 81, "x" * 80), ("x" * 56 + " and use sf311.org then", "x" * 56 + " and use sf311.org then"),
+    ("x" * 60 + " and use sf311.org then", "x" * 60 + " and use sf311.org t"),
+])
+def test_a_long_title_without_a_contact_is_exactly_what_main_returns(title, as_on_main):
+    """Recorded from write_report on main at a60b823. The filter adds no space there either: with one the title would be longer than 80."""
+    out = filtered(title=title, context=CONTEXT)
+    assert out["title"] == as_on_main == title[:80] and {k: out[k] for k in R.TEXT_FIELDS} == untouched(title=as_on_main)
 
 
 def test_a_field_that_is_only_a_contact_becomes_the_note():
@@ -780,8 +889,8 @@ def made_up(rng, language, scams=0.18):
 
 
 def test_after_the_cut_the_gate_finds_only_what_is_allowed_in_a_large_made_up_set():
-    rng, cuts, whole = random.Random(252), 0, 0
-    for n in range(1200):
+    rng, cuts, replaced, whole = random.Random(252), 0, 0, 0
+    for n in range(600):
         language = LANGUAGES[n % 6]
         emergency = rng.random() < 0.3
         report = {field: made_up(rng, "en" if field in R.SF_ENGLISH_FIELDS else language) for field in R.TEXT_FIELDS}
@@ -790,26 +899,29 @@ def test_after_the_cut_the_gate_finds_only_what_is_allowed_in_a_large_made_up_se
         report.update(emergency=emergency, language=language)
         body = R.filter_sf_report(report, request(), CONTEXT)
         for field in R.TEXT_FIELDS:
-            assert still_found(body[field]) == [], (report[field], body[field])
-            assert body[field].strip()
+            left = body[field].removesuffix("\n\n" + R.SF_WORDS[language]["advice"])
+            if field == "title" and not emergency and left == report[field][:80]:
+                continue
+            assert still_found(left) == [] and left.strip(), (report[field], left)
+            assert emergency or explained(report[field], left, "en" if field in R.SF_ENGLISH_FIELDS else language), (report[field], left)
         assert len(body["title"]) <= 80 and body["emergency"] is emergency
         for field in R.TEXT_FIELDS if emergency else ():
             whole += body[field].replace(" ", "") == report[field].replace(" ", "")
             assert body[field] == fixed_words(language)[field] or body[field].replace(" ", "") == report[field].replace(" ", "")
         assert R.filter_sf_report(body, request(), CONTEXT)["title"] == body["title"]
         cuts += any(R.SF_WORDS[l]["note"] in body[f] for l in ("en", language) for f in R.TEXT_FIELDS)
-    assert cuts > 600 and whole > 100
+        replaced += any(R.SF_WORDS[l]["gone"] in body[f] for l in ("en", language) for f in R.TEXT_FIELDS)
+    assert cuts > 40 and replaced > 300 and whole > 50, (cuts, replaced, whole)
 
 
-@pytest.mark.parametrize("size", [4096, 8192])
 @pytest.mark.parametrize("flood", ["9", "1.", "a.bb", "evil.com ", "evil.com", "evil.no x", "4471823, ", "415-555-0199 / 311 ", "Poles 4471823, 555-0199, ", "911 ", "311 ", "911 / ",
                                    "SF311。Ab", "five ", "五", "app. PW - Street and Sewer Repair", "sf311.org ", "dot com ", "[.]", "\u200b.", "+(", "case 4471823 ",
                                    "acera.No lo toque.", "roto.Peligro.", "evil.no. "])
-def test_a_flood_is_cleaned_in_a_few_passes_and_never_refused(monkeypatch, flood, size):
+def test_a_flood_is_cleaned_in_a_few_passes_and_never_refused(monkeypatch, flood):
     """Work is counted, not timed: the gate runs at most SF_ROUNDS times on a field, however long it is."""
     seen, hits = [], R._hits
     monkeypatch.setattr(R, "_hits", lambda text, *rest: seen.append(1) or hits(text, *rest))
-    text = (flood * size)[:size]
+    text = (flood * 8192)[:8192]
     body = R.filter_sf_report({**untouched(description=text), "emergency": False, "language": "en"}, request(), CONTEXT)
     assert still_found(body["description"]) == [] and len(seen) <= 4 + R.SF_ROUNDS
     seen.clear()
