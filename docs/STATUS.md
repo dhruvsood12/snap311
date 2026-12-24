@@ -7,7 +7,7 @@ v1 milestone: M4 Test run, done on Dec 2 2026, with its outputs committed in #51
 ## Now (Dec 23 2026)
 Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`, when `main` was at `0e8bc3e`. The live map's pull request merges before the one that brings this page. Neither is in the lists below, and anything here may have moved on since.
 
-**What v2.0.1 is** (settled by the coordinator on Dec 23; at 21:50 UTC Dhruv hadn't said yes to the tag yet): the fixes merged since v2.0, plus the live map's write protection with area names. Its milestone holds four issues: #251, #306, #332 and #333. Another 33 moved to a milestone called "Later", because they can wait. The release notes name the limits people should know (#240, #243, #252 and #319).
+**What v2.0.1 is** (settled by the coordinator on Dec 23; at 21:50 UTC Dhruv hadn't said yes to the tag yet): the fixes merged since v2.0, plus the live map's write protection, area names and the mark on its demo reports. Its milestone holds four issues: #251, #306, #332 and #333. Another 33 moved to a milestone called "Later", because they can wait. The release notes name the limits people should know (#240, #243, #252 and #319).
 
 - **Merged since v2.0:** 33 pull requests up to #330, and then the live map's, which contains #323. `docs/RELEASE.md`, Since v2.0, says what they change. None of them is in a release.
 - **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). As of Dec 23 it has no committed result.
@@ -17,14 +17,15 @@ Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`,
 - **Open issues at 21:50 UTC:** 50 (v2.0.1 follow-up issues, below).
 
 **What blocks the v2.0.1 tag:**
-1. **The live map's deploy** (#251, #306, and #333, how the map shows its demo reports). The code is merged and isn't running. Until the deploy, the map still takes writes from anyone, and an app started from `main` can't add to it, because the server has no key for the map yet. The deploy needs Dhruv's yes.
-2. **The 911 checks on devices** (#304, #305, #317): both fixes on an iPhone, the late alert on Android, and VoiceOver and TalkBack reading the Call 911 card. VoiceOver needs a real iPhone, because the Simulator doesn't have it.
-3. **iPhone pictures of #294:** no Write my report button in Los Angeles or San Diego.
-4. **The iPhone check of #318's map pins.**
+1. **The live map's deploy** (#251, #306 and #333). The code is merged and isn't running. Until the deploy, the map still takes writes from anyone, its demo reports aren't marked, and an app started from `main` can't add to it, because the server has no key for the map yet. The deploy needs Dhruv's yes.
+   - **The demo mark (#333) is built and tested in code.** The map's 7 demo reports say that Fixline made them up, never share a pin with a real one, and have no +1 and no *Report it too*. No device has shown it yet.
+2. **What is left of the 911 checks on devices** (#305, #317): the late alert on Android, and VoiceOver and TalkBack reading the Call 911 card. VoiceOver needs a real iPhone, because the Simulator doesn't have it. The iPhone Simulator has shown the rest, all but the alert over the camera ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)).
+3. **The iPhone check of #318's map pins.**
+4. **A short iPhone check of the final version,** with the live map's write protection (#251) and the demo mark (#333).
 
 #332 lists items 2 to 4 as steps, and Release, below, says why each is owed. Never tap *Call 911* or *In danger? Call 911* to test them: both call 911 for real.
 
-**Doesn't block it** (the coordinator, Dec 23): the 911 alert coming back after a call that couldn't start. It was tested in code only, never on a phone.
+**Doesn't block it** (decided Dec 23 and 24): the late 911 alert over the camera, which the Simulator doesn't have, and the alert coming back after a call that couldn't start. No phone has shown either.
 
 **Right before the tag:** one CI run on `main`, started by hand, because CI no longer runs there after a merge (`docs/RELEASE.md`, Pre-deploy).
 
@@ -104,11 +105,14 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
 - The README shows v2 screens: the demo since #286, and the hero and the other screenshots since #290 (Dec 23, #248). v2.0 itself shipped with v1 screenshots. Design built light and dark social previews (1280x640) from the new screens; they are not in the repo. Dhruv re-uploads the social preview himself after the tag.
 - Known limit: San Francisco reports use the v1 report path, which has no contact gate, so a web address or phone number in a photo or note can appear in an SF report shown to the resident. Los Angeles and San Diego reports have the gate (#252).
 - #160 is deployed (above). Still open from it: row 18, the coarse place name for map rows (#306), which goes with the live map's next deploy.
-- **Owed before v2.0.1 is tagged: iPhone pictures of #294** (no Write my report button where the server can't write one, #241). #294 was merged on the code reviews, the text the test renderer drew and the full test run; nobody had seen it on a simulator or a phone. The session on Dec 23 took no pictures: the app's 15-second limit for preparing a photo ran out while other work filled the Mac. The README's Los Angeles screenshot is retaken in the same session, not before.
-- **v2.0.1 can't be tagged until both 911 fixes (#304 and #317) have been checked on an iPhone, and the late 911 alert on Android.** They were merged on tests and reviews alone. Everything in this list blocks the tag except the last item.
-  - **No device has shown these yet:** the Call 911 card when it arrives with the category list open; the alert after going back; the alert when the app is opened again; the alert after a swipe back in the card's first second; Call 911 as the alert's main button; the alert over the camera or the photo picker; what VoiceOver and TalkBack say when the alert shows, and when the Call 911 card takes focus, which is now the only thing that reads the warning out (#305); and, on Android, the alert after the app was paused at the moment it was asked for. That last fault, and its fix, are known only from React Native's source.
+- **Done: the iPhone pictures of #294** (no Write my report button where the server can't write one, #241). A Claude agent took them in the Simulator in the night of Dec 23 to 24, in Los Angeles and San Diego, at `5f025f9` (#332). The page below leaves them out.
+- **v2.0.1 can't be tagged until the late 911 alert (#317) has been checked on Android, and a screen reader on the Call 911 card (#305).** Everything in this list blocks the tag except the first and the last item.
+  - **Seen on the iPhone Simulator** in the same night, at `5f025f9`, each on the first try ([the page and its pictures](evidence/v2/ios-911-2026-12-24/README.md)): the Call 911 card when it arrives with the category list open, and after an app switch (#304); the alert after going back, when the app is opened again, after a swipe back in the card's first second and over the photo picker, with Call 911 as its main button (#317). A Claude agent ran them, with made-up answers from a local server in place of Claude.
+  - **No device has shown these yet:** what VoiceOver and TalkBack say when the alert shows, and when the Call 911 card takes focus, which is now the only thing that reads the warning out (#305); and, on Android, the order of the alert's buttons, and the alert after the app was paused at the moment it was asked for. That last fault, and its fix, are known only from React Native's source.
   - **If the device check shows that VoiceOver or TalkBack doesn't read the card's title when it takes focus, the separate announcement comes back before the tag.** VoiceOver needs a real iPhone.
-  - **This one doesn't block the tag** (the coordinator, Dec 23): the alert coming back after a call that couldn't start. It was tested in code only, never on a phone, and the release notes have to say so. Only a real phone can show it, because the Simulator reports a failed call as a success. Trying it needs Dhruv's yes and a throwaway build with a harmless number, never 911.
+  - **These two don't block the tag** (decided Dec 23 and 24), and the release notes have to say that nobody has seen them.
+    - **The alert over the camera.** The Simulator has no camera, so it needs a real phone. The same alert passed over the photo picker, which covers the app in the same way.
+    - **The alert coming back after a call that couldn't start.** It was tested in code only. Only a real phone can show it, because the Simulator reports a failed call as a success. Trying it needs Dhruv's yes and a throwaway build with a harmless number, never 911.
 - **Owed before v2.0.1 is tagged: the iPhone check of #318's map pins.** Tap a pin in the middle of the map, one near its edge, a spot just above a pin, and each of two pins close together. The right card should open, or the map should take the tap, and no bubble should show. No device has shown this change: it rests on the map library's source, a measurement of its empty callout on the Mac and the app tests.
 - Still open from earlier: Los Angeles's 2027 dataset, which the city hadn't published on Dec 23 (row 11; #240); a physical-phone run, and VoiceOver on a device.
 
@@ -668,10 +672,10 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
 - v1: nothing. #151 (`4f13873`) was the last code change of Dhruv's Dec 17 answers.
 
 ## Known limitations
-- **In v2.0, a 911 warning can be lost while Claude is writing the report (#304, #317).** If Claude answers "possible emergency" while the category list is open, after the category was changed or the open-reports check was retried, or after the resident went back, they may never see or hear it. Fixed on `main` since v2.0, by the tests only: no device has shown it yet. What can still lose one is in the entry on #317 below.
+- **In v2.0, a 911 warning can be lost while Claude is writing the report (#304, #317).** If Claude answers "possible emergency" while the category list is open, after the category was changed or the open-reports check was retried, or after the resident went back, they may never see or hear it. Fixed on `main` since v2.0, and seen on the iPhone Simulator ([the page](evidence/v2/ios-911-2026-12-24/README.md)), but not yet on Android or a real phone. What can still lose one is in the entry on #317 below.
 - **Fixline doesn't meet WCAG 2.1 AA.** The code review of 2026-12-23 found four blockers. They are under Known accessibility gaps.
-- **A 911 warning can still be missed if Fixline isn't open when Claude answers** (#317). It never sends a push notification. From the code, not tried on a device:
-  - **In the background, and the answer gets through:** the warning waits until the app is opened again. Then it is the Call 911 card, spoken once more, if that photo's result is still open, or the phone's own alert if it isn't (`mobile/src/lateWarning.ts`).
+- **A 911 warning can still be missed if Fixline isn't open when Claude answers** (#317). It never sends a push notification. From the code; only the first of these has been tried on a device:
+  - **In the background, and the answer gets through:** the warning waits until the app is opened again. Then it is the Call 911 card, spoken once more, if that photo's result is still open, or the phone's own alert if it isn't (`mobile/src/lateWarning.ts`). The iPhone Simulator showed both ([rows 13 and 6](evidence/v2/ios-911-2026-12-24/README.md)), without a screen reader.
   - **In the background, and the phone pauses the app:** the request can fail or pass its 45 s limit (`REPORT_TIMEOUT_MS` in `mobile/src/api/http.ts`). The app then treats it as a report that failed, so nothing warns.
   - **Closed:** the answer is lost, and nothing shows when the app is opened again.
 - **The phone's own 911 alert can show although it needn't, in two rare cases** (#317). From the code, not tried on a device. On Android, pressing Close on it in the instant the app returns can leave a new one up. And if the answer came while the app was away, and the resident picks another category within a second of returning, it shows when they leave the result.
@@ -697,7 +701,7 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
 - At 200% text in landscape, a place card's details and buttons can't be reached, and the list and the "couldn't load" screen lose content (1.4.4, 1.4.10): #307 and #219. #318 makes the room, by sums and app tests; no device has shown it. In landscape an open key still takes the whole screen at 200% until Hide key (#219).
 - A translated report has no language mark on Android in Expo Go (3.1.2). Dhruv accepted this on 2026-12-05. It needs an Android build.
 
-It also found that a 911 warning can be lost (#304), that there is no quick way to 911 until Claude flags a danger (#305), and smaller problems on Report and Result (its S3 to S5, S7 to S11 and M7). All of these are fixed on `main` since, by the tests only: no device has shown them.
+It also found that a 911 warning can be lost (#304), that there is no quick way to 911 until Claude flags a danger (#305), and smaller problems on Report and Result (its S3 to S5, S7 to S11 and M7). All of these are fixed on `main` since, by the tests only, except that the iPhone Simulator has shown the fix for #304 ([the page](evidence/v2/ios-911-2026-12-24/README.md)).
 
 **The older list, below, was written for v1.**
 
