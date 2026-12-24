@@ -792,7 +792,7 @@ test('source guard: an open card follows its place when a new report regroups it
   const openFn = braced(text, text.indexOf('{', text.indexOf('function open(cluster: ReportCluster)'))).replace(/\s+/g, ' ');
   assert.match(
     openFn,
-    /setOpened\(\(last\) => \(\{ id: cluster\.id, report: last && last\.id === cluster\.id \? last\.report : cluster\.latest, focus: \(last\?\.focus \?\? 0\) \+ 1, \}\)\);/,
+    /setOpened\(\(last\) => \(\{ id: cluster\.id, report: last && last\.id === cluster\.id \? last\.report : cluster\.latest, focus: \(last\?\.focus \?\? 0\) \+ 1, unfolded: last\?\.unfolded \?\? false, \}\)\);/,
     'opening the place already open keeps the report it is anchored on',
   );
   assert.match(code, /<ClusterCard\b[^>]*\bfocusKey=\{opened\.focus\}/);
