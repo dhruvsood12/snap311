@@ -53,7 +53,7 @@
   </picture>
 </p>
 
-*Fixline on the iPhone 17 Pro Simulator in Expo Go, on December 24, 2026, in your light or dark theme. All the photos are San Francisco validation photos; for the Los Angeles and San Diego screens, the Simulator's location was set to that city's City Hall. The category comes from the served model, and nearby reports and fix times come from each city's open data. The three result screens are cropped above the main button. The model's accuracy hasn't been measured in Los Angeles or San Diego.*
+*Fixline on the iPhone 17 Pro Simulator in Expo Go, on December 24, 2026, in your light or dark theme. All the photos are San Francisco validation photos; for the Los Angeles and San Diego screens, the Simulator's location was set to that city's City Hall. The category comes from the served model, and nearby reports and fix times come from each city's open data. The three result screens are cropped above the main button. The model's accuracy hasn't been measured outside San Francisco.*
 
 <details>
 <summary><b>More screens</b></summary>
@@ -61,6 +61,10 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/05-welcome-dark.png">
     <img src="docs/media/05-welcome-light.png" width="170" alt="The first of three welcome cards, Snap a street problem. Take or choose a photo of something broken on the street, and Fixline suggests what kind of problem it is and where to report it. Where it can, it also writes a report in your language. A Next button is at the bottom.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/06-result-california-dark.png">
+    <img src="docs/media/06-result-california-light.png" width="170" alt="The result in Oakland: Pothole or street pavement damage at 0.97 confidence, at 1 Frank H Ogawa Plaza. Fixline doesn't know Oakland's own category names, can't check for open reports there and can't write reports for Oakland yet. The buttons are Copy details for the city and Open Oakland's report page.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/07-large-text-dark.png">
@@ -72,7 +76,7 @@
   </picture>
 </p>
 
-*The first welcome card, the San Francisco result at the largest accessibility text size, and the live map's summary card, all on the iPhone 17 Pro Simulator, on December 23 and 24, 2026. The map's 7 reports are made up, as the card says.*
+*The first welcome card, the result in Oakland, the San Francisco result at the largest accessibility text size, and the live map's summary card, all on the iPhone 17 Pro Simulator, on December 23 to 25, 2026. The Oakland screen is newer than v2.0.1. Its photo is a San Francisco validation photo, and the Simulator's location was set to Oakland's City Hall. The map's 7 reports are made up, as the card says.*
 </details>
 
 ## Headline numbers
