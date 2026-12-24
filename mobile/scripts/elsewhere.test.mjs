@@ -371,6 +371,7 @@ test('just past the state line, where the coarse outline still lets a point thro
 
 for (const [name, place, context, copy, routed] of [
   ['a city', PLACES.Fresno, () => json(placeBody(PLACES.Fresno)), 'Copy details for the city', 'Fresno'],
+  ["a city whose own report page is in the server's pack", PLACES.Oakland, () => json(placeBody(PLACES.Oakland)), 'Copy details for the city', 'Oakland'],
   ['a county', PLACES['unincorporated Alameda County'], () => json(placeBody(PLACES['unincorporated Alameda County'])), 'Copy details for the county', 'Alameda County'],
   ['outside California', PLACES['just past the Nevada line'], () => json(placeBody(PLACES['just past the Nevada line'])), COPY, 'Outside California'],
   ['a failed lookup', PLACES.Oakland, () => json({ detail: 'x' }, 500), COPY, 'City or county not found'],
