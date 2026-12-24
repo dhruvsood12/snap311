@@ -538,7 +538,8 @@ test("About names each enabled city's 311 service and open-data source, as desig
   assert.match(code, /"Names the agency that usually handles that kind of problem in San Francisco, from the city's own 311 history\. In Los Angeles and San Diego, it names the category to pick in the city's own 311 service\. Elsewhere in California, it names the city or county\.",/);
   assert.match(code, /"It never files for you\. Copy the report or the details into your city's 311 service, such as SF311, MyLA311 or Get It Done\.",/);
   assert.match(code, /'Routing can be wrong\. Every result lists the signals behind it\.',\n  "It doesn't tell state highways and freeways apart from local streets\. Caltrans usually looks after those\.",/);
-  assert.match(code, /311 photos kept out of training and tuning, \$\{perClass\} of each category\. [^`]*\(\$\{accuracy\.model_version\}, \$\{accuracy\.run_on\}\)\. It hasn't been measured in Los Angeles or San Diego\.`\}/);
+  assert.match(code, /311 photos kept out of training and tuning, \$\{perClass\} of each category\. [^`]*\(\$\{accuracy\.model_version\}, \$\{accuracy\.run_on\}\)\. Accuracy hasn't been measured outside San Francisco\.`\}/);
+  assert.doesNotMatch(code, /been measured in Los Angeles/);
   assert.match(flat(code), /Data: DataSF 311 Cases, MyLA311 Cases and San Diego's Get It Done requests\. Grew out of Cal Hacks 13\.0, Oct 2026\. Not affiliated with any city or 311 service\./);
   assert.doesNotMatch(code, /sf311\.org or the SF311 app|Data: DataSF 311 Cases\. /);
 });

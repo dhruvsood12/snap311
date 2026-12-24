@@ -142,6 +142,37 @@ test('an unsure photo outside the three cities: nothing names San Francisco whil
   assertNoSanFrancisco(screen, 'after the pick');
 });
 
+const SF_NOTE = 'The category decides who gets the report. Choose the closest one.';
+const NOTE = 'The category names the problem in the text you copy. Choose the closest one.';
+const LA_ANSWER = { ...contract('examples/context.response.la.json'), label: LABEL };
+const inCity = (id, name) => ({ ...LA_ANSWER, jurisdiction: { ...LA_ANSWER.jurisdiction, id, name, county: name } });
+
+for (const [name, point, context, note] of [
+  ['San Francisco', { lat: 37.7614, lng: -122.4313 }, () => json(contract('examples/context.response.json')), SF_NOTE],
+  ['San Francisco, before the answer', { lat: 37.7614, lng: -122.4313 }, () => new Promise(() => {}), SF_NOTE],
+  ['an address the resident confirmed is in San Francisco', null, () => assert.fail('nothing to look up'), SF_NOTE],
+  ['a point only the server puts in San Francisco', { lat: 37.7081109, lng: -122.4861036 }, () => json(inCity('sf', 'San Francisco')), SF_NOTE],
+  ['Los Angeles', { lat: 34.0537, lng: -118.2428 }, () => json(LA_ANSWER), NOTE],
+  ['Los Angeles, before the answer', { lat: 34.0537, lng: -118.2428 }, () => new Promise(() => {}), NOTE],
+  ['San Diego', { lat: 32.7157, lng: -117.1611 }, () => json(inCity('sd', 'San Diego')), NOTE],
+  ['Oakland', PLACES.Oakland.point, () => json(placeBody(PLACES.Oakland)), NOTE],
+  ['Oakland, before the answer', PLACES.Oakland.point, () => new Promise(() => {}), NOTE],
+  ['Oakland, after the lookup failed', PLACES.Oakland.point, () => json({ detail: 'x' }, 500), NOTE],
+  ['unincorporated East Los Angeles', PLACES['unincorporated East Los Angeles'].point, () => json(placeBody(PLACES['unincorporated East Los Angeles'])), NOTE],
+  ['a point just past the state line', PLACES['just past the Nevada line'].point, () => json(placeBody(PLACES['just past the Nevada line'])), NOTE],
+]) {
+  test(`the category list in ${name}: the note says what the category decides there, once, after the heading, and isn't announced`, async (t) => {
+    const screen = await open(t, point, context);
+    said.length = 0;
+    await screen.press('Change category');
+    assert.ok(screen.text().includes(`What is this? ${note} `), screen.text());
+    assert.equal(screen.text().split('Choose the closest one.').length - 1, 1);
+    assert.equal(screen.text().includes('decides who gets'), note === SF_NOTE);
+    assert.equal(focusedOn.at(-1), 'What is this?', 'focus goes to the heading, as before');
+    assert.deepEqual(said, []);
+  });
+}
+
 test("San Francisco's defaults stay where they belong: a San Francisco point, one at the city line, and a typed address the resident confirmed", async (t) => {
   for (const [name, point] of [['the Castro', { lat: 37.7614, lng: -122.4313 }], ['a point 60 m inside the line at Daly City', { lat: 37.709, lng: -122.45 }], ['typed and confirmed', null]]) {
     await t.test(name, async (one) => {
@@ -278,7 +309,8 @@ test('near a city line the card asks the resident to check the place, and away f
 test('just past the state line, where the coarse outline still lets a point through: Outside California, one line, and no link', async (t) => {
   const screen = await open(t, { lat: 38.96, lng: -119.943 }, () => json(placeBody(PLACES['just past the Nevada line'])));
   assert.equal(screen.card(), "Routed to Outside California Streets and sidewalks Fixline can't check open city reports here.");
-  assert.equal(screen.footer(), `Fixline only knows where to report problems in California. Copy details for the city ${HINT}`);
+  assert.equal(screen.footer(), `Fixline only knows where to report problems in California. Copy details ${HINT}`);
+  assert.equal(heightOf(screen.html(), COPY), '52', 'Copy details is the primary button');
   assert.deepEqual(said, ['Pothole or street pavement damage, 81 percent confident.', "Fixline can't check open city reports here. Fixline only knows where to report problems in California."]);
   assert.ok(!screen.names().some((label) => /^(Open|Call) /.test(label)));
 });

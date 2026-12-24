@@ -80,7 +80,7 @@
 | Right when it is sure enough to answer, which is 68.6% of photos | **89.5%** | `without_geo_prior.selective.selective_accuracy`, `.selective.coverage` |
 | Against Claude Opus 5.5 with two example photos per category and no training, on the same 1,020 photos | **79.8%** vs 71.0% | `subset_1020.model.top1`, `subset_1020.claude_zeroshot.top1` |
 
-Every choice was fixed on separate validation photos first, and the test was then run once. These numbers are for San Francisco only: accuracy in Los Angeles and San Diego [hasn't been measured](#limits).
+Every choice was fixed on separate validation photos first, and the test was then run once. These numbers are for San Francisco only: accuracy anywhere else [hasn't been measured](#limits).
 
 "Right" means the model matched the category the resident filed under. Those labels aren't perfect: in an [audit of 170 validation photos](reports/MODEL_CARD.md#2-data), done by a teammate with Claude viewing each photo once, 83.5% were right or defensible. The test has about 257 photos of each category. Weighted to the real mix of San Francisco reports, top-1 is 75.1% (`without_geo_prior.prior_weighted_top1`).
 

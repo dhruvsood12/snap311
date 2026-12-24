@@ -136,7 +136,7 @@ test('round 10 (design L-c focus): after a 503 not yet the unmounted Write butto
     'with no report yet, the next control after the hidden Write button is "Copy details for the city", not the report branch\'s "Copy report"',
   );
   assert.match(code, /const COPY_DETAILS = 'Copy details for the city';/);
-  assert.match(code, /const copyLabel = !placed \? COPY_DETAILS_NO_PLACE : elsewhere === 'county' \? COPY_DETAILS_COUNTY : COPY_DETAILS;/, 'a report is offered only in a city Fixline covers, so its label is the city one');
+  assert.match(code, /const copyLabel = !placed \|\| plan\?\.outside \? COPY_DETAILS_NO_PLACE : elsewhere === 'county' \? COPY_DETAILS_COUNTY : COPY_DETAILS;/, 'a report is offered only in a city Fixline covers, so its label is the city one');
   const parts = flat(source('components/ResultParts.tsx'));
   assert.match(parts, /bodyRef\?: ComponentProps<typeof LangText>\['ref'\];/);
   assert.match(parts, /<LangText ref=\{bodyRef\} lang=\{bodyLanguage\}/);

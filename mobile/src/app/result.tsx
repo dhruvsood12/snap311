@@ -143,6 +143,8 @@ const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or 
 const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';
 const CHECKING_HINT = 'Checking open city reports nearby…';
 const NO_REPORT_HINT = 'We never file for you.';
+const SF_PICK_NOTE = 'The category decides who gets the report. Choose the closest one.';
+const PICK_NOTE = 'The category names the problem in the text you copy. Choose the closest one.';
 const COPY_DETAILS = 'Copy details for the city';
 const COPY_DETAILS_COUNTY = 'Copy details for the county';
 const COPY_DETAILS_NO_PLACE = 'Copy details';
@@ -1043,7 +1045,7 @@ function Result({ input }: { input: IdentifyRequest }) {
             <Label>Change category</Label>
           )}
           <Text ref={heading} accessibilityRole="header" style={type.heading}>What is this?</Text>
-          <Text style={type.note}>The category decides who gets the report. Choose the closest one.</Text>
+          <Text style={type.note}>{sf ? SF_PICK_NOTE : PICK_NOTE}</Text>
         </View>
         <View style={styles.options}>
           <View accessibilityRole="radiogroup" collapsable={false}>
@@ -1153,7 +1155,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const fileHint = plan ? fileHintText(plan) : sf ? SF_FILE_HINT : NO_REPORT_HINT;
   const failedHint = plan ? reportFailedHintText(plan) : sf ? SF_FAILED_HINT : '';
   const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error');
-  const copyLabel = !placed ? COPY_DETAILS_NO_PLACE : elsewhere === 'county' ? COPY_DETAILS_COUNTY : COPY_DETAILS;
+  const copyLabel = !placed || plan?.outside ? COPY_DETAILS_NO_PLACE : elsewhere === 'county' ? COPY_DETAILS_COUNTY : COPY_DETAILS;
   const details = detailsText(
     {
       name: chosen.name,

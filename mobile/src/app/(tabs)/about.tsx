@@ -88,7 +88,7 @@ function Measured({ accuracy }: { accuracy: Accuracy }) {
       <StatRow value={percent(accuracy.coverage)} label="Photos it answers on its own." />
       <StatRow value={percent(accuracy.selective_accuracy)} label="Matches the filed category when it answers on its own." />
       <Note
-        text={`Measured once on ${count(accuracy.n_test)} San Francisco 311 photos kept out of training and tuning, ${perClass} of each category. Filed categories are sometimes wrong, so these compare it with what was filed, not with a perfect answer. Read from ${accuracy.source} (${accuracy.model_version}, ${accuracy.run_on}). It hasn't been measured in Los Angeles or San Diego.`}
+        text={`Measured once on ${count(accuracy.n_test)} San Francisco 311 photos kept out of training and tuning, ${perClass} of each category. Filed categories are sometimes wrong, so these compare it with what was filed, not with a perfect answer. Read from ${accuracy.source} (${accuracy.model_version}, ${accuracy.run_on}). Accuracy hasn't been measured outside San Francisco.`}
       />
     </GroupedList>
   );
