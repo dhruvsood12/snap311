@@ -663,12 +663,12 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **The request to Claude is unchanged,** byte for byte. The note still reaches Claude as typed.
   - **The server keeps no word of the report afterward.** The filter reads the answer and the address word by word, so it empties its caches when it ends, as the check for the other cities does (#328).
   - **The filter is in v2.0.1.** Earlier releases don't have it. The coordinator decided on 2026-12-26 that it goes in before the tag. Until then it was planned for after v2.0.1.
-
-## 2026-12-25
-- **DECIDED (2026-12-24, by the coordinator session; built on 2026-12-25): the live map takes a point only where `/report` would write a report** (#354). Before, `/map/save` took any point on Earth. Only a script could send one, because the app adds only written reports.
+- **DECIDED (2026-12-24, by the coordinator session): the live map takes a point only where `/report` would write a report** (#354). Before, `/map/save` took any point on Earth. Only a script could send one, because the app adds only written reports.
   - **What it answers for Los Angeles and San Diego:** they follow `REPORT_V2_CITIES`, so they're off today, and they open together with their reports.
   - **One rule:** `/report`, `/context` and `/map/save` ask `_report_decision` in `serve/app.py`. Without the boundary file, the map does what `/report` does.
-  - **Near a city's line, the map asks about five points and not one.** `/report` gets the exact point and the map a rounded one, which can be on the other side of the line. Asking only about the rounded point would refuse residents' own written reports there. So the server also asks about the corners of the square that rounds to it. The price is that a pin can lie just outside a city, by less than 100 m. The author of the change chose this.
+  - **Near a city's line, the map asks about nine points and not one.** `/report` gets the exact point and the map a rounded one, which can be on the other side of the line. Asking only about the rounded point would refuse residents' own written reports there. So the server also asks about the corners and the side middles of the square that rounds to it. The price is that a pin can lie just outside a city, by less than 100 m. The author proposed it, and the coordinator approved it on 2026-12-24.
+    - **What is left:** a few squares can still refuse a real report, where the city reaches in only between the nine points. A square is about 10,000 m2. In San Francisco it is one, on the open sea. In Los Angeles and San Diego it is 4 each with more than 100 m2 of the city in them, and 6 and 10 with less.
+    - **How that was measured:** on the boundary file, on 2026-12-24, by checking every square near each city's edge, with a point every 2 m along its rim. With five points, without the side middles, it was 3, 24 and 25 squares.
   - **The answer** is 422 with the code `map_rejected`, which the app already knows, so the app needs no change.
   - **A +1 isn't checked,** because `/map/confirm` carries no place. The 7 demo reports are all in San Francisco in `convex/functions/seed.ts`, but an entry anywhere would keep its +1.
 
