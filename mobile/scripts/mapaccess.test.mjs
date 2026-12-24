@@ -58,7 +58,7 @@ async function onMap({ waiting = false, clusters = waiting ? undefined : V1.clus
   const measure = ({ owner, props, html }) => {
     if (owner === 'Summary') {
       const toggle = /data-label="(?:Show|Hide) key"/.test(html);
-      const line = toggle ? view.closed - 63 : view.closed - 63 - (fontScale >= STACK_SCALE ? 48 : 0);
+      const line = toggle ? view.closed - 63 : view.closed - 63 - (screen.fontScale >= STACK_SCALE ? 48 : 0);
       if (!/data-label="Show (?:the map|places as a list)"/.test(html)) {
         return { width: screen.width - 48, height: line, y: 52 };
       }
@@ -712,6 +712,8 @@ test('with a card open, Show key opens the key above the card and never shrinks 
       live.press('Show key');
       assert.deepEqual(toggleState(live), UNFOLDED, `${ends}`);
       assert.equal(live.idOf('Hide key'), toggle, `${ends}: the same button, so focus stays on it`);
+      later(t, 1000);
+      assert.equal(view.focused.length, focused, `${ends}: Show key leaves the focus where it is`);
       assert.match(summary(live), /^San Francisco List 7 reports in 4 places Hide key Streets and sidewalks 3 /, `${ends}: the heading, List, the totals and Hide key stay`);
       assert.equal(mapShows(live), false, `${ends}: there is no room for the map too`);
       assert.equal(mapStrip(live, view), 0, `${ends}: the card meets the key`);
@@ -818,6 +820,61 @@ test('turned on its side and back with a card open, the summary comes back whole
       assert.equal(summary(live), upright, `${byHand}: upright again`);
       live.press('Close');
       assert.deepEqual(toggleState(live), UNFOLDED, `${byHand}`);
+    });
+  }
+});
+
+test('a key opened by hand over a card goes while the text is 1.3x or larger, and is still the resident\'s choice when the text shrinks or the card closes (#335)', async () => {
+  const phone = { width: 390, height: 844, insets: PORTRAIT };
+  const resize = (live, view, scale) =>
+    live.change(() => {
+      screen.fontScale = scale;
+      view.above = phone.height - tabBarHeight(scale, phone.insets.bottom);
+      view.closed = closedSummaryHeight(scale);
+    });
+  for (const large of [STACK_SCALE, 2]) {
+    for (const shrinks of [false, true]) {
+      await onMap({ ...phone, key: 142, keyOpen: false }, async (live, view) => {
+        const at = `${large} ${shrinks ? 'and back' : 'then closed'}`;
+        live.press(pinOf(live));
+        live.press('Show key');
+        assert.deepEqual(toggleState(live), UNFOLDED, at);
+        resize(live, view, large);
+        assert.ok(live.idOf('Close'), `${at}: the card is still open`);
+        assert.equal(summary(live), 'San Francisco List 7 reports in 4 places', `${at}: no key is offered over a card at this size`);
+        assert.deepEqual(toggleState(live), [], at);
+        if (shrinks) {
+          resize(live, view, 1);
+          assert.deepEqual(toggleState(live), UNFOLDED, `${at}: the key is open over the card again`);
+        }
+        live.press('Close');
+        assert.deepEqual(toggleState(live), UNFOLDED, `${at}: and open once the card closes`);
+      });
+    }
+  }
+});
+
+test('with a card open, the key stays as it was while another tab is in front and when the Map comes back (#335)', async () => {
+  for (const byHand of [false, true]) {
+    await onMap({ ...PRO_17, key: 132.6, keyOpen: true }, async (live) => {
+      const key = byHand ? UNFOLDED : FOLDED;
+      live.press(pinOf(live));
+      if (byHand) {
+        live.press('Show key');
+      }
+      const before = summary(live);
+      for (const focused of [false, true]) {
+        live.change(() => {
+          screen.focused = focused;
+        });
+        const at = `${byHand ? 'opened by hand' : 'folded'}, ${focused ? 'back on the Map' : 'on the Report tab'}`;
+        assert.ok(live.idOf('Close'), `${at}: the card is still open`);
+        assert.deepEqual(toggleState(live), key, at);
+        assert.equal(summary(live), before, at);
+        assert.equal(mapShows(live), !byHand, at);
+      }
+      live.press('Close');
+      assert.deepEqual(toggleState(live), UNFOLDED, `${byHand}: the choice comes back with the card closed`);
     });
   }
 });

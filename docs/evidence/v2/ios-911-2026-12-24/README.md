@@ -1,8 +1,10 @@
 # The 911 warnings and the map on the iPhone Simulator
 
-Two sessions of the same day, for the iPhone rows of #332:
+Four sessions of the same day, for #332. Everything ran on an iPhone Simulator, and part 4 also on an Android emulator:
 - **[Part 1](#part-1-the-911-warnings), the 911 card (#304, #305) and the late 911 alert (#317), at `5f025f9`:** every row passed on its first try. The camera row isn't here, because the Simulator can't show it.
-- **[Part 2](#part-2-the-map-pins-and-the-demo-places), the map pins (#318) and the demo places (#333), at `4d2f086`:** every tap opened the right card, and the demo places read as they should. The session also found a fault, #335: with the key open, a place card covers the whole map. Whether a bubble shows over a tapped pin is still open.
+- **[Part 2](#part-2-the-map-pins-and-the-demo-places), the map pins (#318) and the demo places (#333), at `4d2f086`:** each pin that was tapped opened its own card, and a tap just above one opened nothing, which is right. The demo places read as they should. The session also found a fault, #335: with the key open, a place card covers the whole map.
+- **[Part 3](#part-3-the-key-fold-and-the-bubble), the fix for #335 and the last question about #318, at `6ed966c`:** the key folds and the map stays in view. No bubble shows over a tapped pin.
+- **[Part 4](#part-4-the-request-headers-and-the-911-rows-again), at `6ed966c`:** the app looked like no website to the server, on iOS and on Android (#322). Rows 1 and 4 of part 1 passed again on this version.
 
 ## Part 1: the 911 warnings
 
@@ -74,7 +76,7 @@ Rows without a picture look like row 1's card, row 4's alert or an empty Report 
 ### The four pins
 All with the key closed, except the first line.
 
-**Still open: that no bubble shows over a tapped pin.** Every pin tapped here was behind its card in the next frame, so neither a picture nor the film can show it. The accessibility tree listed no bubble, and none was left after *Close*. A pin near the top of the map would stay in view.
+**This session couldn't show that no bubble appears over a tapped pin:** every pin tapped here was behind its card in the next frame. Part 3 shows it, with a pin that stays in view.
 
 | Row | What was done | What was seen | First try | Picture |
 |---|---|---|---|---|
@@ -101,8 +103,91 @@ All with the key closed, except the first line.
 - **At the edge,** the slide is measured from the pin's own frame, which is 32 points wide, and not from the 48 points that take the tap. The number on the pin was still partly cut off afterwards.
 - **Once the list is scrolled,** its rows lie over *Map* and *Show key* in the accessibility tree, as the photo does over *Back* in part 1.
 
+## Part 3: the key fold and the bubble
+
+| | |
+|---|---|
+| **App** | `6ed966ca6638ea332402372b670cb6db8c5c772f`, in Expo Go, with the same made-up places as in part 2 |
+| **Device** | iPhone 17 Pro Simulator, iOS 26.3 |
+| **When** | 2026-12-24, 05:13Z to 05:19Z |
+| **Who** | A Claude agent, not a person |
+
+The Mac was busy again, with a load average of 198 at the start. No photo was opened. One *Close* never arrived and was sent again.
+
+### The key fold (#335)
+At normal text size, in light mode.
+
+| What was done | What was seen | First try | Picture |
+|---|---|---|---|
+| A tap on a pin with the key open, the same pin as in part 2 | The card opened and the key folded. The totals and *Show key* stayed, and 173 points of map were left above the card. The fix asks for at least 72 | Yes | `fold-card.png`, before the fix: `map-card-key-open.png` |
+| A second pin, with that card still open | Its card replaced the first one, and the key stayed folded | Yes | `fold-second-pin.png` |
+| *Show key* with a card open | The key opened and the card stayed. No map was left, and the last line of the key was cut off | Yes | `fold-show-key.png` |
+| *Close* after that | The key was open, as before the first tap | Yes | `fold-closed.png` |
+| A card opened and closed again, without touching the key | The key was open again | Yes | |
+| *Show key*, then *Hide key*, then *Close* | The key stayed closed | Yes | |
+| A demo card, with the key open before the tap | The key folded, with 215 points of map above the card | Yes | |
+
+**The pins jump when the key folds:** the map grows by 143 points, and every pin moves up by 71 points from one frame to the next, without an animation. The design review, also by a Claude agent, saw the pictures and the film, approved the fix as it is and accepted the jump for v2.0.1.
+
+**The cut-off last line can be read:** the key scrolls while a card is open (`fold-key-scrolled.png`, seen at 06:16Z in the session of part 4).
+
+### No bubble over a tapped pin (#318)
+A pin near the top of the map, which stays in view above its card, was tapped three times and filmed: with the key closed, with the key open, and with another card open. Each time, its black ring and the card came up in the same frame, and nothing else showed over the pin. `fold-second-pin.png` shows it at rest. The film of the first tap was checked every thirtieth of a second for half a second after the card came up, and every tenth of a second for another second. The other two were checked every tenth and every twentieth of a second.
+
+## Part 4: the request headers and the 911 rows again
+
+| | |
+|---|---|
+| **App** | `6ed966ca6638ea332402372b670cb6db8c5c772f`, in Expo Go |
+| **Server under test** | The same commit, on the Mac, without a key for Claude or for the live map |
+| **Devices** | iPhone 17 Pro Simulator, iOS 26.3. Then an Android 16 emulator |
+| **When** | 2026-12-24, 06:10Z to 06:24Z |
+| **Who** | A Claude agent, not a person |
+
+### The 911 rows on this version
+Run on the plain app with its own photo limit of 15 seconds, on the iPhone Simulator. The emergency answers were made up, as in part 1, and nothing that names 911 was pressed.
+
+| Row | What was done | What was seen | First try | Time | Picture |
+|---|---|---|---|---|---|
+| 1 | The warning came while the category list was open | The list closed. The whole card was on screen: title, *Call 911*, description. *Back* afterwards brought no alert | Yes | 06:13:55 | `spot-list-open.png`, `spot-card.png` |
+| 4 | *Back* before the answer came | One alert on Report, with *Close*, then *Call 911* as the main button. After *Close*, the screen was the same, pixel for pixel, as before the alert | Yes | 06:14:59 | `spot-alert.png` |
+
+### Does the app ever look like a website? (#322)
+The server refuses requests that a browser sends from another website. It knows them by two headers, `Origin` and `Sec-Fetch-Site`, so the app must never send either. A small local server between the app and the server under test wrote down the **names** of the headers, never a value. Before the app was opened, the check was seen working: with another website's `Origin`, `/classify`, `/context` and `/map/save` answered 403, and so did `/context` with `Sec-Fetch-Site: cross-site`.
+
+**Neither header came with any request that was seen, on either platform:**
+
+| Request | Answer | Names on iOS | Names on Android |
+|---|---|---|---|
+| `POST /classify` | 200 | Host, Content-Type, Connection, Accept, User-Agent, Content-Length, Accept-Language, Accept-Encoding | Accept-Encoding, Content-Type, Content-Length, Host, Connection, User-Agent |
+| `GET /context` | 200 | Host, Accept, Accept-Language, Connection, Accept-Encoding, User-Agent | Accept-Encoding, Host, Connection, User-Agent |
+| `POST /report` | Made up, by the small local server | As `/classify` | As `/classify` |
+| `POST /map/save` | 503, the server has no map | As `/classify` | As `/classify` |
+
+*Add to map* was pressed once on each platform. The app then said "Couldn't add this to the live map. Try again, or copy it and file it on sf311.org." (`header-save-ios.png`, `header-save-android.png`). The report in these pictures says "Written by Claude (AI)", but it was made up: Claude was never called.
+
+**The app has two more requests, which weren't seen:**
+- `POST /map/confirm`, which *+1* sends. Nobody pressed it. In the code it goes through the same function as `/map/save`.
+- `GET /jurisdiction`. The app has the code for it, but no screen of this version calls it.
+
+**The copy used for this check, on both platforms.** On iOS, the headers of `/report` were read during the 911 rows, so on the plain app. The rest was run on the copy with the made-up places of part 2, without which *Add to map* doesn't show, and with one more change: the photo time limit was 180 seconds instead of 15, because the Mac was busy. The longer limit wasn't needed in the end, because each photo was identified within a few seconds. This copy was compared with the one from part 2, every file, packages included:
+
+```text
+37413 files compared, 1 changed, 0 added
+  mobile/src/photo.ts
+    -const PREPARE_TIMEOUT_MS = 15_000;
+    +const PREPARE_TIMEOUT_MS = 180_000;
+```
+
+**The emulator's location permission:** Expo Go had location access denied there, left from an earlier test, so the app found no place for the photo. It was granted with adb for this check and set back to denied afterwards. Google's Location Accuracy service was declined.
+
+**Not a store build:** both ran in Expo Go, whose network code belongs to Expo Go.
+
+### Noticed on the way
+- **On a scrolled Result, a touch on *Back* finds the photo in the accessibility tree,** on the arrow as well as in the middle of the button. A real tap on the arrow went back both times. An unscrolled page and a real VoiceOver weren't looked at.
+
 ## Not covered here
 - The camera row and everything heard: a real iPhone.
 - The live map's write protection (#251), and the Android row of #317.
-- The 911 rows at `4d2f086`. No file of the card or the alert changed between `5f025f9` and `4d2f086`.
+- The other 911 rows at `6ed966c`, and all of them at `4d2f086`. No file of the card or the alert changed between `5f025f9` and either of them.
 - Los Angeles and San Diego (#294). Their pictures were taken in the same session as part 1 and aren't on this page.
