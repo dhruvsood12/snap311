@@ -2415,6 +2415,15 @@ test('the mock places a point with the same city list as the gate, so a Van Nuys
     assert.notEqual(report.filing.url, 'https://sf311.org', where);
     assert.equal((await mockApi.jurisdiction(point)).id, id, where);
   }
+  await Promise.all([['Oakland', { lat: 37.8044, lng: -122.2712 }], ['Daly City, in the old San Francisco box', { lat: 37.708, lng: -122.45 }], ['Fresno', { lat: 36.7378, lng: -119.7871 }]].flatMap(([where, point]) => {
+    const refused = { message: 'the mock knows San Francisco, Los Angeles and San Diego only, not other California places' };
+    return [
+      assert.rejects(mockApi.context('pavement_defect', point), refused, `${where}: the mock names no city for it, San Francisco least of all`),
+      assert.rejects(mockApi.report(request({ ...point, address: where })), refused, where),
+    ];
+  }));
+  const reno = await mockApi.context('pavement_defect', { lat: RENO[0], lng: RENO[1] });
+  assert.deepEqual([reno.jurisdiction.id, reno.filing.url, reno.request_type, reno.nearby_open, reno.nearby_checked], ['outside_ca', null, null, [], false], 'and past the state line it is outside California, with no link');
   const santaMonica = await mockApi.jurisdiction({ lat: 34.0195, lng: -118.4912 });
   assert.equal(santaMonica.error, 'jurisdiction_unavailable', 'Santa Monica is not Los Angeles in the mock either');
   const mock = readFileSync(join(SRC, 'api', 'mock.ts'), 'utf8');
