@@ -1,6 +1,10 @@
-# The 911 warnings on the iPhone Simulator
+# The 911 warnings and the map on the iPhone Simulator
 
-**Result: every row below passed on its first try.** These are the iPhone rows of #332 for the 911 card (#304, #305) and the late 911 alert (#317), except the camera row, which the Simulator can't show.
+Two sessions of the same day, for the iPhone rows of #332:
+- **[Part 1](#part-1-the-911-warnings), the 911 card (#304, #305) and the late 911 alert (#317), at `5f025f9`:** every row passed on its first try. The camera row isn't here, because the Simulator can't show it.
+- **[Part 2](#part-2-the-map-pins-and-the-demo-places), the map pins (#318) and the demo places (#333), at `4d2f086`:** every tap opened the right card, and the demo places read as they should. The session also found a fault, #335: with the key open, a place card covers the whole map. Whether a bubble shows over a tapped pin is still open.
+
+## Part 1: the 911 warnings
 
 | | |
 |---|---|
@@ -9,7 +13,7 @@
 | **When** | First row 2026-12-23T23:56:53Z, last row 2026-12-24T00:24:24Z |
 | **Who** | A Claude agent, not a person |
 
-## How to read this
+### How to read this
 - **The emergency answers were made up.** A small local server gave them in place of Claude. Claude was never called. Nothing was filed with a city or saved to the live map.
 - **Some answers were held back and released by hand,** so that they arrived at the moment a row needs. Rows 6, 7 and 8 used a fixed delay instead: 10, 3 and 3 seconds.
 - **The rest was real:** the image model ran on the Mac, and the check for open reports read San Francisco's public data. The server's code was older than the app's, at `45e3868`.
@@ -18,7 +22,7 @@
 
 **What the Simulator can't show:** anything VoiceOver says, the alert over the camera, how a real iPhone pauses an app in the background, and what *Call 911* does.
 
-## The card on the Result screen
+### The card on the Result screen
 "Time" is when the made-up answer was sent, in UTC.
 
 | Row | What was done | What was seen | First try | Time | Picture |
@@ -33,7 +37,7 @@
 
 `row10-card-dark.png` says "Illegal posting or flyer" with 0.00, because the category had been changed by hand to get a new report from the same photo.
 
-## The late alert, after leaving the Result screen
+### The late alert, after leaving the Result screen
 
 | Row | What was done | What was seen | First try | Time | Picture |
 |---|---|---|---|---|---|
@@ -48,11 +52,57 @@
 
 Rows without a picture look like row 1's card, row 4's alert or an empty Report screen. In rows 7 and 11 the alert was the same as row 4's, pixel for pixel. Row 12 has no picture because the picker shows other photos.
 
-## Noticed on the way, not about a warning
+### Noticed on the way, not about a warning
 - **Swiping back with the category list open** closes the list and stays on Result, as it should (#305), but the Report screen slides in for about half a second first. The *Back* button doesn't do that.
 - **Once Result is scrolled,** the photo lies over the *Back* button in the accessibility tree. VoiceOver may then say "Your photo" where the arrow is. That needs a real phone.
 
+## Part 2: the map pins and the demo places
+
+| | |
+|---|---|
+| **App** | `4d2f0867c276a01daaee1158366e051d29b68b7b`, in Expo Go, with made-up places on the map |
+| **Device** | iPhone 17 Pro Simulator, iOS 26.3 |
+| **When** | 2026-12-24, 03:55Z to 04:17Z |
+| **Who** | A Claude agent, not a person |
+
+**How to read this part**
+- **The places are made up:** 15 of them, two marked as demo. The copy differs from the commit in one file, `mobile/src/live.ts`, which takes its places from one added file. It has no address of the live map, so it could neither read nor write there.
+- **It counts for `e263803` too,** the live map's other version. In the app, the two differ in one sentence of the privacy text.
+- **The Mac was busy:** a load average of 95 at the start and over 700 later. Taps still worked, but one of them never arrived and was sent again (row C). No photo was opened, because a photo had failed twice under such a load at 03:13Z.
+- Neither *+1* nor *Report it too* was pressed.
+
+### The four pins
+All with the key closed, except the first line.
+
+**Still open: that no bubble shows over a tapped pin.** Every pin tapped here was behind its card in the next frame, so neither a picture nor the film can show it. The accessibility tree listed no bubble, and none was left after *Close*. A pin near the top of the map would stay in view.
+
+| Row | What was done | What was seen | First try | Picture |
+|---|---|---|---|---|
+| A, key open | A tap on a pin in the middle of the map | The right card, but it covered the whole map: **#335**, seen in both of two tries | The card yes, the map no | `map-summary-key-open.png`, `map-card-key-open.png` |
+| A | The same pin | The right card, with the map above it | Yes | `map-card-key-closed.png` |
+| B | A tap on a pin that the map's right edge cut into | The right card. The map slid 4.7 points to the left | Yes | |
+| C | A tap just above a pin | The map took the tap: no card, and no pin selected. A tap on the pin itself then opened its card | Yes. The tap on the pin was sent twice | |
+| D | Two pins 30 points apart, one above the other, each tapped once | Each opened its own card | Yes | `map-two-pins-close.png` |
+
+### The demo places (#333)
+
+| Where | What was seen | Picture |
+|---|---|---|
+| The summary | "53 reports in 15 places, 4 of them demo". With only the demo places: "4 demo reports in 2 places" | `map-summary-key-open.png` |
+| The key | It starts with "Demo reports are made up to show how the map works." | `map-summary-key-open.png` |
+| A demo and a real report of the same kind, 44 m apart | One ring from far away, named "2 reports in 2 places nearby, 1 of them demo. Zoom in". Closer up, two pins and not one, named "1 demo report" and "1 report". The pins look the same | `map-demo-beside-real.png` |
+| The card of several demo reports | "3 demo reports within 160 m", then "These are demos. Fixline made them up to show how the map works." This place has two +1, and the card doesn't say so | `map-demo-card-several.png` |
+| The card of one demo report, light and dark | "1 demo report", then "This is a demo. Fixline made it up to show how the map works." | `map-demo-card-single.png` |
+| Both demo cards | No +1 button, no *Report it too*, and nothing about filing with the city | |
+| The real card beside the demo one | Both buttons and the line about +1, and no word about a demo | `map-real-card.png` |
+
+### Noticed on the way
+- **A chosen place's pin sits behind its own card,** both after a tap on the pin and after choosing the place in the list and pressing *Map*.
+- **At the edge,** the slide is measured from the pin's own frame, which is 32 points wide, and not from the 48 points that take the tap. The number on the pin was still partly cut off afterwards.
+- **Once the list is scrolled,** its rows lie over *Map* and *Show key* in the accessibility tree, as the photo does over *Back* in part 1.
+
 ## Not covered here
 - The camera row and everything heard: a real iPhone.
-- The map pins (#318), the live map's write protection (#251), and the Android row of #317.
-- Los Angeles and San Diego (#294). Their pictures were taken in the same session and aren't on this page.
+- The live map's write protection (#251), and the Android row of #317.
+- The 911 rows at `4d2f086`. No file of the card or the alert changed between `5f025f9` and `4d2f086`.
+- Los Angeles and San Diego (#294). Their pictures were taken in the same session as part 1 and aren't on this page.
