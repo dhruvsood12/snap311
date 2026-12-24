@@ -15,8 +15,8 @@ npx expo start
 - **Without the API:** leave `EXPO_PUBLIC_API_BASE_URL` unset and the app runs on `../contracts/examples`, with a *Mock data: no model or Claude call* badge. It never switches to mock data on its own. Set `EXPO_PUBLIC_API_BASE_URL` in `mobile/.env` to use the real `/classify`, `/context` and `/report`. Never commit a tunnel URL: `/report` spends the host's Anthropic credit.
 
 ## Live map (Convex)
-- **Local, no login (simulator only):** in `convex/`, run `CONVEX_AGENT_MODE=anonymous npx convex dev`, then put `EXPO_PUBLIC_CONVEX_URL=http://127.0.0.1:3210` in `mobile/.env` and restart Expo.
-- **Cloud (needed for a real phone):** in `convex/`, run `npx convex login`, then `npx convex dev --configure new --dev-deployment cloud`, and put the printed `CONVEX_URL` in `mobile/.env` as `EXPO_PUBLIC_CONVEX_URL`.
+- **Local, no login (simulator only):** in `convex/`, run `CONVEX_AGENT_MODE=anonymous npx convex dev`, then put `EXPO_PUBLIC_CONVEX_URL=http://127.0.0.1:3210` in `mobile/.env` and restart Expo. The app can read this map but not add to it, because the API sends writes only to an `https://<name>.convex.cloud` deployment.
+- **Cloud (needed for a real phone):** in `convex/`, run `npx convex login`, then `npx convex dev --configure new --dev-deployment cloud`, and put the printed `CONVEX_URL` in `mobile/.env` as `EXPO_PUBLIC_CONVEX_URL`. To add to it as well, the API and the deployment need the same key of 32 to 256 characters: `MAP_WRITE_KEY` in the deployment's environment variables and in the API's settings, with the deployment's address there as `MAP_CONVEX_URL` ([serve/README.md](../serve/README.md), Live-map writes). Without them the map still shows, but Add to map and +1 fail.
 - Without `EXPO_PUBLIC_CONVEX_URL` the app still works; Add to map is hidden and the Map tab says it isn't connected.
 - Add to map appears after a report is written, which happens only in San Francisco for now. The report also needs a map point, and it can't be marked as not a city issue, as an emergency or as an encampment.
 - `reports:clusters` groups same-category reports within 160 m, and never a demo report with a real one (`DUPLICATE_RADIUS_M` in `../convex/functions/reports.ts`). The pin shows its work group's symbol and color, and the count. The card shows the category, the day and, in San Francisco, the agency that usually handles that category. Every point is rounded to about 100 m. *+1 this report* (*Same issue? +1* on a single pin) adds a count that stays on this map, except on a demo place.
@@ -40,12 +40,12 @@ expo-router decodes route params twice, so a `%` in a param is changed on the wa
 - **iOS Simulator (iPhone 17 Pro), Expo Go,** against the real model, each city's open data and the Convex map. v2.0 was checked in all three cities ([device pass](../docs/evidence/v2/rc-pass/README.md)).
 - **Android 16 emulator, Expo Go:** the same pass in all three cities. Earlier runs checked location, photo handling and the camera, the camera only with the emulator's virtual scene ([docs/STATUS.md](../docs/STATUS.md)).
 - **A real Claude report:** the README's v2.0 recording shows one, written in San Francisco in the iOS Simulator on December 21, 2026 ([what is real](../docs/OVERVIEW.md#what-is-real-and-what-is-mocked)).
-- **Not tested:** a physical phone, and VoiceOver on a device.
+- **Not tested:** a physical phone, and VoiceOver on a device. The screens for places outside San Francisco, Los Angeles and San Diego, which came after v2.0.1, haven't been seen running anywhere.
 
 ## Layout
 - `src/app/(tabs)/`: the tab screens. `index.tsx` is Report (capture), plus `map.tsx` and `about.tsx`.
 - `src/app/result.tsx`: the result screen, pushed over the tabs. `welcome.tsx`, `privacy.tsx` and `terms.tsx` sit beside it.
-- `src/api/`: contract types, the mock, and the HTTP client for `/classify`, `/context`, `/report` and `/jurisdiction`.
+- `src/api/`: contract types, the mock, and the HTTP client for `/classify`, `/context`, `/report`, `/jurisdiction`, `/map/save` and `/map/confirm`.
 - `src/components/`: shared, non-route components.
 - **Where:** `src/location.ts` (photo GPS, phone GPS, and geocoding kept to California) and `src/place.ts` (`PLACE_CITIES`, `cityAt` and `inCalifornia`, a coarse outline of the state, which together decide readiness; `pacificDate`). `src/jurisdiction.ts` has `getJurisdiction` for `/jurisdiction`, which returns null for any answer that doesn't fit the contract. No screen calls it yet.
 - **City services:** `src/cityService.ts` (MyLA311's and Get It Done's request types) and `src/filing.ts` (the filing link, phone and wording from the API's answer).

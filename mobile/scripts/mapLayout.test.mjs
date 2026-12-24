@@ -210,7 +210,7 @@ test('the map feeds its measurements to mapLayout and uses every result', () => 
   const code = flat(source('app/(tabs)/map.tsx'));
   assert.match(
     code,
-    /const layout = mapLayout\(\{ screen: screenHeight, top: insets\.top, fullSummary: fullSummaryHeight, summary: summaryHeight, cardOpen, list, fits: keyStacked\(size\.fontScale\) \|\| whole\.current \? closedSummaryHeight : Math\.max\(closedSummaryHeight, fullSummaryHeight\), \}\);/,
+    /const layout = mapLayout\(\{ screen: screenHeight, top: insets\.top, fullSummary: fullSummaryHeight, summary: summaryHeight, cardOpen, list, fits: closedSummaryHeight, folded: keyFolded, \}\);/,
   );
   assert.doesNotMatch(code, /insets\.top \+ 4 \+ summaryHeight \+ 8/);
   assert.doesNotMatch(code, /\bbelow\b/, 'the map and the list use layout.mapTop, the card layout.cardTop');

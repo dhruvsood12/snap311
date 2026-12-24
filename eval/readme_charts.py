@@ -4,7 +4,8 @@ Reads reports/final_eval.json and contracts/categories.json, and writes light an
 docs/media/charts/. It never reads split files or image data.
 
 Text is set in Inter 4.1 (SIL Open Font License 1.1, https://github.com/rsms/inter, release v4.1)
-and drawn as outlines, so the SVGs need no font to display. Pass the folder that holds
+and drawn as outlines, so the SVGs need no font to display. The background is transparent, so the
+charts sit on GitHub's own page color; the colors are the app's (mobile/src/tokens.ts). Pass the folder that holds
 Inter-Regular.ttf and Inter-SemiBold.ttf; without it the charts fall back to DejaVu Sans.
 
     python eval/readme_charts.py --fonts <folder with the Inter 4.1 TTFs>
@@ -26,20 +27,18 @@ OUT = ROOT / "docs" / "media" / "charts"
 
 THEMES = {
     "light": {
-        "surface": "#FFFFFF",
-        "ink": "#18181B",
-        "secondary": "#52525B",
-        "baseline": "#85858D",
-        "grid": "#E4E4E7",
-        "accent": "#A1790C",
+        "ink": "#000000",
+        "secondary": "#636366",
+        "baseline": "#848489",
+        "grid": "#E5E5EA",
+        "accent": "#C81E5B",
     },
     "dark": {
-        "surface": "#0B0B0D",
-        "ink": "#EDEDEF",
-        "secondary": "#A1A1AA",
-        "baseline": "#6B6B74",
-        "grid": "#2C2C31",
-        "accent": "#BF961A",
+        "ink": "#FFFFFF",
+        "secondary": "#AEAEB2",
+        "baseline": "#8E8E93",
+        "grid": "#38383A",
+        "accent": "#FF6B9D",
     },
 }
 
@@ -85,7 +84,7 @@ def style(theme):
 
 
 def frame(ax, t):
-    ax.set_facecolor(t["surface"])
+    ax.set_facecolor("none")
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
     ax.spines["bottom"].set_color(t["baseline"])
@@ -94,11 +93,10 @@ def frame(ax, t):
     ax.tick_params(length=0)
 
 
-def save(fig, name, theme, t):
+def save(fig, name, theme):
     OUT.mkdir(parents=True, exist_ok=True)
-    fig.patch.set_facecolor(t["surface"])
     path = OUT / f"{name}-{theme}.svg"
-    fig.savefig(path, format="svg", facecolor=t["surface"], bbox_inches="tight", metadata={"Date": None})
+    fig.savefig(path, format="svg", transparent=True, bbox_inches="tight", metadata={"Date": None})
     plt.close(fig)
     return path
 
@@ -112,9 +110,9 @@ def subset_chart(report, theme):
     s = report["subset_1020"]
     rows = [
         ("Fixline model", s["model"], t["accent"]),
-        ("Model, then Claude on unsure photos", s["cascade_model_then_claude_on_abstain"], t["baseline"]),
-        ("Frozen ViT-B probe (SigLIP 2)", s["best_frozen_probe"], t["baseline"]),
-        ("Claude zero-shot", s["claude_zeroshot"], t["baseline"]),
+        ("Fixline, then Claude on unsure photos", s["cascade_model_then_claude_on_abstain"], t["baseline"]),
+        ("Simple classifier on frozen SigLIP 2", s["best_frozen_probe"], t["baseline"]),
+        ("Claude Opus 5.5, 2 examples per category", s["claude_zeroshot"], t["baseline"]),
     ]
     fig, ax = plt.subplots(figsize=(7.2, 3.1))
     frame(ax, t)
@@ -133,7 +131,7 @@ def subset_chart(report, theme):
     ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
     ax.set_xticklabels(["0%", "25%", "50%", "75%", "100%"])
     ax.set_title(f"Top-1 accuracy on the {s['n']:,} pre-registered test photos, with 95% CIs", loc="left", fontsize=12.5, fontweight="semibold", color=t["ink"], pad=10)
-    return save(fig, "top1-vs-claude", theme, t)
+    return save(fig, "top1-vs-claude", theme)
 
 
 def per_class_chart(report, names, theme):
@@ -144,14 +142,15 @@ def per_class_chart(report, names, theme):
     frame(ax, t)
     for i, (label, f1) in enumerate(rows):
         ax.barh(i, f1, color=t["accent"] if f1 >= g["macro_f1"] else t["baseline"], height=0.65)
-        ax.text(f1 + 0.012, i, f"{f1:.2f}", va="center", color=t["ink"], fontsize=9)
+        ax.text(0.95, i, f"{f1:.2f}", ha="right", va="center", color=t["ink"], fontsize=9)
+    ax.axvline(g["macro_f1"], color=t["secondary"], linestyle=":", linewidth=1)
     ax.set_yticks(range(len(rows)))
     ax.set_yticklabels([label for label, _ in rows], fontsize=9.5)
     ax.set_xlim(0, 1.05)
     ax.set_ylim(-0.6, len(rows) - 0.4)
     ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
-    ax.set_title(f"F1 by category on the sealed test set (n = {g['n']:,})\nHighlighted: above the macro-F1 of {g['macro_f1']:.3f}", loc="left", fontsize=12.5, fontweight="semibold", color=t["ink"], pad=10)
-    return save(fig, "per-category-f1", theme, t)
+    ax.set_title(f"F1 by category on the sealed test set (n = {g['n']:,})\nHighlighted, past the dotted line: above the average of {g['macro_f1']:.3f} (macro-F1)", loc="left", fontsize=12.5, fontweight="semibold", color=t["ink"], pad=10)
+    return save(fig, "per-category-f1", theme)
 
 
 def selective_chart(report, theme):
@@ -188,7 +187,7 @@ def selective_chart(report, theme):
     ax.set_xlabel("Share of photos the app answers on its own", color=t["secondary"])
     ax.set_ylabel("Accuracy on those photos", color=t["secondary"])
     ax.set_title(f"Abstaining when unsure, on the sealed test set (n = {g['n']:,}), with 95% CIs", loc="left", fontsize=12.5, fontweight="semibold", color=t["ink"], pad=10)
-    return save(fig, "coverage-vs-accuracy", theme, t)
+    return save(fig, "coverage-vs-accuracy", theme)
 
 
 def main():

@@ -17,7 +17,7 @@ This is the source of truth. If something here is wrong, fix it with a PR. Don't
 - **how long:** the typical fix time from the city's own history
 - **report:** Claude writes a ready-to-file report in the resident's own language
 
-**Why this beats SF311's app** (full sources in [docs/WHY.md](../WHY.md)):
+**Why this beats SF311's app** (full sources in [docs/WHY.md](WHY.md)):
 - **SF311 already suggests a category from a photo, so that alone isn't our edge.**
 - **Our edge is everything around the photo, each measured on the city's own data** (`docs/evidence/`):
   - **44.4% of new reports** had an earlier same-type report, still open, within 50 m (graffiti 74%, garbage 51%). SF311 shows a "recent requests" list but no duplicate warning before filing. Our check runs automatically at the photo's GPS.

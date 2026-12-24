@@ -1,6 +1,7 @@
-import { Alert, AppState, Linking, Platform } from 'react-native';
+import { Alert, AppState, type AppStateStatus, Linking, Platform } from 'react-native';
 
 let owed = false;
+let beenAway = AppState.currentState !== 'active';
 let latest = 0;
 let watch: { remove: () => void } | undefined;
 
@@ -38,6 +39,15 @@ function show() {
   );
 }
 
+function changed(state: AppStateStatus) {
+  if (state !== 'active') {
+    beenAway = true;
+  }
+  if (beenAway) {
+    show();
+  }
+}
+
 function answered() {
   owed = false;
   watch?.remove();
@@ -48,6 +58,7 @@ export function warnAway() {
     return;
   }
   owed = true;
-  watch = AppState.addEventListener('change', show);
+  beenAway = AppState.currentState !== 'active';
+  watch = AppState.addEventListener('change', changed);
   show();
 }

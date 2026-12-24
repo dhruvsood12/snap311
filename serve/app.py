@@ -1,4 +1,4 @@
-"""Snap311 API (contracts/README.md). Run: uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
+"""Snap311 API (contracts/README.md). Run: CLASSIFIER=model uvicorn serve.app:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
 
 POST /classify      multipart `image` (+ optional `lat`, `lng`)  -> classify.response.schema.json
 GET  /context       ?label=&lat=&lng=                            -> context.response.schema.json  (serve/context.py)
@@ -29,7 +29,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from serve import logfilter, mapwrite, overrides, packs
-from serve.classifier import LABELS, BadImage, make_classifier
+from serve.classifier import LABELS, BadImage, StubClassifier, make_classifier
 from serve.geo import resolver
 from serve.hostcheck import HostCheck, allowed_names
 
@@ -549,6 +549,7 @@ def _lane(pack_id):
         return _lanes[pack_id]
 
 
+STUB_LINE = "CLASSIFIER=stub: /classify answers are made up. For the real model set CLASSIFIER=model (serve/README.md)."
 NO_BOUNDARIES_LINE = ("no boundary file: /jurisdiction is 503, and /context and /report count only points inside the app's "
                       "v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)")
 _fallback_warned = set()
@@ -588,8 +589,11 @@ def _warm_city_cache():
 @app.on_event("startup")
 def _startup():
     """Imports serve.claude_report, which checks the committed TLD list, so a broken list stops the API
-    here and not at its first /report. Then says which cities' map saves get an area name, and warms the city cache."""
+    here and not at its first /report. Then says so if the classifier is the stub (issue #315), and which cities' map
+    saves get an area name, and warms the city cache."""
     import serve.claude_report
+    if isinstance(classifier, StubClassifier):
+        log.warning(STUB_LINE)
     log.warning("%s", mapwrite.area_cities_line())
     threading.Thread(target=_warm_city_cache, daemon=True).start()
 
