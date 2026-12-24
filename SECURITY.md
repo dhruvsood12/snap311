@@ -28,6 +28,7 @@ These are known and open. A new way to use one of them is still worth reporting.
   - a QR code: the report can say that there is one, and there is no address in it to find;
   - a number of fewer than seven digits, such as a text code;
   - ten plain digits after a label, such as "Report number 4155550199", which look like a case number;
+  - a number written in an unusual way, such as "415*555*0199" or "Case 415-5550199";
   - a contact split over two sentences or two fields;
   - an address written in an unusual way, such as "evil dot support", or with a look-alike letter in its ending, such as "evil.support" with a Cyrillic "s";
   - a one-word name in small letters whose ending has a capital letter and more text after it, such as "evil.Live now". It looks like two sentences without a space between them, so the report shows it with the space;

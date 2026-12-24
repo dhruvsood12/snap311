@@ -1735,15 +1735,17 @@ DATES_RE = re.compile(MONTH_DAY + r"(?:\s?[-,;&]\s?" + MONTH_DAY + r")+(?:,?\s(?
 AGENCY_RE = re.compile("|".join(re.escape(name).replace(r"\ \-\ ", r"\s{1,2}[-\u2010-\u2015]\s{1,2}").replace(r"\ ", r"\s{1,2}")
                                 for name in sorted(set(AGENCY.values()), key=len, reverse=True)))
 AGENCY_AFTER_STOP_RE = re.compile(r"(?<=\S)\.\s{1,3}(?P<agency>PW \(Public Works\)|" + AGENCY_RE.pattern + ")")
+PW_AFTER_STOP_RE = re.compile(r"(?:(?<=(?<![A-Za-z\d])311)|(?<=(?<![A-Za-z\d])(?i:sf311))|(?<=(?<![A-Za-z\d.@/_-])(?i:sf311\.org))|(?<=[" + CJK + "]))"
+                              r"(?:\.\s{1,3}(?=PW(?:\s?[(\uff08]|['\u2019]s\b))|[" + SENTENCE_STOPS + r"]\s{0,3}(?=PW(?:\s?[(\uff08" + CJK + r"]|['\u2019]s\b)))(?P<agency>PW)")
 NEXT_WORD_RE = re.compile(r"[^\W\d_][\w-]*(?![\w@/-]|:[\d/])")
 ENDING_RE = re.compile(r"[^\W\d_]+(?=\s\w)")
 SITE_ENDINGS = SPACED_TLDS | BARE_DOT_ENDINGS | {"app", "claims", "click", "help", "link", "pay", "support", "website"}
 SURE_ADDRESS_RE = re.compile(r"(?:[a-z\d]+|(?:https?://(?:www\.)?|www\.)[a-z\d-]+(?:\.[a-z\d-]+)*)\.(?:com|org|biz|xyz|io)/?",
                              re.ASCII | re.IGNORECASE)
 GAP = r"[-. \u00a0\u2010\u2011]"
-ONE_NUMBER_RE = re.compile(r"\+?\d{7,15}|\+1" + GAP + r"\d{10}|\d{3}[-.\u2010\u2011]\d{4}"
-                           r"|(?:\+1" + GAP + r"?|1[-.\u2010\u2011])?\d{3}" + GAP + r"\d{3}" + GAP + r"\d{4}"
-                           r"|(?:\+?1" + GAP + r"?)?\(\d{3}\)" + GAP + r"?\d{3}" + GAP + r"?\d{4}")
+ONE_NUMBER_RE = re.compile(r"\+?\d{7,15}|\+1" + GAP + r"\d{10}|(?![39]11)[2-9]\d{2}[-.\u2010\u2011]\d{4}"
+                           r"|(?:\+1" + GAP + r"?|1[-\u2010\u2011])?(?:(?!(?:[39]11|[01]\d{2})[ .\u00a0])\d{3}" + GAP + r"\d{3}" + GAP + r"\d{4}"
+                           r"|\(\d{3}\)" + GAP + r"?\d{3}" + GAP + r"?\d{4})")
 ABBREVIATED = frozenset(a.casefold() for listed in ABBREVIATIONS.values() for a in listed)
 
 
@@ -1788,7 +1790,18 @@ def _url_reach(text: str, stops: frozenset[int] = frozenset()) -> tuple[list[int
 
 
 def _is_own(piece: str, own: frozenset[str]) -> bool:
-    return piece.isascii() and piece.lower() in own
+    """Whether piece is one of San Francisco's contacts, or its web address with "/SF311" behind it, where the slash means
+    "or" ("Copy this into sf311.org/SF311 app"). eval/sf_report_checks.py takes that one path too, and no other."""
+    host = piece.removesuffix("/SF311")
+    return piece.isascii() and host.lower() in own and (host == piece or not host.endswith("/"))
+
+
+def _one_number(piece: str) -> bool:
+    """Whether piece is exactly one phone number in digits, in a grouping that a phone number can have (ONE_NUMBER_RE). Not
+    when a short number can stand in front of it: 911, 311 or one that starts with 0 or 1 and a space or a full stop ("911
+    555-0199", "bus 101 555-0199"), or a 1 without "+" or a hyphen ("Lane 1 (415) 555-0199"). A number of seven digits in
+    two groups starts with 2 to 9 ("#101-1450 Market St" is an address)."""
+    return ONE_NUMBER_RE.fullmatch("".join(str(unicodedata.decimal(c, c)) for c in piece)) is not None
 
 
 def _plain_word(before: str) -> bool:
@@ -1803,14 +1816,15 @@ def _new_sentence(text: str, dot: int, before: str, ends: set[int]) -> bool:
     """Whether the dot at text[dot] surely ends a sentence and only lacks the space after it. ends has the later dots
     that do. In doubt, no.
     - "acera.Nunca lo toque", "SFMTA.If the car", "SF311。Public Works", "人行道上.请勿触碰": yes when the next word is no web ending
-      in any case, so no browser can open it. After a Chinese full stop, an agency's full name is such a word too.
+      in any case, so no browser can open it. After a Chinese full stop, an agency's full name is such a word too, and so
+      is a bare PW before a bracket or Chinese text (PW_AFTER_STOP_RE).
     - "chispas.No se acerque", "away.Call 911", "down.Do NOT touch": a web ending (.no, .call, .do) is a word only when it
       is written like the first one of a sentence, more text follows, and a _plain_word stands before the dot. So
       "acera.no lo", "Evil.No for help" and "PotholeFix.Me now" are in doubt.
     - So is an ending in SITE_ENDINGS, or a look-alike of .com and the like: "evil.Com now", "scam.Help today"."""
     if text[dot] not in JOIN_DOTS or any(c in before for c in "/:@"):
         return False
-    if text[dot] in SENTENCE_STOPS and AGENCY_RE.match(text, dot + 1):
+    if text[dot] in SENTENCE_STOPS and (AGENCY_RE.match(text, dot + 1) or PW_AFTER_STOP_RE.match(text, dot)):
         return True
     if _tld_after(text, dot + 1) == -1:
         word = NEXT_WORD_RE.match(text, dot + 1)
@@ -1839,14 +1853,15 @@ def _plain_char(c: str) -> str:
     return str(unicodedata.digit(c, form if len(form) == 1 else c))
 
 
-def _numbers_in(run: str) -> list[tuple[int, int]]:
-    """Where the phone numbers in a phone-like run of digits start and end. Every whole 311 or 911 that stands apart is
-    left out: "911, 415-555-0199", "311 o 415-701-2311". So is what is no phone number without them ("911 911 911", "911.
+def _numbers_in(run: str, case: str = "") -> list[tuple[int, int]]:
+    """Where the phone numbers in a phone-like run of digits start and end. Every code that stands apart is left out, that
+    is a whole 311 or 911, or case, the number of the open report that the server gave the writer: "911, 415-555-0199",
+    "311 o 415-701-2311", "101999000001, 22 m". So is what is no phone number without them ("911 911 911", "911.
     1450"), and dates without a year (DATES_RE: "12/24-12/26, 7"). A code stands apart when a comma, semicolon, colon,
     slash, bar, "o" or the end of a sentence comes between, or a space with a number of 10 digits or more on the other
     side. In "911-555-0199" and "(911) 555-0199" it is part of the number. The whole run comes back when that can't be
     told: an "o" that may be a word or a zero ("5 o 6 5550199"), or a full stop without a space between a code and a number
-    ("911.415-555-0199"). Two numbers in one run come back as one: whether that is one number, ONE_NUMBER_RE says."""
+    ("911.415-555-0199"). Two numbers in one run come back as one: whether that is one number, _one_number says."""
     plain = "".join(_plain_char(c) for c in run)
     if DATES_RE.fullmatch(plain):
         return []
@@ -1858,13 +1873,13 @@ def _numbers_in(run: str) -> list[tuple[int, int]]:
     if GLUED_CODE_RE.search(plain) or (len(parts) > 1 and any(
             plain[a:b] not in CITY_CODES and sum(c.isdigit() for c in plain[a:b]) < SPELLED_MIN for a, b in parts)):
         return [(0, len(run))]
-    return [(a + start, a + end) for a, b in parts for start, end in _apart_from_codes(plain[a:b])]
+    return [(a + start, a + end) for a, b in parts for start, end in _apart_from_codes(plain[a:b], case)]
 
 
-def _apart_from_codes(plain: str) -> list[tuple[int, int]]:
+def _apart_from_codes(plain: str, case: str = "") -> list[tuple[int, int]]:
     items: list[tuple[int, int, int, bool]] = []
     for m in re.finditer(r"\d+", plain):
-        a, b, digits, code = m.start(), m.end(), len(m.group(0)), m.group(0) in CITY_CODES
+        a, b, digits, code = m.start(), m.end(), len(m.group(0)), m.group(0) in (*CITY_CODES, case)
         if items and not code and not items[-1][3]:
             a, digits = items[-1][0], digits + items.pop()[2]
         items.append((a, b, digits, code))
@@ -1887,9 +1902,10 @@ def _sf_edits(text: str, names: tuple[str, ...], own: frozenset[str], address: s
     """(the contacts, the places in doubt, the dots that only lack a space after them). Every hit of the gate is one of
     the three, except an exact contact of San Francisco (own), the case number the server gave the writer, dates and bare
     311 and 911 (_numbers_in), a dot between CJK words that ends no sentence and starts no web ending ("马丁·路德"), and
-    "app. PW - Street and Sewer Repair", where the gate reads the agency's PW as the web ending .pw.
+    "app. PW - Street and Sewer Repair" or "SF311. PW (Obras Públicas)", where the gate reads the agency's PW as the web
+    ending .pw.
     A contact is a piece that can hold nothing of the sentence around it:
-    - exactly one phone number in digits (ONE_NUMBER_RE), or
+    - exactly one phone number in digits (_one_number), or
     - one web address (SURE_ADDRESS_RE): one name in ASCII letters, or any after http://, https:// or www., with an ending
       that is no word in a language of the app and nothing after it.
     All else is in doubt, because a word or another number of the sentence could be in it: "evil.no", "toque.evil.com",
@@ -1898,18 +1914,18 @@ def _sf_edits(text: str, names: tuple[str, ...], own: frozenset[str], address: s
     hits = _hits(CODE_COMMA_RE.sub(r"\1;", text), names, address)
     ends = _sentence_dots(text, hits)
     back, ahead = _url_reach(text, frozenset(ends)) if any(hit.kind not in PHONE_KINDS for hit in hits) else ([], [])
-    agencies = [m.span("agency") + (m.start(),) for m in AGENCY_AFTER_STOP_RE.finditer(text)]
-    contacts, doubts, sure = [], [], {}
+    agencies = [m.span("agency") + (m.start(),) for form in (AGENCY_AFTER_STOP_RE, PW_AFTER_STOP_RE) for m in form.finditer(text)]
+    contacts, doubts, seen = [], [], set()
     for hit in hits:
         a, b = hit.start, hit.end
         if hit.kind == "digits":
-            for start, end in _numbers_in(text[a:b]):
+            for start, end in _numbers_in(text[a:b], case):
                 x, y = a + start, a + end
-                if text[x:y] == case or _is_own(text[x:y], own):
+                if _is_own(text[x:y], own):
                     continue
                 while text[x - 1:x] == "+" or (text[x - 1:x] == "(" and text.count(")", x, y) > text.count("(", x, y)):
                     x -= 1
-                (contacts if ONE_NUMBER_RE.fullmatch(text, x, y) else doubts).append((x, y))
+                (contacts if _one_number(text[x:y]) else doubts).append((x, y))
             continue
         if hit.kind in ("vanity", "words") or (hit.kind == "spoken" and not any(a <= stop and start < b <= end for start, end, stop in agencies)):
             doubts.append((a, b))
@@ -1920,14 +1936,15 @@ def _sf_edits(text: str, names: tuple[str, ...], own: frozenset[str], address: s
                 and _tld_after(text, a + 1) == -1):
             continue
         a, b = back[a], ahead[b]
+        if (a, b) in seen:
+            continue
+        seen.add((a, b))
         while b > hit.end and text[b - 1] in ".:?![]*_\uff0e\uff61":
             b -= 1
         while a < hit.start and text[a] in "[*_":
             a += 1
-        if (a, b) not in sure:
-            sure[a, b] = None if _is_own(text[a:b], own) else SURE_ADDRESS_RE.fullmatch(text, a, b) is not None
-            if sure[a, b] is not None:
-                (contacts if sure[a, b] else doubts).append((a, b))
+        if not _is_own(text[a:b], own):
+            (contacts if SURE_ADDRESS_RE.fullmatch(text, a, b) else doubts).append((a, b))
     return contacts, doubts, ends
 
 

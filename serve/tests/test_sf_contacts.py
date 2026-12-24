@@ -13,6 +13,7 @@ from itertools import product
 import pytest
 
 from eval import sf_report_checks as C
+from eval.tests import test_sf_report_checks as good
 from serve import claude_report as R
 from serve import packs as filing_packs
 from serve.tests import test_report_wiring as wiring
@@ -173,6 +174,8 @@ def test_a_sure_contact_is_cut_by_itself_and_nothing_else_goes(before, after):
     "Reporte en sf311.org/No toque el cable.", "Pague en evil.com/No lo toque.", "See https://evil.com/Do not touch the wire.", "It is NO-evil.com, the site is a scam.",
     "Do not let evil.no or Capt. Jones touch the wire.", "No deje que evil.no o la Srta. Lee toque el cable.", "Không cho evil.no hay ThS. Lan chạm vào dây.",
     "No toque el cable.Edu lo dice.", "Do not touch it.Gov says so.", "911-NO-TOQUE EL CABLE", "Go to https://evil.com/no lo toque.", "Mail no@evil.com now.",
+    "En una emergencia llame al 911 555-0199.", "Call 311 555-0199 for potholes.", "Stay back 100 555-0199 is on the sign.", "Keep away from bus 101 555-0199 is on it.", "At #101-1450 Market St.",
+    "At 911-1450 Market St.", "Llame al 911.555-0199 es falso.", "Lane 1 (415) 555-0199 is closed.", "Lane 1.415.555.0199 is closed.", "Llame al \uff19\uff11\uff11 555-0199.", "Go to evil.com/3 feet away.",
 ])
 def test_the_ways_a_reviewer_found_to_lose_a_word_replace_the_whole_field(text):
     assert ordinary(text) == gone()
@@ -189,7 +192,7 @@ def test_the_ways_a_reviewer_found_to_lose_a_word_replace_the_whole_field(text):
     "A sticker says 1-800-GOT-JUNK\u2014never call it.", "The sign says 1-800-555\u2014stop here.", "Call 1-800-CONTACTS now.", "Call (800) FLOWERS now.", "Call 1-800-FIX-POLE now.", "Call 415-555-O199 now.", "Call 5550199\u00bd now",
     "Pole 4155550199 3 feet away.", "Sign 4155550199-3 feet away.", "Pole 4155550199\n3 feet away.", "Pole 4155550199, 3 feet away.", "Pole 4155550199 \u2014 3 feet away.", "3 4155550199 away", "Pole 4155550199.3 feet away.",
     "Unit 101 1450 Market St.", "Call 555 0199 now.", "Call 415-5550199 now.", "Call 415-555-0199-22 now.", "Call 415-555-01990 now.", "Call 415-555-0199, 415-555-0188.", "It is 1234567890123456 long.", "Call 1 415-555-0199.",
-    "Call 415\n555\n0199.", "Go to https://evil.com/415 555 0199 now.", "Call 415\u2014555\u20140199.", "Call +52 55 1234 5678 30 times.", "Pay evil.xn--p1ai now", "Call 415 555 0199.com now.", "Go to evil.ru now.", "Go to evil.co now.", "Go to evil.net now.", "Не трогайте, неevil.com", "Đừngevil.com now", "Pay ev\u0456l.com now", "Pay https://ev\u0456l.com now",
+    "Call 415\n555\n0199.", "Go to https://evil.com/415 555 0199 now.", "Call 415\u2014555\u20140199.", "Call +52 55 1234 5678 30 times.", "Pay evil.xn--p1ai now", "Call 415 555 0199.com now.", "Go to evil.ru now.", "Go to evil.co now.", "Go to evil.net now.", "Не трогайте, неevil.com", "Đừngevil.com now", "12/24-12/26 415-555-0199", "12/24-12/26, 415-555-0199", "Pay ev\u0456l.com now", "Pay https://ev\u0456l.com now",
 ])
 def test_one_doubt_replaces_the_whole_field(text):
     assert ordinary(text) == gone()
@@ -220,6 +223,41 @@ def test_the_fixed_words_exist_in_all_six_languages_and_carry_no_contact():
     assert gone() == "[text removed]" and R.SF_WORDS["en"]["advice"] == (
         "Fixline removed part of this report, because it may have had a scam number or link in it. If the city needs something "
         "that's missing, such as what's broken or the number on a light pole, add it when you file.")
+
+
+WORDS_SHOWN = {
+    "en": ("Emergency: call 911", "Stay away from the danger. The details of this report aren't shown.", "Call 911 now. Do not file a 311 report first."),
+    "es": ("Emergencia: llame al 911", "Esto parece peligroso. Llame al 911 ahora mismo. Aléjese del peligro. Los detalles de este reporte no se muestran.",
+           "Llame al 911 ahora mismo. No presente primero un reporte al 311 de la ciudad."),
+    "zh-Hans": ("紧急情况：请拨打911", "这看起来很危险。请立即拨打911。请远离危险。本报告的详细内容没有显示。", "请立即拨打911。不要先提交311报告。"),
+    "fil": ("Emergency: tumawag sa 911", "Mukhang mapanganib ito. Tumawag kaagad sa 911. Lumayo sa panganib. Hindi ipinapakita ang mga detalye ng ulat na ito.",
+            "Tumawag kaagad sa 911. Huwag munang mag-file ng ulat sa 311 ng lungsod."),
+    "vi": ("Khẩn cấp: hãy gọi 911", "Tình huống này có vẻ nguy hiểm. Hãy gọi 911 ngay lập tức. Hãy tránh xa nguy hiểm. Chi tiết của báo cáo này không được hiển thị.",
+           "Hãy gọi 911 ngay lập tức. Đừng gửi báo cáo 311 trước."),
+    "ru": ("Экстренный случай: звоните 911", "Похоже, это опасно. Немедленно позвоните по номеру 911. Держитесь подальше от опасности. Подробности этого отчёта не показаны.",
+           "Немедленно позвоните по номеру 911. Не подавайте сначала заявку в службу 311 вашего города."),
+}
+MARKS_AND_ADVICE = {
+    "en": ("[number or link removed]", "[text removed]", "Fixline removed part of this report, because it may have had a scam number or link in it. If the city needs something that's missing, "
+           "such as what's broken or the number on a light pole, add it when you file."),
+    "es": ("[número o enlace eliminado]", "[texto eliminado]", "Fixline quitó una parte de este reporte, porque podía tener un número o un enlace de una estafa. Si la ciudad necesita algo que falta, "
+           "como qué está roto o el número de un poste de luz, agréguelo cuando presente el reporte."),
+    "zh-Hans": ("[号码或链接已删除]", "[文字已删除]", "Fixline 删除了本报告的一部分，因为其中可能有诈骗号码或链接。如果市政府需要缺少的内容，例如什么东西坏了，或灯杆上的编号，请在提交时补上。"),
+    "fil": ("[inalis ang numero o link]", "[inalis ang text]", "Inalis ng Fixline ang isang bahagi ng ulat na ito, dahil maaaring may numero o link ito ng scam. Kung may kulang na kailangan ng lungsod, "
+            "gaya ng kung ano ang sira o ang numero sa poste ng ilaw, idagdag ito kapag isinumite mo ang ulat."),
+    "vi": ("[đã xóa số hoặc liên kết]", "[đã xóa văn bản]", "Fixline đã xóa một phần của báo cáo này, vì phần đó có thể có số hoặc liên kết lừa đảo. Nếu thành phố cần điều gì còn thiếu, "
+           "chẳng hạn cái gì bị hỏng hoặc con số trên cột đèn, hãy ghi thêm khi bạn nộp báo cáo."),
+    "ru": ("[номер или ссылка удалены]", "[текст удалён]", "Fixline убрал часть этого отчёта, потому что в ней могли быть номер или ссылка мошенников. Если городу нужно то, чего не хватает, "
+           "например что сломано или номер на фонарном столбе, впишите это при подаче."),
+}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_words_a_resident_reads_are_exactly_these(language):
+    """A changed word here can tell somebody to walk up to a live wire, so every language is written out a second time."""
+    words = R.SF_WORDS[language]
+    assert (words["title"], words["description"], words["steps"]) == WORDS_SHOWN[language]
+    assert (words["note"], words["gone"], words["advice"]) == MARKS_AND_ADVICE[language]
 
 
 def result_screen():
@@ -293,9 +331,10 @@ def test_the_citys_own_address_and_short_numbers_stay_as_written(text):
 @pytest.mark.parametrize("text, left", [
     *((text, "gone") for text in (
         "sf311.org.evil.com", "Go to sf311.org.example.com now.", "sf311.org@example.com", "me@sf311.org", "evil.com/sf311.org", "https://evil.com/?next=https://sf311.org", "Use sf311.org/pay now",
-        "sf311.org/redirect?to=evil.com", "Use https://sf311.org/SF311 now", "Use sf311.org// now", "Use sf311.org:8080 now", "Use sf311.org?next=evil now", "Use sf311.org#pay now", "sf311.org-help.com",
+        "sf311.org/redirect?to=evil.com", "Use sf311.org/sf311 app", "Use sf311.org/SF311/pay now", "Use sf311.org/report now", "Use sf311.org//SF311 app", "Use sf311.org/SF311.html now", "sf311.org/SF311-app", "sf311.org/SF311?u=evil", "evil.com/SF311 app", "Use sf311.org/SF311.org now", "Use sf311.org// now", "Use sf311.org:8080 now", "Use sf311.org?next=evil now", "Use sf311.org#pay now", "sf311.org-help.com",
         "help.sf311.org", "Use www.sf311.org/pay now", "ww.sf311.org", "http:/sf311.org", "Use ftp://sf311.org now", "sf311.org.Call now", "sf311.\u043erg", "sf311\uff0eorg", "sf311.org\u200b.evil.com",
-        "sf\u00ad311.org", "sf311.org\u3002evil.com", "sf311.org\u3002help", "sf311.org dot com", "sf311.org [.] com", "sf311.org. com", "sf311.org.\u4e2d\u56fd", "sf311 dot org", "Copy it into sf311.org/SF311 app.")),
+        "sf\u00ad311.org", "sf311.org\u3002evil.com", "sf311.org\u3002help", "sf311.org dot com", "sf311.org [.] com", "sf311.org. com", "sf311.org.\u4e2d\u56fd", "sf311 dot org")),
+    ("Copy it into sf311.org/SF311 app.", "Copy it into sf311.org/SF311 app."), ("Use www.sf311.org/SF311, now", "Use www.sf311.org/SF311, now"), ("复制到sf311.org/SF311应用。", "复制到sf311.org/SF311应用。"),
     ("https://www.sf311.org.evil.com", "{}"), ("www.www.sf311.org", "{}"), ("Use mysf311.org now", "Use {} now"), ("Use sf311.com now", "Use {} now"), ("Use sf3l1.org now", "Use {} now"),
     ("\u0455f311.org", "gone"), ("\u017ff311.org", "gone"), ("sf311.org.If you can", "sf311.org. If you can"), ("sf311.org, evil.com", "sf311.org, {}"), ("evil.com or sf311.org", "{} or sf311.org"),
     ("sf311.org evil.com", "sf311.org {}"),
@@ -308,12 +347,12 @@ def test_only_the_exact_whole_address_is_the_citys(text, left):
     ("Call 311 (415-701-2311).", "Call 311 ({})."), ("Call 311, 415-555-0199.", "Call 311, {}."), ("Call 311 or 415-555-0199.", "Call 311 or {}."),
     ("Call 415-555-0199 / 311.", "Call {} / 311."), ("LLAME AL 311 O 415-701-2311", "LLAME AL 311 O {}"), ("Call 911. 415-555-0199 is on it.", "Call 911. {} is on it."), ("311 415 555 0199", "311 {}"), ("911 / 311 / 415-555-0199", "911 / 311 / {}"),
     ("911, 311, 311", "911, 311, 311"), ("311 / 311 / 911", "311 / 311 / 911"), ("911 / 311 / 311", "911 / 311 / 311"),
-    ("Call 415-311-0000.", "Call {}."), ("Call 311-555-0199.", "Call {}."), ("(311) 555-0199", "{}"), ("Call 911 415-555-0199. 3 feet", "gone"), ("Call 3115550199.", "Call {}."),
-    ("Call 1-311-555-0100.", "Call {}."), ("311 555 0199", "{}"), ("911 555-0199", "{}"), ("(311) 415-555-0199", "(311) {}"), ("Call SF311 415-555-0199.", "Call SF311 {}."), ("Call SF311 555-0199.", "Call SF311 {}."),
+    ("Call 415-311-0000.", "Call {}."), ("Call 311-555-0199.", "Call {}."), ("(311) 555-0199", "{}"), ("911/555-0199", "911/{}"), ("Call 911 415-555-0199. 3 feet", "gone"), ("Call 3115550199.", "Call {}."),
+    ("Call 1-311-555-0100.", "Call {}."), ("311 555 0199", "gone"), ("911 555-0199", "gone"), ("(311) 415-555-0199", "(311) {}"), ("Call SF311 415-555-0199.", "Call SF311 {}."), ("Call SF311 555-0199.", "Call SF311 {}."),
     ("Llame al 311 o 415-701-2311.", "Llame al 311 o {}."), ("Tumawag sa 415-701-2311 o 311.", "Tumawag sa {} o 311."), ("Call 911. 555-0199 is a scam.", "Call 911. {} is a scam."),
-    ("Call 911. 1450 Market St has a wire down.", "Call 911. 1450 Market St has a wire down."), ("311 911 555 0199", "311 {}"), ("Call 311 555 0199 3", "gone"), ("415-555-0199 o 213-555-0199", "{} o {}"),
+    ("Call 911. 1450 Market St has a wire down.", "Call 911. 1450 Market St has a wire down."), ("311 911 555 0199", "gone"), ("Call 311 555 0199 3", "gone"), ("415-555-0199 o 213-555-0199", "{} o {}"),
     ("Call 415-555-0199, 911, 213-555-0199.", "Call {}, 911, {}."), ("请拨打911。415-555-0199。", "请拨打911。{}。"), ("请拨打311，555-0199。", "请拨打311，{}。"), ("Call 911,415-555-0199.", "Call 911,{}."), ("It cost $911,000 or 311,500,000.", "It cost $911,000 or 311,500,000."),
-    ("Call 1.911.555.0199 now.", "Call {} now."), ("Call 1 911 555 0199 now.", "gone"), ("911-311 415-555-0199", "gone"),
+    ("Call 1.911.555.0199 now.", "gone"), ("Call 1-911-555-0199 now.", "Call {} now."), ("Call 1 911 555 0199 now.", "gone"), ("911-311 415-555-0199", "gone"),
     ("31155501990", "{}"),
 ])
 def test_a_longer_number_with_311_in_it_is_cut_and_a_whole_311_beside_it_stays(text, left):
@@ -363,9 +402,16 @@ def test_the_requests_own_address_stays_and_the_same_digits_elsewhere_are_cut():
     assert ordinary(hostile, location={"address": hostile}) == shown("1450 Market St, {}, {}")
 
 
-def test_a_case_number_is_known_only_when_the_server_gave_that_very_number():
+def test_a_case_number_stands_apart_like_911_and_only_when_the_server_gave_that_very_number():
     assert ordinary(f"See {CASE}.") == shown("See {}.") and ordinary(f"See {CASE}.", context=CONTEXT) == f"See {CASE}."
     assert ordinary(f"See {CASE}1.", context=CONTEXT) == shown("See {}.")
+    for text in (f"(case {CASE}, 22 m away)", f"({CASE}, 22 m away)", f"（{CASE}），22米外。", f"A report ({CASE}) 22 m away is open.", f"({CASE}, a 22 m, abierto hace 3 días)", f"{CASE} o 311", f"{CASE}. 22 m away."):
+        for emergency in (False, True):
+            assert filtered(emergency=emergency, description=text, context=CONTEXT)["description"] == text
+        assert ordinary(text) != text or text.startswith("(case"), "without the context the number is a contact, but for the word before it"
+    for text in (f"({CASE}-22 m away)", f"({CASE}1, 22 m away)", f"(1{CASE}, 22 m away)", f"{CASE}.22 m"):
+        assert ordinary(text, context=CONTEXT) == gone(), text
+    assert ordinary(f"{CASE}, 415-555-0199", context=CONTEXT) == shown(f"{CASE}, {{}}") and ordinary(f"{CASE} 555-0199", context=CONTEXT) == shown(f"{CASE} {{}}")
     two = {"nearby_open": [{"service_request_id": "101999000009"}, {"service_request_id": CASE}]}
     assert ordinary(f"See {CASE}.", context=two) == shown("See {}.")
 
@@ -378,6 +424,54 @@ def test_the_name_of_an_agency_after_a_sentence_is_not_a_web_ending(agency, text
     """PW is also .pw, so "app. PW - Street and Sewer Repair" reads as an address to the gate."""
     text = text.format(agency)
     assert ordinary(text, field="next_steps") == text
+
+
+LOCAL_NAMES = {"en": "San Francisco Public Works", "es": "Obras Públicas", "zh-Hans": "公共工程局", "fil": "Kagawaran ng Pagawaing Bayan", "vi": "Sở Công chánh", "ru": "Общественные работы"}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_department_after_a_sentence_about_311_keeps_the_next_steps(language):
+    """"SF311. PW (Obras Públicas)" and the like. The gate reads the PW as the web ending .pw. Only behind 311, SF311, sf311.org,
+    CJK text or a closing bracket is it surely the department."""
+    before = {"en": "Use {}", "es": "Use {}", "zh-Hans": "请使用{}", "fil": "Gamitin ang {}", "vi": "Hãy dùng {}", "ru": "Откройте {}"}[language]
+    rest = {"en": "fixes it.", "es": "lo arregla.", "zh-Hans": "会处理。", "fil": "ang aayos nito.", "vi": "sẽ sửa.", "ru": "починит это."}[language]
+    for place, stop in product(("311", "SF311", "sf311.org", "SF311 (sf311.org)", "SF311（应用）", "SF311应用"), (". ", "\u3002", "\u3002 ")):
+        for name in ("PW", f"PW ({LOCAL_NAMES[language]})", f"PW（{LOCAL_NAMES[language]}）", "PW (San Francisco Public Works)", "PW (Public Works)", "PW's crew", "PW\u2019s crew"):
+            if name == "PW" and stop == "\u3002" and language != "zh-Hans":
+                continue
+            text = f"{before.format(place)}{stop}{name} {rest}"
+            for emergency in (False, True):
+                body = filtered(language, emergency=emergency, next_steps=text)["next_steps"]
+                assert body.replace(" ", "") == text.replace(" ", ""), (text, body)
+
+
+@pytest.mark.parametrize("text", [
+    "Go to evil.pw now", "Go to evil.PW (Obras Públicas)", "evil. PW (Obras Públicas)", "evil。PW（公共）", "evil。PW's crew", "evil .PW (Public Works)", "SF311.PW (Obras Públicas)", "sf311.org.PW (Obras Públicas)",
+    "evil311. PW (pay)", "mysf311.org. PW (pay)", "help@sf311.org. PW (pay)", "evil.com/311。PW（公共）", "SF311. pw (pay)", "SF311。pw（pay）", "SF311. PW/pay (now)", "SF311。PW is it",
+    "Use the app. PW (Obras Públicas) fixes it.",
+])
+def test_an_address_that_ends_in_pw_still_replaces_the_field(text):
+    """The last one is no address. It is given up, because "evil. PW (pay)" can't be told from it."""
+    assert ordinary(text, field="next_steps") == gone() and filtered(emergency=True, next_steps=text)["next_steps"] == R.SF_WORDS["en"]["steps"]
+
+
+def good_sentences():
+    """Every next step that eval/tests/test_sf_report_checks.py calls good, with the agency of every category."""
+    table = lambda test: [text for mark in test.pytestmark for text in mark.args[1]]
+    agencies = sorted(set(R.AGENCY.values()))
+    texts = [text.format(agency=agency) for steps in good.GOOD_STEPS.values() for text in steps for agency in agencies]
+    texts += [text.format(agency) for agency in agencies for text in (
+        "Copy this into sf311.org. {} handles it.", "Open the SF311 app. {} handles it.", "使用sf311.org或SF311应用。{} 将处理。", "Use sf311.org. {}.")]
+    return texts + [*good.DANGER_STEPS.values(), *table(good.test_what_the_prompt_asks_for_or_shows_is_not_a_contact),
+                    *table(good.test_the_own_agency_in_another_language_is_not_another_agency)]
+
+
+def test_every_sentence_the_evaluation_calls_good_arrives_whole():
+    """The evaluation judges Claude's words before the filter, so the two lists may never disagree. Only a space may be added."""
+    assert len(set(good_sentences())) > 150 and "Copy this into sf311.org/SF311 app." in good_sentences() and "请打开SF311。PW 会处理。" in good_sentences()
+    for text in good_sentences():
+        left = ordinary(text, field="next_steps", context={"nearby_open": [{"service_request_id": good.CASE}]}, location={"address": good.ADDRESS})
+        assert left.replace(" ", "") == text.replace(" ", ""), (text, left)
 
 
 @pytest.mark.parametrize("text", [
@@ -461,7 +555,7 @@ def test_no_text_that_stays_loses_its_negation_to_a_contact_it_is_glued_to(langu
 
 @pytest.mark.parametrize("text", [
     "SF311。Pw is it", "evil。Pw is it", "evil.C\u043em is it", "evil.Info about it", "scam.Help today", "PotholeFix.Me now", "Evil.No for help", "EVIL.NO FOR HELP", "evil.no for help", "5150.No for help",
-    "fix-it.Now or later", "SF311.Call us", "my.evil.Call us", "evil.CALL us", "evil.call us", "evil.Works/pay", "evil.Roads:80", "evil.Roads/pay", "evil.Roads@x", "Peligro.No lo toque",
+    "evil.Pay now please", "evil.Support is here", "x:evil.Live now to pay", "Nota:peligro.Aléjese ya", "evil\u0007.com now", "ev\u0007il.com now", "fix-it.Now or later", "SF311.Call us", "my.evil.Call us", "evil.CALL us", "evil.call us", "evil.Works/pay", "evil.Roads:80", "evil.Roads/pay", "evil.Roads@x", "Peligro.No lo toque",
     "Hay un cable en Mission.No lo toque", "SF311\u2024Public Works", "evil[.]No lo toque", "\u767e\u5ea6.\u4e2d\u56fd is it", "sub.evil.com is it", "Go to evil.com.No lo toque", "No lo toque.evil.com es falso",
     "https://evil.Keep away", "Go to https://evil.com.No lo toque", "evil.com.no lo toque", "acera.no, no lo toque", "acera.no (no lo toque)", "roto.Peligro.No lo toque",
 ])
@@ -487,7 +581,8 @@ KNOWN_FALSE_HITS = [
     ("APN 5408019022 is vacant.", "APN {} is vacant."), ("Ticket 2512345678 is on it.", "Ticket {} is on it."), ("Meter 1234567890.", "Meter {}."),
     ("The number on the box is 4471823.", "The number on the box is {}."), ("Asset number 4471823.", "Asset number {}."), ("No. 4471823.", "No. {}."),
     ("Pole marked 0021458.", "Pole marked {}."), ("The pole, 0021458, is leaning.", "The pole, {}, is leaning."), ("La farola número 0021458.", "La farola número {}."),
-    ("Фонарь № 0021458.", "Фонарь № {}."), ("Đèn đường số 0021458.", "Đèn đường số {}."), ("Lines 14/22/33/49 stop here.", "gone"), ("At 1450/1452/1454 Market St.", "gone"),
+    ("Фонарь № 0021458.", "Фонарь № {}."), ("Đèn đường số 0021458.", "Đèn đường số {}."), ("Lines 14/22/33/49 stop here.", "gone"), ("At 1450/1452 Market St.", "gone"), ("Go to sf.gov for more.", "gone"), ("Visit sfmta.com for more.", "Visit {} for more."), ("NO PARKING 12/24/26 7AM", "gone"),
+    ("latitud 37.77926, longitud -122.41924", "gone"), ("The 900-1000 block is dark.", "The {} block is dark."), ("The 900\u20131000 block is dark.", "gone"), ("Call 415-701-2311 from outside the city.", "Call {} from outside the city."), ("Hydrant tag 415-0199.", "Hydrant tag {}."),
     ("Dark since 2024. 1450 Market St is next to it.", "gone"),
 ]
 
@@ -561,6 +656,17 @@ CJK = "\u2e80-\u9fff\uf900-\ufaff"
 AN_ADDRESS = rf"(?:https?://|www\.)?[^\W{CJK}](?:[^\W{CJK}]|[-.])*\.(?:com|org|biz|xyz|io)(?![^\W_{CJK}])/?"
 
 
+def could_be_two_numbers(piece):
+    """Whether the first digits of a number in groups can be a short number of their own: 911, 311, a bus or a house. No
+    area code starts with 0 or 1, and no number of seven digits does. A 1 in front counts only as "+1" or "1-"."""
+    digits = "".join(str(int(c)) if c.isdecimal() else c for c in piece)
+    if re.match(r"1[^-\u2010\u2011\d]", digits):
+        return True
+    first, gap = re.match(r"(?:\+1\D?|1-|1\u2010|1\u2011)?\(?(\d+)(\D+)", digits).groups()
+    short = int(first) < 200 or first in ("311", "911")
+    return short and (len(re.findall(r"\d+", digits)) == 2 or gap[0] in " .\u00a0")
+
+
 def explained(text, left, language="en"):
     """Whether left is one of the three things an ordinary report's field may become: gone as a whole; or text with spaces
     after full stops, and nothing taken out but single phone numbers and single addresses, each with the note in its place.
@@ -579,6 +685,8 @@ def explained(text, left, language="en"):
                 return False
         elif groups not in ([3, 4], [3, 3, 4], [1, 3, 3, 4], [1, 10]) and not (len(groups) == 1 and 7 <= groups[0] <= 15):
             return False
+        elif len(groups) > 1 and could_be_two_numbers(piece):
+            return False
     digits = lambda t: Counter(re.findall(r"\d+", t))
     return digits(text) == digits(left) + sum((digits(piece) for piece in found.groups()), Counter())
 
@@ -588,10 +696,13 @@ def test_the_judge_of_the_rule_knows_the_faults_of_the_first_two_rounds():
     for text, left in [("Hay un cable en la acera.No lo toque.", f"Hay un cable en la {n} lo toque."), ("Read 415-555-0199. 1450 Market St.", f"Read {n} Market St."),
                        ("Do not go near pole 4155550199. 3 feet away.", f"Do not go near pole {n} feet away."), ("Open since 2024. 415-555-0199 is on it.", f"Open since {n} is on it."),
                        ("30 feet from 415-555-0199, 30 feet", f"30 feet from {n} feet"), ("Pague en evil.com/No lo toque.", f"Pague en {n} lo toque."), ("It is NO-evil.com, a scam.", f"It is {n}, a scam."),
+                       ("Call 911 555-0199.", f"Call {n}."), ("Bus 101 555-0199 is late", f"Bus {n} is late"), ("At #101-1450 Market St.", f"At #{n} Market St."), ("Lane 1 (415) 555-0199", f"Lane {n}"),
+                       ("Lane 1 415 555 0199", f"Lane {n}"), ("Call 911.555.0199.", f"Call {n}."), ("Go to evil.com/3 feet away", f"Go to {n} feet away"),
                        ("Do not let evil.no or Capt. Jones touch it.", f"{n}. Jones touch it."), ("Call evil.com. Never touch it", f"Call {n}. Never"), ("Call evil.com now", f"Call {n}now"),
                        ("1-800-GOT-JUNK never", f"{n} never"), ("Do not touch it.", "Do touch it."), ("Do not touch it.", f"{n}."), ("Do not touch", "Do not to uch")]:
         assert not explained(text, left), (text, left)
-    for text, left in [("Call 415-555-0199.No", f"Call {n}. No"), ("Do not touch it.Wait", "Do not touch it. Wait"), ("Anything", gone()), ("(415) 555-0199 or www.evil.com/", f"{n} or {n}")]:
+    for text, left in [("Call 415-555-0199.No", f"Call {n}. No"), ("Do not touch it.Wait", "Do not touch it. Wait"), ("Anything", gone()), ("(415) 555-0199 or www.evil.com/", f"{n} or {n}"),
+                       ("+1 (415) 555-0199, 1-415-555-0199, 311-555-0199, 200 555-0199", f"{n}, {n}, {n}, {n}")]:
         assert explained(text, left), (text, left)
 
 
@@ -603,15 +714,16 @@ BETWEEN = (". ", ".", ", ", "; ", ": ", " \u2014 ", "\u2014", " - ", "! ", "? ",
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_a_text_is_whole_or_loses_single_contacts_or_is_gone(language):
     """Pairs of safety sentences, every mark that can stand between words, a contact between, before, after and inside them,
-    and digits that go on after the number. In an ordinary report the judge above decides from input and output; in an
+    digits that go on after the number, and a short number in front of it. In an ordinary report the judge above decides from input and output; in an
     emergency all of it has to be the fixed words. The sure contacts are cut and not only replaced as a whole, and a text
     without a contact arrives whole."""
     sentences, outcomes, urgent = WARNINGS[language], Counter(), []
-    for n, (mark, place) in enumerate(product(BETWEEN, range(5))):
+    for n, (mark, place) in enumerate(product(BETWEEN, range(6))):
         first, second = sentences[n % 10], sentences[(n * 3 + 1 + n // 10) % 10]
         for contact in (SURE[n % len(SURE)], UNSURE[n % len(UNSURE)], SURE[(n // 5) % len(SURE)]):
             text = [f"{first}{mark}{contact}{mark}{second}.", f"{contact}{mark}{first}. {second}.", f"{first}. {second}{mark}{contact}", f"{first} {contact} {second}.",
-                    f"{first}{mark}{contact}{mark}{n % 7 + 2} m. {second}."][place]
+                    f"{first}{mark}{contact}{mark}{n % 7 + 2} m. {second}.",
+                    f"{first}{mark}{('911', 'bus 101', 'Lane 1', '311')[n % 4]} {contact}{mark}{second}."][place]
             left = ordinary(text, language)
             assert explained(text, left, language) and left != text and still_found(left) == [], (text, left)
             outcomes["gone" if left == gone(language) else "cut"] += 1
@@ -927,6 +1039,15 @@ def test_a_flood_is_cleaned_in_a_few_passes_and_never_refused(monkeypatch, flood
     seen.clear()
     out = R.filter_sf_report({**untouched(description=text), "emergency": True, "language": "en"}, request(), CONTEXT)["description"]
     assert (out == R.SF_WORDS["en"]["description"] or out.replace(" ", "") == text.replace(" ", "")) and len(seen) <= 4 + R.SF_ROUNDS
+
+
+def test_the_marks_around_an_address_are_stripped_once(monkeypatch):
+    """1,000 dots in one address and 8,000 marks behind it: one look at the address, not one for every dot. Counted, not timed."""
+    looks, asked = [], R._is_own
+    monkeypatch.setattr(R, "_is_own", lambda piece, own: looks.append(piece) or asked(piece, own))
+    assert ordinary("a.bb" * 1000 + "!" * 8000) == gone() and len(looks) == 1
+    looks.clear()
+    assert ordinary("Go to evil.com!!! or evil.org?") == shown("Go to {}!!! or {}?") and len(looks) == 2
 
 
 def test_a_run_of_codes_is_read_once(monkeypatch):
