@@ -241,7 +241,7 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 ## Since v2.0
 v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request, which contains #323, and after it the one that brings the server fixes for #302, #315, #322 and #328, called "the server fixes" below. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
 
-**Only some of the changes to the app's screens listed here have been seen on a device,** and only on the iPhone Simulator (#332): the Call 911 card and the late 911 alert ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)), Los Angeles and San Diego without *Write my report*, and on the map, taps on pins and the cards of demo reports. The rest rests on tests and reviews. What a screen reader says hasn't been checked.
+**Only some of the changes to the app's screens listed here have been seen on a device,** and only on the iPhone Simulator (#332): the Call 911 card and the late 911 alert, taps on map pins and the cards of demo reports ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)), and Los Angeles and San Diego without *Write my report*. The rest rests on tests and reviews. Two things are still open: whether a bubble shows over a tapped pin, because each one was behind its card, and what a screen reader says.
 
 **The report writer's default model is still Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`).
 
