@@ -97,7 +97,7 @@ The other known gaps are in [SECURITY.md](../SECURITY.md#not-protected-yet).
 3. **Check it.** `/health` should show `ens2-siglip2-dinov2-s13` and `geo-boundaries-v1`. Then compare with the [rollback triggers](RELEASE.md#rollback-triggers).
 4. **Or go back to the Mac,** with the tunnel command. The app's API address is fixed when its bundle is built (`docs/PHONE_RUN.md:38`), so use a hostname you own and can point at either machine, and put it in `API_HOSTS` on both.
 
-The map is separate, so rolling back the API changes nothing on it. But an API from before #251 has no map routes, and the map takes writes only from the API: with an older one, nobody can add to the map.
+The map is separate, so rolling back the API changes nothing on it. But an API from before #251 has no map routes, and the map takes writes only from the API: with an older one, nobody can add to the map. [CHECK 2]
 
 ## Pages to check
 The names are examples from memory, not recommendations. None of these pages was opened for this guide.

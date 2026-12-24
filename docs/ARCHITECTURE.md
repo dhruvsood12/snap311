@@ -24,7 +24,7 @@ The JSON schemas in [contracts](../contracts/README.md) define the messages betw
 5. **Report.** `/report` resolves the city again from the point. In San Francisco it calls Claude, which returns the report, an English copy, a second opinion on the category and an emergency flag. The agency name is copied from the category list, never taken from Claude, and the answer names the Claude model that wrote it. Anywhere else it answers "not yet available" before it calls Claude or a city.
    - An answer that flags a danger always shows the Call 911 card while that photo's result is open, even if the resident has since opened the category list, chosen another category or retried the check ([#304](https://github.com/dhruvsood12/snap311/issues/304)). If the result isn't on screen when the warning arrives, the phone's own alert gives it instead ([lateWarning.ts](../mobile/src/lateWarning.ts)). A warning can still be missed if Fixline is closed or in the background ([STATUS](STATUS.md#known-limitations)).
 6. **Filing.** The resident copies the text and opens the city's site. No code in this repository sends a report to a city.
-7. **Map.** Add to map comes after a written report, but never for an emergency, an encampment or something that isn't a city issue. The save, and any +1, goes to `/map/save` or `/map/confirm`, and only the server can write to Convex.
+7. **Map.** Add to map comes after a written report, but never for an emergency, an encampment or something that isn't a city issue. The save, and any +1, goes to `/map/save` or `/map/confirm`, and only the server can write to Convex. [CHECK 2]
 
 ## Three cities, three sources
 | City | Open reports come from | Usual fix time comes from |

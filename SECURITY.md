@@ -21,7 +21,7 @@ Please don't:
 ## Not protected yet
 These are known and open. A new way to use one of them is still worth reporting.
 
-- **A script can still add false pins through our server.** There is no sign-in. Since FILL (date) the live map takes writes only from our server, which holds the map's key ([#251](https://github.com/dhruvsood12/snap311/issues/251)). So the map's own address isn't enough any more, and another website's page can't make a visitor's browser write to it. [CHECK 2 and 3] But a program that can reach the server can call it directly.
+- **A script can still add false pins through our server.** There is no sign-in. Since FILL (date) the live map takes writes only from our server, which holds the map's key ([#251](https://github.com/dhruvsood12/snap311/issues/251)). [CHECK 2 and 3] So the map's own address isn't enough any more, and another website's page can't make a visitor's browser write to it. But a program that can reach the server can call it directly.
   - **How much it can do:** one caller can add up to 100 pins and 200 "+1"s a day. All callers together can add 1,000 pins and 2,000 "+1"s a day. The counts start again when the server restarts ([serve/README.md](serve/README.md), Live-map writes).
   - **It can also lock people out.** Someone with many addresses can use up the limit for everyone, and then nobody can add to the map until it clears. The map stays readable.
   - **What it can't do:** read a stored address, note or photo, because the map doesn't keep them.

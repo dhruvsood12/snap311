@@ -75,7 +75,7 @@ Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on 
   - Deployed from `5637288`: functions ready at 09:17:42Z, backfill at 09:18:05Z, `RETENTION_ENABLED` set to true at 09:18:21Z. The map hides entries older than 90 days, and the daily job deletes them within about a day after that.
   - The lead's read-only checks after the deploy: `listRecent` returned 7 and `clusters` 5, summing to 7. Both return public keys only (`authority_group`, `category`, `confirmations`, `day`, `jurisdiction`, `lat`, `lng`, `place`). The 7 stored rows have 0 with an address, 0 with `title_en`, 0 unrounded and 0 encampment.
   - #238 (merged, `c328976`) is the in-app policy swap, so the policy text describes the deployed functions.
-  - Still open: the coarse place name on rows and pins (row 18, #306). The server, the map and the app can carry one, but no report added in the app has one yet. That now waits for a faster lookup or a longer limit, a new yes from Dhruv, and the sentence about it in the privacy policy (`docs/DECISIONS.md`, 2026-12-24).
+  - Still open: the coarse place name on rows and pins (row 18, #306). The server, the map and the app can carry one [CHECK deploy], but no report added in the app has one yet. That now waits for a faster lookup or a longer limit, a new yes from Dhruv, and the sentence about it in the privacy policy (`docs/DECISIONS.md`, 2026-12-24).
 
 ### Also merged since the milestone began
 - #260 (`cb582f7`): the v2.0 release polish (SD phone, no-check line, report promises, v2.0.0 and the Fixline name).
@@ -718,7 +718,7 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 are open.
 
 ## Known accessibility gaps
 **The redesigned app, reviewed on 2026-12-23.** A fresh agent read the code of `main` at `eb78037` (`docs/evidence/a11y/review-2026-12-23/`). No simulator or phone was used. It found four WCAG 2.1 AA blockers, 12 things to fix and 12 minor ones. Contrast, target size, labels and most focus moves and announcements are sound in the code. The blockers:
-- Without seeing the map, nobody can tell where a report added in the app is (1.1.1, 1.3.1): #306. The map can carry the name of the area near a report, but the lookup for San Francisco was too slow on Dec 24, and only San Francisco reports can be added (`docs/DECISIONS.md`, 2026-12-24).
+- Without seeing the map, nobody can tell where a report added in the app is (1.1.1, 1.3.1): #306. The map can carry the name of the area near a report [CHECK deploy], but the lookup for San Francisco was too slow on Dec 24, and only San Francisco reports can be added (`docs/DECISIONS.md`, 2026-12-24).
 - Map pins on iPhone have no name for VoiceOver (4.1.2, 1.1.1): #307. #318 gives each pin its name in the code. What VoiceOver says needs a real phone (#271).
 - At 200% text in landscape, a place card's details and buttons can't be reached, and the list and the "couldn't load" screen lose content (1.4.4, 1.4.10): #307 and #219. #318 makes the room, by sums and app tests; no device has shown it. In landscape an open key still takes the whole screen at 200% until Hide key (#219).
 - A translated report has no language mark on Android in Expo Go (3.1.2). Dhruv accepted this on 2026-12-05. It needs an Android build.
