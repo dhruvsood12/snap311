@@ -68,11 +68,11 @@
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/08-map-card-dark.png">
-    <img src="docs/media/08-map-card-light.png" width="360" alt="The live map's summary card for San Francisco, without the map. It reads 7 reports in 5 places, with the key open: Streets and sidewalks 3, Traffic and parking 2, Water and sewer 0, Cleanliness 1, Other 1. A note says the number on a pin is the reports within 160 m, and a ring groups nearby places.">
+    <img src="docs/media/08-map-card-light.png" width="360" alt="The live map's summary card for San Francisco, without the map. It reads 7 demo reports in 5 places. The key is open and says that demo reports are made up to show how the map works. It counts Streets and sidewalks 3, Traffic and parking 2, Water and sewer 0, Cleanliness 1, Other 1. A note says the number on a pin is the reports within 160 m, and a ring groups nearby places.">
   </picture>
 </p>
 
-*The first welcome card, the San Francisco result at the largest accessibility text size, and the live map's summary card. The map's reports are seeded demo data.*
+*The first welcome card, the San Francisco result at the largest accessibility text size, and the live map's summary card. The map's 7 reports are made up, as the card says.*
 </details>
 
 ## Headline numbers
