@@ -59,7 +59,7 @@ def test_loopback_env_moves_every_outbound_setting_to_loopback_and_drops_proxies
     assert env["PATH"] == "/usr/bin" and env["NO_PROXY"] == env["no_proxy"] == "*"
     assert env["SNAP311_ENV"] == api_harness.NO_DOTENV and not Path(api_harness.NO_DOTENV).exists()
     names = set(env)
-    assert names == {"PATH", "NO_PROXY", "no_proxy", "SNAP311_ENV", "PYTHONDONTWRITEBYTECODE", *api_harness.OUTBOUND}
+    assert names == {"PATH", "NO_PROXY", "no_proxy", "SNAP311_ENV", "CLASSIFIER", "PYTHONDONTWRITEBYTECODE", *api_harness.OUTBOUND}
     api_harness.assert_loopback(env)
     shown = (repr(env), str(env))
     assert all("values hidden" in text and "/usr/bin" not in text for text in shown)

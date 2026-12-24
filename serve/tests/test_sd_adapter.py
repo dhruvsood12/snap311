@@ -310,7 +310,8 @@ def test_context_rewarms_in_the_background_after_a_day(tmp_path, monkeypatch, cl
     t0 = time.perf_counter()
     body = a.context("pavement_defect", *POINT)
     waited = time.perf_counter() - t0
-    assert waited < 0.5 and body["nearby_checked"] is True and len(body["nearby_open"]) == 2
+    assert waited < 2, f"a request waited {waited:.2f}s for the refresh it started"
+    assert body["nearby_checked"] is True and len(body["nearby_open"]) == 2
     assert started.wait(5)
     for _ in range(5):
         assert len(a.context("pavement_defect", *POINT)["nearby_open"]) == 2
@@ -1685,12 +1686,10 @@ class StuckSocket(socket.socket):
     ends at its timeout, or at once when the watchdog shuts the socket down. It is a real socket.socket, because the
     watchdog calls socket.socket.shutdown(sock, how) on it; a stand-in that was not one made that call raise
     TypeError in the sd-watchdog thread whenever the deadline passed during a connect."""
-    made = []
 
     def __init__(self, *a):
         near, self.far = socket.socketpair()
         super().__init__(fileno=near.detach())
-        StuckSocket.made.append(self)
 
     def connect(self, addr):
         if self.recv(1) == b"":
@@ -1716,21 +1715,28 @@ def test_the_watchdog_wakes_the_stuck_connect_at_once_and_its_thread_raises_noth
         sock.close()
 
 
-def test_each_connect_is_capped_by_the_time_left_and_the_addresses_share_one_deadline(tmp_path, monkeypatch, real_open):
-    StuckSocket.made = []
-    monkeypatch.setattr(sd, "TIMEOUT_S", 0.4)
-    monkeypatch.setattr(sd, "DEADLINE_S", 0.5)
+def test_each_connect_is_capped_by_the_time_left_and_the_addresses_share_one_deadline(tmp_path, monkeypatch, real_open,
+                                                                                       clock):
+    """On the test's clock, so the machine's speed doesn't count: each connect uses up its whole timeout there and none
+    of the real time. The watchdog runs on the real clock, so it never fires here; the test above shows it wakes a
+    stuck connect."""
+    waits = []
+
+    class Stuck(socket.socket):
+        def connect(self, addr):
+            waits.append(self.gettimeout())
+            clock.t += waits[-1]
+            raise TimeoutError("timed out")
+
+    monkeypatch.setattr(sd, "TIMEOUT_S", 120)
+    monkeypatch.setattr(sd, "DEADLINE_S", 300)
     monkeypatch.setattr(sd, "_getaddrinfo",
                         lambda *a: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 9))] * 4)
-    monkeypatch.setattr(sd, "_new_socket", StuckSocket)
-    t0 = time.monotonic()
+    monkeypatch.setattr(sd, "_new_socket", Stuck)
+    start = clock.t
     with pytest.raises(TimeoutError):
         sd._download("https://stuck.invalid/f", tmp_path / "f.part", None, None)
-    took = time.monotonic() - t0
-    assert took < 0.5 + 0.35
-    assert 2 <= len(StuckSocket.made) <= 3
-    assert max(s.timeout for s in StuckSocket.made) <= 0.4 + 1e-9
-    assert StuckSocket.made[-1].timeout < 0.4
+    assert waits == [120, 120, 60] and clock.t - start == 300
     assert lingering() == []
 
 

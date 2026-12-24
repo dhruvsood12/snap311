@@ -122,6 +122,10 @@ async function summaryHost(fontScale) {
     legendLabel: texts.legendLabel,
     floorCount: texts.floorCount,
     AT_LEAST: texts.AT_LEAST,
+    reportTally: texts.reportTally,
+    demoShareText: texts.demoShareText,
+    totalsNoun: texts.totalsNoun,
+    demoKeyText: texts.demoKeyText,
     Icon: 'Icon',
     Text: 'Text',
     View: 'View',
@@ -429,18 +433,14 @@ test('below STACK_SCALE, with a place card open, Show key keeps the totals and t
         live.press('Show key');
         live.press('Close');
         assert.equal(live.idOf('Close'), null, `${at}: the card closed`);
-        const full = view.heights.at(-1);
-        assert.equal(full, Math.min(view.closed + 10 + key, layout.summaryMax(view.above, view.top, view.closed)), `${at}: with the card closed the key takes its full height again`);
+        assert.equal(view.heights.at(-1), Math.min(view.closed + 10 + key, layout.summaryMax(view.above, view.top, view.closed)), `${at}: with the card closed the key takes its full height again`);
         assert.equal(element(summaryOf(live.html()), 'Hide key')?.expanded, 'true', at);
         live.press(pin);
         summary = summaryOf(live.html());
-        if (view.top + 4 + full + 8 <= view.cardLine) {
-          assert.deepEqual(labels(summary), ['Show places as a list', 'Hide key', ...CHIPS], `${at}: a key already open that fits above the card stays open with it`);
-          assert.equal(summaryCap(summary), String(layout.roomAboveCard(view.above, view.top)), `${at}: held to the room above the card`);
-        } else {
-          assert.deepEqual(labels(summary), ['Show places as a list'], `${at}: a key already open that does not fit still collapses the summary to its header, as before`);
-          assert.equal(summaryCap(summary), String(layout.summaryMax(view.above, view.top, view.closed)), `${at}: and the header is never held to the room above the card`);
-        }
+        assert.equal(shownText(summary), 'San Francisco List 7 reports in 4 places Show key', `${at}: a key already open folds when a card opens, whether or not it fits above the card (#335)`);
+        assert.equal(element(summary, 'Show key')?.expanded, 'false', at);
+        assert.equal(summaryCap(summary), null, `${at}: a folded summary needs no cap`);
+        assert.equal(live.idOf('Show key'), toggle, `${at}: on the same element`);
         live.press('Close');
       });
     }

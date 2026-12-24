@@ -3,6 +3,7 @@ server fills `filing` from the pack, the v2 prompt shows the model no web addres
 and contact_tokens fails the report closed on anything URL-like or phone-like in the model's free
 text. Every string from the three coordinator reviews of the earlier gate is here and fails closed.
 Stub client only; no network, no data/."""
+import functools
 import hashlib
 import itertools
 import json
@@ -320,8 +321,7 @@ def test_the_gate_is_fast_on_ten_kilobyte_adversarial_text(text):
     assert len(text.encode("utf-8")) >= 9000
     R.contact_tokens("warm up evil.com 213-555-0199", LA)
     for name, call in (("gate", lambda t: R.contact_tokens(t, LA)), ("redact", R.redact_contacts)):
-        best = min(_timed(lambda: call(text)) for _ in range(3))
-        base = plain_base(call, len(text))
+        best, base = beside_plain(call, len(text), text)
         assert best < FLOOD_MULTIPLE * base, f"{name} {best * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
 
 
@@ -860,10 +860,13 @@ def test_a_vanity_tail_needs_a_capital_and_a_street_is_no_vanity():
         assert R.REDACTED in R.redact_contacts(text) and R.contact_tokens(text, LA)["phones"], text
 
 
-CAPS_MULTIPLE = 5
+CAPS_MULTIPLE = 3.5
 
 
 def test_the_gate_is_fast_at_the_request_caps():
+    """CAPS_MULTIPLE is set to catch a quadratic street-ending search in _phone_spans: one that searches all the text
+    before each digit run, on every run and not only before an ordinal ending, takes about 4 times plain text here, and
+    clean code about 2. The same search kept behind the ordinal check never runs on these inputs."""
     import serve.app as appmod
     note = ("1234567 x " * 60)[:500]
     req = request(note=note, location={"lat": 34.05223, "lng": -118.24368, "address": ""})
@@ -886,6 +889,45 @@ def test_the_gate_is_fast_at_the_request_caps():
                         (lambda: R.build_prompt_v2(req, None, LA), lambda: R.build_prompt_v2(plain_req, None, LA))):
         best, base = in_turn(7, call, plain)
         assert best < CAPS_MULTIPLE * max(base, 0.002), f"{best * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
+
+
+class CountedRe:
+    """The re module, adding up in read the characters its functions are handed."""
+    TEXT_AT = {"search": 1, "match": 1, "fullmatch": 1, "findall": 1, "finditer": 1, "split": 1, "sub": 2, "subn": 2}
+
+    def __init__(self):
+        self.read = 0
+
+    def __getattr__(self, name):
+        real, at = getattr(re, name), self.TEXT_AT.get(name)
+        if at is None:
+            return real
+
+        def counted(*args, **kwargs):
+            self.read += len(args[at])
+            return real(*args, **kwargs)
+        return counted
+
+
+READ_BOUND = 10
+
+
+def test_the_gate_never_searches_the_text_from_its_start_for_each_number(monkeypatch):
+    """Counted, not timed, so it says the same on any machine: the characters one call hands to re.search and the re
+    module's other functions, on phone numbers at the request caps, each before an ordinal ending ("1234567 61st"), the
+    only case in which _phone_spans looks for a street. Clean code hands them under two for each one of the text.
+    A street search that reads the text from its start, behind the ordinal check or on every run, hands them hundreds.
+    It can't see a compiled pattern's own methods, a slice or a loop, nor how long anything takes: the timed tests are
+    there for those."""
+    text = "1234567 61st " * 1261
+    assert R.contact_tokens(text, LA)["phones"] == ["1234567"] * 1261
+    counted = CountedRe()
+    monkeypatch.setattr(R, "re", counted)
+    for name, call in (("gate", lambda: R.contact_tokens(text, LA)), ("note", lambda: R.redact_contacts(text)),
+                       ("address", lambda: R.redact_contacts(text, address=True))):
+        counted.read = 0
+        call()
+        assert 0 < counted.read <= READ_BOUND * len(text), f"{name}: {counted.read / len(text):.1f} for each character"
 
 
 DOT_FORMS = [0xa78f, 0x16eb, 0x2e31, 0x1427, 0x2981, 0x2e30, 0xa4f8, 0xb7, 0x2027, 0x30fb, 0x2e33, 0x701, 0x702, 0xa60e, 0x2e3c,
@@ -1524,8 +1566,10 @@ SPOKEN_DOT_MULTIPLE = 6
 SPOKEN_DOT_LARGE_MULTIPLE = 8
 BUSTING_MULTIPLE = 12
 FLOOD_MULTIPLE = 5
+GAP_FLOOD_MULTIPLE = 6
 BUSTING_LARGE_MULTIPLE = 12
-PLAIN_GROWTH_LIMIT = 25
+PLAIN_GROWTH_LIMIT = 35
+PLAIN_GROWTH_LIMIT_10_KB = 25
 
 
 def test_the_plain_text_reaches_none_of_the_paths_the_floods_slow_down(monkeypatch):
@@ -1548,20 +1592,18 @@ def in_turn(rounds, *calls):
     return [min(of_one_call) for of_one_call in zip(*costs)]
 
 
-def plain_cost(call, chars):
-    """The CPU time call takes on plain ASCII report text of the same size, the least of 3 runs, measured in the same
-    run as the flood it is compared with, so the budget follows the speed of the machine (issue #239)."""
-    text = flood(PLAIN_REPORT_TEXT, chars)
-    return min(_timed(lambda: call(text)) for _ in range(3))
-
-
-def plain_base(call, chars):
-    """plain_cost of chars, with a 2 ms floor, to compare a flood with. Plain text a tenth of that size is timed too:
-    a gate that is quadratic on every input slows the baseline as much as the flood, and only the growth shows it."""
-    tenth, full = plain_cost(call, chars // 10), plain_cost(call, chars)
-    assert full < PLAIN_GROWTH_LIMIT * max(tenth, 0.0002), (
+def beside_plain(call, chars, *texts, rounds=5):
+    """The least CPU time call takes on each text, then on plain text of chars characters with a 2 ms floor, all in
+    turn, so the budget follows the speed of the machine (issue #239). Plain text a tenth of that size takes its turn
+    too: a gate that is quadratic on every input slows the baseline as much as a flood, and only the growth shows it.
+    Linear text grows about 10 times. A search of all the text before each word grows it about 60 times from 5 to 50 KB,
+    but only about 27 times from 1 to 10 KB, so the smaller size has the lower limit."""
+    limit = PLAIN_GROWTH_LIMIT if chars >= 50_000 else PLAIN_GROWTH_LIMIT_10_KB
+    plain = flood(PLAIN_REPORT_TEXT, chars), flood(PLAIN_REPORT_TEXT, chars // 10)
+    *costs, full, tenth = in_turn(rounds, *[functools.partial(call, text) for text in (*texts, *plain)])
+    assert full < limit * max(tenth, 0.0002), (
         f"plain text of {chars} characters {full * 1000:.1f} ms against a tenth of it {tenth * 1000:.1f} ms")
-    return max(full, 0.002)
+    return *costs, max(full, 0.002)
 
 
 @pytest.mark.parametrize("unit", CJK_DOT_FLOODS)
@@ -1807,12 +1849,10 @@ def test_a_whitespace_flood_after_a_label_stays_inside_the_budget(label, call):
     check = (lambda text: R.contact_tokens(text, LA)) if call == "contact_tokens" else (
         lambda text: R.redact_contacts(text, address=True))
     check("warm up evil.com 213-555-0199")
-    single = min(_timed(lambda: check(label + " " * 10_000 + "x 1")) for _ in range(2))
-    repeated = min(_timed(lambda: check(((label + " " * 200) * 60)[:12_000] + "x 1")) for _ in range(2))
-    base = plain_base(check, len(label) + 10_003)
+    single, repeated, base = beside_plain(check, 10_000, label + " " * 10_000 + "x 1",
+                                          ((label + " " * 200) * 60)[:12_000] + "x 1", rounds=3)
     assert single < FLOOD_MULTIPLE * base, (
         f"{label!r} and 10,000 spaces: {single * 1000:.1f} ms against plain text {base * 1000:.1f} ms")
-    base = plain_base(check, 12_003)
     assert repeated < FLOOD_MULTIPLE * base, (
         f"{label!r} repeated with 200 spaces: {repeated * 1000:.1f} ms against plain text {base * 1000:.1f} ms")
 
@@ -1961,18 +2001,13 @@ GAP_FLOOD_UNITS = ["poste de ", "Poles 4471823 and ", "4471823\u53f7", "34.0522 
 @pytest.mark.parametrize("unit", GAP_FLOOD_UNITS)
 def test_a_round_eleven_flood_stays_linear_and_inside_the_budget(unit):
     R.contact_tokens("warm up evil.com 213-555-0199", LA)
-    small = min(_timed(lambda: R.contact_tokens(flood(unit, 5_000), LA)) for _ in range(3))
-    ten = min(_timed(lambda: R.contact_tokens(flood(unit, 10_000), LA)) for _ in range(3))
-    large = min(_timed(lambda: R.contact_tokens(flood(unit, 50_000), LA)) for _ in range(2))
-    noted_small = min(_timed(lambda: R.redact_contacts(flood(unit, 5_000))) for _ in range(3))
-    noted = min(_timed(lambda: R.redact_contacts(flood(unit, 50_000))) for _ in range(2))
     gate = lambda text: R.contact_tokens(text, LA)
-    base = plain_base(gate, 10_000)
-    assert ten < FLOOD_MULTIPLE * base, f"10 KB {ten * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
-    base = plain_base(gate, 50_000)
-    assert large < FLOOD_MULTIPLE * base, f"50 KB {large * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
-    base = plain_base(R.redact_contacts, 50_000)
-    assert noted < FLOOD_MULTIPLE * base, f"note {noted * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
+    ten, base = beside_plain(gate, 10_000, flood(unit, 10_000))
+    assert ten < GAP_FLOOD_MULTIPLE * base, f"10 KB {ten * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
+    large, small, base = beside_plain(gate, 50_000, flood(unit, 50_000), flood(unit, 5_000), rounds=3)
+    assert large < GAP_FLOOD_MULTIPLE * base, f"50 KB {large * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
+    noted, noted_small, base = beside_plain(R.redact_contacts, 50_000, flood(unit, 50_000), flood(unit, 5_000), rounds=3)
+    assert noted < GAP_FLOOD_MULTIPLE * base, f"note {noted * 1000:.1f} ms against plain text {base * 1000:.1f} ms"
     assert large < 40 * max(small, 0.002), f"50 KB {large * 1000:.1f} ms against 5 KB {small * 1000:.1f} ms"
     assert noted < 40 * max(noted_small, 0.002), (
         f"note of 50 KB {noted * 1000:.1f} ms against 5 KB {noted_small * 1000:.1f} ms")

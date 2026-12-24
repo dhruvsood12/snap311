@@ -41,7 +41,7 @@ What ships:
 ## Pre-deploy
 - [x] **CI is green on the release commit.**
   `gh run list -R dhruvsood12/snap311 --branch main --limit 5` gives `2ad1610 completed success` (run 48764084317). `0d72088`, `75626d3`, `4015a8d` and `7d6177b` succeeded before it. Every push to `main` in round F, #122 to #134, succeeded.
-  - **For every release after v2.0:** CI no longer runs on `main` after a merge (`docs/DECISIONS.md`, 2026-12-23). Before each release tag, someone starts one run on `main` by hand: `gh workflow run ci.yml -R dhruvsood12/snap311 --ref main`. The tag waits until that run is green on the commit to be tagged: `gh run list -R dhruvsood12/snap311 --workflow ci.yml --branch main --event workflow_dispatch --limit 1`. The README's badge shows the latest run on `main`, so it then speaks for the release.
+  - **For every release after v2.0:** CI no longer runs on `main` after a merge (`docs/DECISIONS.md`, 2026-12-23). Before each release tag, someone starts one run on `main` by hand: `gh workflow run ci.yml -R dhruvsood12/snap311 --ref main`. The tag waits until that run is green on the commit to be tagged: `gh run list -R dhruvsood12/snap311 --workflow ci.yml --branch main --event workflow_dispatch --limit 1 --json headSha,status,conclusion`. Its `headSha` has to be that commit. The README's badge shows the latest run on `main`, so it then speaks for the release.
 - [x] **The full local suite passes on the release commit.**
   `scripts/check_all.sh --no-cache` in a fresh detached worktree at `2ad1610` gives `RESULT: PASS`:
   - verify_data found 0 failures;
@@ -241,9 +241,9 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then the live map's pull request, which contains #323 and has been live since FILL (date). None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request, which contains #323 and has been live since FILL (date), and after it the one that brings the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
 
-**No phone or simulator has shown the changes to the app's screens listed here.** They rest on tests, reviews and, for the map pins, the map library's source.
+**Only some of the changes to the app's screens listed here have been seen on a device,** and only on the iPhone Simulator (#332): the Call 911 card and the late 911 alert, taps on map pins and the cards of demo reports ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)), and Los Angeles and San Diego without *Write my report*. The rest rests on tests and reviews. Two things are still open: whether a bubble shows over a tapped pin, because each one was behind its card, and what a screen reader says.
 
 **The report writer's default model is still Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`).
 
@@ -257,11 +257,13 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
   - pins have a name for screen readers on iPhone;
   - the list says how long ago a report was added;
   - at the largest text, a place card's details and buttons can be reached again (#307).
+  - **After #318: opening a place card folds an open key (#335),** so the map stays visible above the card, and the key comes back when the card closes. Before, the card hid the whole map. It's fixed in code, and not seen on a device yet. On a phone as small as 360 x 640 the card may still cover the map.
+  - **Still open:** a place's own pin is usually hidden behind its card (#336).
 - **Report and Result.** #330: Back closes an open category list and keeps the written report. Screen readers now hear why a report failed. Long language names no longer break inside a word.
 - **San Francisco's reports.** #295: the prompt no longer tells Claude to turn down problems on private property. No evaluation has tested that on Claude Opus 5.5.
 - **The privacy policy.**
   - #289: it says how long Anthropic usually keeps what a report sends it.
-  - #312: it no longer says that our server keeps nothing. The server keeps IP addresses for about a day.
+  - #312: it no longer says that our server keeps nothing. The server keeps IP addresses in memory for about a day, and longer on a quiet server.
   - #283: it drops a caveat about Expo Go that v2.0's device pass made unnecessary.
   - The live map's pull request: it lists every kind of address lookup that the app sends to Apple or Google (#226).
 - **From January 1, 2027, no check for existing reports in Los Angeles** until the city publishes its 2027 dataset and Fixline has it. The app says that it couldn't check (#240).
@@ -274,16 +276,18 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
 - **A repeated Add to map or +1 counts once,** so a retry after a lost connection can't add a second pin.
 - **An older copy of the app can't add to the map any more.** It says that the map can't take the report.
 - **An entry can name the area it is near (#306, #320),** for people who can't see the map. It is on for San Diego only. Only San Francisco reports can be added to the map, so no new report gets a name, and #306 isn't in v2.0.1.
+- **The map marks its 7 demo reports (#333).** Their cards say that Fixline made them up, and the list, the pin names and the totals call them demo reports. A demo never shares a pin with a real report, and its card has no +1 and no *Report it too*. The iPhone Simulator has shown it, with made-up places (#332). The live map has it since FILL (date): FILL (whether all 7 came back marked demo).
 - **For whoever runs the server:** set `MAP_CONVEX_URL` and `MAP_WRITE_KEY`, or Add to map and +1 answer 503. `npm run seed:clear` no longer deletes the map's demo reports (#296).
 
 ### For whoever runs the server
 - **You may have to change a setting.**
+  - The server fixes: the API doesn't start until `CLASSIFIER` names what answers `/classify`: `model`, or `stub` for made-up answers in development (#315). Without the setting it used to start and make its answers up. A setup with `CLASSIFIER=model` is unchanged. `.env.example` now leaves the setting empty.
   - #327: the API answers only to `localhost`, an IP address or a name in `API_HOSTS`. Behind a tunnel, or anywhere people reach it by a public name, set `API_HOSTS`, or their requests are refused with a 421 ([serve/README.md](../serve/README.md)).
   - #297: the live map moved to a new address on Dec 23, and the old one has since been deleted. A copy of the app that still names the old one can't load the map.
 - **Privacy.**
-  - #320: the server no longer keeps the web addresses of its latest city queries in memory. They held the exact location. One rare gap is left (#328).
+  - #320: the server no longer keeps the web addresses of its latest city queries in memory. They held the exact location. The server fixes close the one rare gap that was left. They also keep single words of a note, an address or Claude's answer from staying in memory once the report is done (#328).
   - #303: without the boundary file, no Los Angeles or San Diego point goes to San Francisco's data service (#222).
-- **Other websites.** #303 and #327: a web page on another site can't read the API's answers or ask it for a report (#253, #324). It can still make a visitor's browser run `/classify` (#322).
+- **Other websites.** #303 and #327: a web page on another site can't read the API's answers or ask it for a report (#253, #324). The server fixes: the API refuses any request that a browser says came from another website, with a 403 on every path, so such a page can't make a visitor's browser run `/classify` either (#322). On an `http` address other than the computer's own, a page can still make it ask `/context` or `/jurisdiction`, without reading the answer ([SECURITY.md](../SECURITY.md#not-protected-yet)). A link on a web page to `/health` or `/docs` gets the 403 too. Typing the address works.
 - **Limits.**
   - #275: one client can ask `/report` for 10 answers a minute by default, counted before the request is read.
   - #303: with `TRUST_CF_CONNECTING_IP=1`, that limit counts callers by Cloudflare's header, as the report budget already did (#276). Each endpoint keeps its own store of callers.
@@ -291,6 +295,7 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
 - **Claude's settings and answers.**
   - #291: `REPORT_EFFORT` sets Claude's effort. With a value it doesn't know, `/report` answers 503 and `/health` says `report_ready: false`. An answer that stopped early is refused, even if it reads like a whole report.
   - #300: the report is read from the last text block of Claude's answer, so an unfinished block before it no longer loses the report.
+  - The server fixes: a malformed model name in Claude's answer gives the usual 503, not a 500 (#302).
 - **The San Diego download.** #272: it doesn't read the body of a redirect. #298: it refuses a redirect whose port can't be read.
 - **The API's documentation pages.** #303: they are off unless `API_DOCS=1` (#254).
 - **Hosting.** #314: [HOSTING.md](HOSTING.md) says where the API could run and what has to change first. Nothing is hosted.
@@ -306,6 +311,8 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
   - #282 removes one Mac's home folder from paths in the repo, and adds a test that keeps it out.
   - #298: a city pack whose content changes needs a new version number.
   - #330 also fixes a privacy test from #320 that could fail at random.
+  - The server fixes' pull request gives the tests that wait or measure time more room, so that a slow machine alone doesn't fail them. Some check an order, or count what a search reads, instead of timing it.
+- **CI** runs on pull requests, and on `main` only when someone starts it by hand (`docs/DECISIONS.md`, 2026-12-23). [CONTRIBUTING](../CONTRIBUTING.md#merge-checklist-every-pr-before-merging) says what that asks of a merge.
 - **Docs and evidence.**
   - #290 rebuilds the README, adds [ARCHITECTURE.md](ARCHITECTURE.md) and [SECURITY.md](../SECURITY.md), and checks every relative link in CI.
   - #286 re-records the README demo on v2.0.

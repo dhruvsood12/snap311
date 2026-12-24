@@ -4,7 +4,7 @@ const EARTH_RADIUS_M = 6_371_000;
 
 type Point = { lat: number; lng: number };
 
-type Report = Point & { category: string };
+type Report = Point & { category: string; demo?: unknown };
 type Anchor = Report & { _id: string };
 
 type Cluster = Point & { id: string; latest: Report };
@@ -51,7 +51,10 @@ export function followOpened<O extends { id: string; report: Anchor }>(
 export function clusterHolding<T extends Cluster>(report: Report, clusters: readonly T[]): T | null {
   return (
     clusters.find(
-      (cluster) => cluster.latest.category === report.category && distanceM(cluster, report) <= CLUSTER_RADIUS_M,
+      (cluster) =>
+        cluster.latest.category === report.category &&
+        (cluster.latest.demo === true) === (report.demo === true) &&
+        distanceM(cluster, report) <= CLUSTER_RADIUS_M,
     ) ?? null
   );
 }

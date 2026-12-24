@@ -23,7 +23,7 @@ export const PRIVACY_UPDATED = 'Last updated: December 24, 2026';
 
 export const TERMS_UPDATED = 'Last updated: December 21, 2026';
 
-export const MAP_BACKEND_DESCRIBED = '213eaa4';
+export const MAP_BACKEND_DESCRIBED = '6f2f47f';
 
 export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
   id: 'live-map',
@@ -45,7 +45,7 @@ export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
     'It does not store your photo, your note, the report text, the street address or anything that names you.',
     "When you tap +1 this report, the map service adds one to that entry's count. It does not record who tapped.",
     "For about a day, the map service also keeps a short record of each Add to map and +1, so that a repeated request isn't counted twice. The record has a random number, the map entry and, for a +1, the new count. It doesn't say who tapped.",
-    'Anyone can see the map. The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added, the +1 count and, if one was found, the name of the area near it.',
+    'Anyone can see the map. The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added, the +1 count and, if one was found, the name of the area near it. Entries we made up to show how the map works are marked as demo.',
     "The app doesn't offer to add encampment reports to the map, and the map service refuses them.",
     "Map entries are hidden from the map after 90 days and deleted within about a day after that. To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address. An entry doesn't say who added it.",
   ],

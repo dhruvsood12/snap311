@@ -101,9 +101,11 @@ export function mapLayout(m: {
   cardOpen: boolean;
   list: boolean;
   fits?: number;
+  folded?: boolean;
 }): MapLayout {
-  const below = m.top + SUMMARY_TOP_PT + m.summary + SUMMARY_GAP_PT;
-  const mapTop = m.top + SUMMARY_TOP_PT + m.fullSummary + SUMMARY_GAP_PT;
+  const most = m.folded && m.fits !== undefined ? m.fits : Infinity;
+  const below = m.top + SUMMARY_TOP_PT + Math.min(m.summary, most) + SUMMARY_GAP_PT;
+  const mapTop = m.top + SUMMARY_TOP_PT + Math.min(m.fullSummary, most) + SUMMARY_GAP_PT;
   if (m.screen <= 0 || !m.cardOpen) {
     return { compact: false, cover: false, below, mapTop, cardTop: null, cardMax: null };
   }

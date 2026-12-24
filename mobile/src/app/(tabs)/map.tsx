@@ -20,6 +20,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   AT_LEAST,
   areaLabel,
+  demoKeyText,
+  demoShareText,
   floorCount,
   legendLabel,
   mapFailedMessage,
@@ -36,6 +38,8 @@ import {
   mapStillOfflineText,
   modeText,
   placeGoneText,
+  reportTally,
+  totalsNoun,
   zoomedText,
 } from '../../a11yText';
 import { followOpened, openCluster, roundCoord } from '../../clusterMatch';
@@ -94,11 +98,11 @@ const GROW_PIN_BOX = Platform.OS === 'android';
 const SPEECH_AFTER_FOCUS_MS = 500;
 const AREA_MIN_LNG_DELTA = 0.015;
 
-type Area = { id: string; lat: number; lng: number; reports: number; places: number; partial: boolean };
+type Area = { id: string; lat: number; lng: number; reports: number; places: number; partial: boolean; demos: number; demoPartial: boolean };
 
 type Mark = { kind: 'pin'; cluster: ReportCluster; lat: number; lng: number } | { kind: 'area'; area: Area };
 
-type Opened = { id: string; report: ReportCluster['latest']; focus: number };
+type Opened = { id: string; report: ReportCluster['latest']; focus: number; unfolded: boolean };
 
 function groupIntoAreas(
   clusters: ReportCluster[],
@@ -130,6 +134,7 @@ function groupIntoAreas(
         continue;
       }
       const reports = members.reduce((total, member) => total + (member.count ?? 1), 0);
+      const { demos, demoPartial } = reportTally(members);
       marks.push({
         kind: 'area',
         area: {
@@ -139,6 +144,8 @@ function groupIntoAreas(
           reports,
           places: members.length,
           partial: members.some((member) => member.count === null),
+          demos,
+          demoPartial,
         },
       });
     }
@@ -256,9 +263,11 @@ function Summary({
   list,
   compact,
   cardOpen,
+  keyFolded,
   maxHeight: belowTabs,
   cardRoom,
   onToggle,
+  onUnfold,
   onHeight,
   onClosedHeight,
 }: {
@@ -268,9 +277,11 @@ function Summary({
   list: boolean;
   compact: boolean;
   cardOpen: boolean;
+  keyFolded: boolean;
   maxHeight: number | null;
   cardRoom: number | null;
   onToggle: () => void;
+  onUnfold: () => void;
   onHeight: (height: number, compact: boolean) => void;
   onClosedHeight: (height: number) => void;
 }) {
@@ -280,11 +291,13 @@ function Summary({
   const [, redraw] = useReducer((turn: number) => turn + 1, 0);
   const stacked = keyStacked(fontScale);
   const offerKey = !(cardOpen && stacked);
-  const keyOpen = offerKey && keyShown(fontScale);
+  const keyOpen = offerKey && !keyFolded && keyShown(fontScale);
   const maxHeight = cardRoom ?? belowTabs;
   const legendDot = pinGeometry(1, fontScale, false).dot;
   const reports = clusters.reduce((total, cluster) => total + (cluster.count ?? 1), 0);
   const partial = clusters.some((cluster) => cluster.count === null);
+  const tally = reportTally(clusters);
+  const share = demoShareText(tally);
   const heading = placeSetName(clusters.map((cluster) => cluster.latest));
   const radius = mapRadius(clusters);
   const counts = new Map<string, number>();
@@ -298,6 +311,9 @@ function Summary({
   }
   function toggleKey() {
     chooseKey(!keyOpen);
+    if (keyFolded) {
+      onUnfold();
+    }
     redraw();
   }
   return (
@@ -333,9 +349,9 @@ function Summary({
             <Text style={[styles.totals, !stacked && styles.totalsBeside]}>
               {partial ? <Text style={styles.totalsWord}>{AT_LEAST} </Text> : null}
               {reports}
-              <Text style={styles.totalsWord}> {plural(reports, 'report', 'reports')} in </Text>
+              <Text style={styles.totalsWord}> {totalsNoun(tally)} in </Text>
               {clusters.length}
-              <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}</Text>
+              <Text style={styles.totalsWord}> {plural(clusters.length, 'place', 'places')}{share ? `, ${share}` : null}</Text>
             </Text>
             {offerKey ? (
               <TextLink
@@ -349,6 +365,7 @@ function Summary({
           </View>
           {keyOpen ? (
             <ScrollView style={[styles.key, stacked && styles.keyRule]} contentContainerStyle={styles.keyContent} alwaysBounceVertical={false}>
+              {tally.demos > 0 ? <Text style={type.small}>{demoKeyText()}</Text> : null}
               <View style={styles.legend}>
                 {PIN_MARKS.map((mark) => (
                   <View
@@ -589,7 +606,7 @@ function LiveMap() {
   const selected = openCluster(opened, clusters);
   const activeId = selected?.id ?? null;
   const cardOpen = !!(selected && opened);
-  const whole = useRef(false);
+  const keyFolded = cardOpen && !opened.unfolded;
   const layout = mapLayout({
     screen: screenHeight,
     top: insets.top,
@@ -597,11 +614,9 @@ function LiveMap() {
     summary: summaryHeight,
     cardOpen,
     list,
-    fits: keyStacked(size.fontScale) || whole.current ? closedSummaryHeight : Math.max(closedSummaryHeight, fullSummaryHeight),
+    fits: closedSummaryHeight,
+    folded: keyFolded,
   });
-  useEffect(() => {
-    whole.current = cardOpen && !layout.compact;
-  }, [cardOpen, layout.compact]);
   const hidden = layout.cover || squeezedOut(screenHeight, layout.mapTop);
   const mapHidden = list || !clusters || hidden;
   const floor = screenHeight - (cardOpen ? cardHeight : 0);
@@ -637,6 +652,7 @@ function LiveMap() {
       id: cluster.id,
       report: last && last.id === cluster.id ? last.report : cluster.latest,
       focus: (last?.focus ?? 0) + 1,
+      unfolded: last?.unfolded ?? false,
     }));
   }
 
@@ -671,6 +687,10 @@ function LiveMap() {
     if (!compact) {
       setFullSummaryHeight(height);
     }
+  }
+
+  function unfoldKey() {
+    setOpened((last) => last && { ...last, unfolded: true });
   }
 
   function toggleList() {
@@ -726,9 +746,11 @@ function LiveMap() {
           list={list}
           compact={layout.compact}
           cardOpen={cardOpen}
+          keyFolded={keyFolded}
           maxHeight={summaryMax(screenHeight, insets.top, closedSummaryHeight)}
           cardRoom={cardOpen && !layout.compact ? roomAboveCard(screenHeight, insets.top) : null}
           onToggle={toggleList}
+          onUnfold={unfoldKey}
           onHeight={measureSummary}
           onClosedHeight={setClosedSummaryHeight}
         />
@@ -767,7 +789,7 @@ function LiveMap() {
           const name =
             mark.kind === 'pin'
               ? placeLabel(mark.cluster, mark.cluster.id === activeId)
-              : areaLabel(mark.area.reports, mark.area.places, mark.area.partial);
+              : areaLabel(mark.area.reports, mark.area.places, mark.area.partial, mark.area.demos, mark.area.demoPartial);
           return mark.kind === 'pin' ? (
             <Marker
               key={mark.cluster.id}

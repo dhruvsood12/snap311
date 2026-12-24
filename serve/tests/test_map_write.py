@@ -258,6 +258,18 @@ def test_a_malformed_save_is_400_and_sends_nothing(client, convex, lifted, chang
     assert KEY not in r.text
 
 
+def test_a_save_that_claims_the_demo_seed_model_version_is_refused_and_sends_nothing(client, convex, lifted):
+    """Convex shows every row with SEED_MODEL_VERSION as a demo (#333), so a save may not claim it. The API refuses it
+    with the answer Convex's own reserved_model_version refusal reaches the app as, before any call to Convex."""
+    seed = (ROOT / "convex/functions/seed.ts").read_text(encoding="utf-8")
+    assert "export const SEED_MODEL_VERSION = 'demo-seed';" in seed
+    r = client.post("/map/save", json={**SAVE, "model_version": "demo-seed"})
+    assert (r.status_code, r.json()) == (422, mapwrite.REJECTED)
+    assert convex.calls == []
+    assert client.post("/map/save", json={**SAVE, "model_version": "demo-seed-2"}).status_code == 200
+    assert [call["body"]["model_version"] for call in convex.calls] == ["demo-seed-2"]
+
+
 @pytest.mark.parametrize("field", ["request_id", "category", "display_name", "lat", "confidence", "chosen_by",
                                    "model_version"])
 def test_a_save_missing_a_required_field_is_400(client, convex, lifted, field):
