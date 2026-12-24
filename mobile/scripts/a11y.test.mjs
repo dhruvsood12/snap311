@@ -1097,6 +1097,7 @@ test('a focus move lands after 250 ms, its speech and any said meanwhile follow 
     duplicateRow: { current: null },
     retryLink: { current: null },
     faultLine: { current: 'fault' },
+    routeName: { current: 'route' },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -1202,6 +1203,7 @@ test('when Result unmounts or its effects re-run mid-move, queued speech is drop
     duplicateRow: { current: null },
     retryLink: { current: null },
     faultLine: { current: 'fault' },
+    routeName: { current: 'route' },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -1338,7 +1340,7 @@ test('the written report takes focus at its title, then says it is ready; writin
   );
   assert.match(code, /function ReportCard\(\{ report, titleRef \}: \{ report: Report; titleRef: ComponentProps<typeof Text>\['ref'\] \}\)/);
   assert.match(code, /<LangText ref=\{titleRef\} lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/);
-  assert.match(code, /setContextState\('loading'\); tell\(checkNews\(\{ state: 'loading' \}, NEARBY_RADIUS_M, retry\)\);/);
+  assert.match(code, /setContextState\('loading'\); tell\(checkStarts\(location, NEARBY_RADIUS_M, retry\)\);/);
 });
 
 test('both Copy buttons say "Copied" the same way while copied, and copied is not a selected state', () => {
@@ -2776,6 +2778,7 @@ test('a new focus move cancels the older move\'s timers at once, so speech queue
     duplicateRow: { current: 'row' },
     retryLink: { current: null },
     faultLine: { current: 'fault' },
+    routeName: { current: 'route' },
     pendingSpeech: { current: null },
     focusTimer: { current: undefined },
     live: { current: true },
@@ -2959,8 +2962,8 @@ test('"Open [city 311]" is a tinted button announced as a link that opens the ci
     /function OpenFiling\(\{ label, url \}: \{ label: string; url: string \}\) \{ const styles = useStyles\(\); return \( <SecondaryButton label=\{label\} accessibilityRole="link" tinted icon="arrowUpRight" onPress=\{\(\) => Linking\.openURL\(url\)\} style=\{styles\.cell\} \/> \); \}/,
   );
   assert.ok(
-    code.includes('const filingLink = plan ? ( plan.url ? ( <OpenFiling label={openFilingLabel(plan)} url={plan.url} /> ) : null ) : ( <OpenSf311 /> );'),
-    'another city opens its own https page; San Francisco keeps Open sf311.org',
+    code.includes('const filingLink = plan ? ( plan.url ? ( <OpenFiling label={openFilingLabel(plan)} url={plan.url} /> ) : null ) : sf ? ( <OpenSf311 /> ) : null;'),
+    'another city opens its own https page; San Francisco keeps Open sf311.org, and only San Francisco has it (#319)',
   );
   assert.equal(code.split('<OpenSf311 />').length - 1, 1, 'SF opens sf311.org through the one filing link');
   assert.equal(code.split('<OpenFiling ').length - 1, 2, 'SF and every other city open their page through the same tinted link');
@@ -3007,8 +3010,10 @@ test('San Francisco reads exactly as before: every sf311.org string in Result is
     "const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';",
     'return <OpenFiling label="Open sf311.org" url="https://sf311.org" />;',
   ]);
-  assert.ok(code.includes('const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;'));
-  assert.ok(code.includes("Your photo, category and choices are kept. ${plan ? reportFailedHintText(plan) : SF_FAILED_HINT}`.trim() }"));
+  assert.ok(code.includes('const fileHint = plan ? fileHintText(plan) : sf ? SF_FILE_HINT : NO_REPORT_HINT;'));
+  assert.ok(code.includes("const failedHint = plan ? reportFailedHintText(plan) : sf ? SF_FAILED_HINT : '';"));
+  assert.ok(code.includes('Your photo, category and choices are kept. ${failedHint}`.trim() }'));
+  assert.ok(code.includes('const sf = isSanFrancisco(city, location);'), 'the SF path is for a point in San Francisco, not for any point without a plan (#319)');
   assert.ok(code.includes('const plan = resultPlan(city, location);'), 'the plan is the server\'s, or the bundled pack\'s for an LA or SD point, so an LA or SD Result never takes the SF path');
   assert.ok(
     code.includes('const checked = report && reportFor === selected ? report : null; const city = checked?.jurisdiction ? checked : context;'),
@@ -3043,8 +3048,8 @@ test('the route row marks the kind of work with its glyph and names it in text, 
   assert.match(groupTile, /<Icon name=\{mark\.glyph\} size=\{22\} color=\{colors\.onGroup\} \/>/, 'the glyph is drawn in onGroup, checked at 4.5:1 on every group tone');
   assert.match(groupTile, /accessibilityElementsHidden importantForAccessibility="no-hide-descendants"/, 'the glyph is decoration; the group name is read as text');
   const result = normalized(source('app/result.tsx'));
-  assert.equal(result.split('<RoutedCard').length - 1, 4, 'the picker for SF and for a city with a service, the SF route and another city\'s route');
-  assert.equal(result.split('group={group}').length - 1, 2);
+  assert.equal(result.split('<RoutedCard').length - 1, 5, 'the picker for SF and for a city with a service, the SF route, another city\'s route, and a place not known yet');
+  assert.equal(result.split('group={group}').length - 1, 3);
   assert.ok(result.includes('group={groupOf(pending)}'));
 });
 

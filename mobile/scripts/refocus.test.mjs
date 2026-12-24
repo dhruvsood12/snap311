@@ -8,7 +8,7 @@ import * as texts from '../src/a11yText.ts';
 import { validRegion } from '../src/mapLayout.ts';
 import { appModule } from './appModules.mjs';
 
-const { contextFits, noCheckLine, noLiveCheck, noReportText, offersReport } = await appModule('cityService.ts');
+const { answerFor, checkFails, checkStarts, contextFits, elsewhereNews, noCheckLine, noLiveCheck, noReportText, offersReport, withRoute } = await appModule('cityService.ts');
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -132,9 +132,11 @@ test('round 10 (design L-c focus): after a 503 not yet the unmounted Write butto
   assert.ok(card > 0 && footer > card, 'the error card comes before the footer');
   assert.match(
     code.slice(footer),
-    /^\) : !report \? \( <> \{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton [^]*?<\/Text> <\/> \)\} <View style=\{styles\.grid\}> <CopyButton text=\{details\} label="Copy details for the city" \/>/,
+    /^\) : !report \? \( <> \{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton [^]*?<\/Text> <\/> \)\} <View style=\{styles\.grid\}> <CopyButton text=\{details\} label=\{copyLabel\} \/>/,
     'with no report yet, the next control after the hidden Write button is "Copy details for the city", not the report branch\'s "Copy report"',
   );
+  assert.match(code, /const COPY_DETAILS = 'Copy details for the city';/);
+  assert.match(code, /const copyLabel = !placed \? COPY_DETAILS_NO_PLACE : elsewhere === 'county' \? COPY_DETAILS_COUNTY : COPY_DETAILS;/, 'a report is offered only in a city Fixline covers, so its label is the city one');
   const parts = flat(source('components/ResultParts.tsx'));
   assert.match(parts, /bodyRef\?: ComponentProps<typeof LangText>\['ref'\];/);
   assert.match(parts, /<LangText ref=\{bodyRef\} lang=\{bodyLanguage\}/);
@@ -142,14 +144,14 @@ test('round 10 (design L-c focus): after a 503 not yet the unmounted Write butto
 
 test('result.tsx wires the focus targets to the checking row, the result row, Retry check and the no-check line', () => {
   const code = flat(source('app/result.tsx'));
-  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry' \| 'noCheck' \| 'fault';/);
+  assert.match(code, /type FocusTarget = 'heading' \| 'more' \| 'report' \| 'checking' \| 'duplicate' \| 'retry' \| 'noCheck' \| 'fault' \| 'route';/);
   assert.match(
     code,
-    /\{ heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink, noCheck: noCheckMessage, fault: faultLine \}\[target\]/,
+    /\{ heading, more: firstMore, report: reportTitle, checking: checkingText, duplicate: duplicateRow, retry: retryLink, noCheck: noCheckMessage, fault: faultLine, route: routeName \}\[target\]/,
   );
   assert.match(code, /const noCheckMessage = useRef<ComponentRef<typeof Text>>\(null\);/);
   assert.match(code, /<View style=\{styles\.noCheck\}> <Text ref=\{noCheckMessage\} style=\{type\.bodyMuted\}>\{noCheckLine\(context, location\)\}<\/Text> <\/View>/, 'a plain Text: no accessible, role or live region');
-  assert.match(code, /tell\(checkNews\(\{ state: 'none', line: noCheckLine\(result, location\) \}, NEARBY_RADIUS_M, retry, unavailable\(false\)\)\);/);
+  assert.match(code, /settle\(checkNews\(\{ state: 'none', line: noCheckLine\(result, location\) \}, NEARBY_RADIUS_M, retry, unavailable\(false\)\)\);/);
   assert.match(code, /<Text ref=\{checkingText\} style=\{type\.bodyMuted\}>Checking open city reports within/);
   assert.match(code, /<DuplicateRow rowRef=\{duplicateRow\}/);
   assert.match(code, /kicker="Duplicate check failed"[^>]*actionRef=\{retryLink\}/);
@@ -213,7 +215,13 @@ function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, sav
     setReportError: () => {},
     selected: 'potholes',
     location,
+    answerFor,
+    checkFails,
+    checkStarts,
+    classification: null,
     contextFits,
+    elsewhereNews,
+    withRoute,
     noLiveCheck,
     noCheckLine,
     noReportText,
@@ -320,6 +328,7 @@ function focusRun(target) {
     retryLink: { current: 'retry node' },
     faultLine: { current: 'fault node' },
     noCheckMessage: { current: 'no-check line node' },
+    routeName: { current: 'route name node' },
   };
   const moved = [];
   const timers = [];
@@ -369,6 +378,7 @@ test('round 2 S-1 (b): first check throws, Retry, then request_type null: focus 
   assert.deepEqual(again.calls, [['focus', 'checking', []], ['focus', 'noCheck', [noReport]]], 'the no-check line is read when focus lands on it, once, and the no-report line comes after it');
   assert.deepEqual(focusRun('noCheck'), ['no-check line node'], 'noCheck resolves to the mounted line, never to nothing');
   assert.deepEqual(focusRun('checking'), ['checking node']);
+  assert.deepEqual(focusRun('route'), ['route name node']);
   const fresh = checkRun({ retry: false, outcome: 'unused', location: LA_POINT, body, told: [] });
   await fresh.settle();
   assert.deepEqual(fresh.calls, [['say', texts.duplicateCheckStartText(RADIUS)], ['say', `Fixline can't check open city reports for this kind of problem in Los Angeles. ${noReport}`]], 'a first load only speaks, both lines at once');
