@@ -1,8 +1,9 @@
 # The 911 warnings and the map on the iPhone Simulator
 
-Two sessions of the same day, for the iPhone rows of #332:
+Three sessions of the same day, for the iPhone rows of #332:
 - **[Part 1](#part-1-the-911-warnings), the 911 card (#304, #305) and the late 911 alert (#317), at `5f025f9`:** every row passed on its first try. The camera row isn't here, because the Simulator can't show it.
-- **[Part 2](#part-2-the-map-pins-and-the-demo-places), the map pins (#318) and the demo places (#333), at `4d2f086`:** every tap opened the right card, and the demo places read as they should. The session also found a fault, #335: with the key open, a place card covers the whole map. Whether a bubble shows over a tapped pin is still open.
+- **[Part 2](#part-2-the-map-pins-and-the-demo-places), the map pins (#318) and the demo places (#333), at `4d2f086`:** every tap opened the right card, and the demo places read as they should. The session also found a fault, #335: with the key open, a place card covers the whole map.
+- **[Part 3](#part-3-the-key-fold-and-the-bubble), the fix for #335 and the last question about #318, at `6ed966c`:** the key folds and the map stays in view. No bubble shows over a tapped pin.
 
 ## Part 1: the 911 warnings
 
@@ -74,7 +75,7 @@ Rows without a picture look like row 1's card, row 4's alert or an empty Report 
 ### The four pins
 All with the key closed, except the first line.
 
-**Still open: that no bubble shows over a tapped pin.** Every pin tapped here was behind its card in the next frame, so neither a picture nor the film can show it. The accessibility tree listed no bubble, and none was left after *Close*. A pin near the top of the map would stay in view.
+**This session couldn't show that no bubble appears over a tapped pin:** every pin tapped here was behind its card in the next frame. Part 3 shows it, with a pin that stays in view.
 
 | Row | What was done | What was seen | First try | Picture |
 |---|---|---|---|---|
@@ -101,8 +102,39 @@ All with the key closed, except the first line.
 - **At the edge,** the slide is measured from the pin's own frame, which is 32 points wide, and not from the 48 points that take the tap. The number on the pin was still partly cut off afterwards.
 - **Once the list is scrolled,** its rows lie over *Map* and *Show key* in the accessibility tree, as the photo does over *Back* in part 1.
 
+## Part 3: the key fold and the bubble
+
+| | |
+|---|---|
+| **App** | `6ed966ca6638ea332402372b670cb6db8c5c772f`, in Expo Go, with the same made-up places as in part 2 |
+| **Device** | iPhone 17 Pro Simulator, iOS 26.3 |
+| **When** | 2026-12-24, 05:13Z to 05:19Z |
+| **Who** | A Claude agent, not a person |
+
+The Mac was busy again, with a load average of 198 at the start. No photo was opened. One *Close* never arrived and was sent again.
+
+### The key fold (#335)
+At normal text size, in light mode.
+
+| What was done | What was seen | First try | Picture |
+|---|---|---|---|
+| A tap on a pin with the key open, the same pin as in part 2 | The card opened and the key folded. The totals and *Show key* stayed, and 173 points of map were left above the card. The fix asks for at least 72 | Yes | `fold-card.png`, before the fix: `map-card-key-open.png` |
+| A second pin, with that card still open | Its card replaced the first one, and the key stayed folded | Yes | `fold-second-pin.png` |
+| *Show key* with a card open | The key opened and the card stayed. No map was left, and the last line of the key was cut off | Yes | `fold-show-key.png` |
+| *Close* after that | The key was open, as before the first tap | Yes | `fold-closed.png` |
+| A card opened and closed again, without touching the key | The key was open again | Yes | |
+| *Show key*, then *Hide key*, then *Close* | The key stayed closed | Yes | |
+| A demo card, with the key open before the tap | The key folded, with 215 points of map above the card | Yes | |
+
+**The pins jump when the key folds:** the map grows by 143 points, and every pin moves up by 71 points from one frame to the next, without an animation.
+
+**Not tried:** whether the key's area scrolls while a card is open, so that its cut-off last line can be read.
+
+### No bubble over a tapped pin (#318)
+A pin near the top of the map, which stays in view above its card, was tapped three times and filmed: with the key closed, with the key open, and with another card open. Each time, its black ring and the card came up in the same frame, and nothing else showed over the pin. `fold-second-pin.png` shows it at rest. The film of the first tap was checked every thirtieth of a second for half a second after the card came up, and every tenth of a second for another second. The other two were checked every tenth and every twentieth of a second.
+
 ## Not covered here
 - The camera row and everything heard: a real iPhone.
 - The live map's write protection (#251), and the Android row of #317.
-- The 911 rows at `4d2f086`. No file of the card or the alert changed between `5f025f9` and `4d2f086`.
+- The 911 rows at `4d2f086` and `6ed966c`. No file of the card or the alert changed between `5f025f9` and either of them.
 - Los Angeles and San Diego (#294). Their pictures were taken in the same session as part 1 and aren't on this page.
