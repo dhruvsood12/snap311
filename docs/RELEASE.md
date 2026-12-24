@@ -245,7 +245,7 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request, which contains #323, and after it the one that brings the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request (#340), which contains #323, and after it the one that brings the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. None of it is in a release yet. It is meant for v2.0.1, and [STATUS](STATUS.md) says under "Now" what still blocks that.
 
 **Only some of the changes to the app's screens listed here have been seen on a device,** and only on the iPhone Simulator (#332): the Call 911 card and the late 911 alert, taps on map pins, the cards of demo reports and the map's key folding when a card opens ([what was seen](evidence/v2/ios-911-2026-12-24/README.md)), and Los Angeles and San Diego without *Write my report*. The rest rests on tests and reviews. What a screen reader says is still open.
 
@@ -273,6 +273,7 @@ v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [relea
   - The live map's pull request: it lists every kind of address lookup that the app sends to Apple or Google (#226).
 - **From January 1, 2027, no check for existing reports in Los Angeles** until the city publishes its 2027 dataset and Fixline has it. The app says that it couldn't check (#240).
 - **Accessibility.** #308: the README and STATUS say that the redesigned app doesn't meet WCAG 2.1 AA yet.
+  - **Someone who can't see the map still can't tell where a report on it is** (#306). The accessibility review of December 23 counts this among the things that keep the app from meeting WCAG 2.1 AA.
 
 ### The live map
 **Live since FILL (date), from FILL (commit).** [CHECK deploy] What was checked, and the results, are in [STATUS](STATUS.md#live). The live map's pull request brings:
