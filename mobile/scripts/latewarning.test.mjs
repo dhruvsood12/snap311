@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { appModule, stubModule } from './appModules.mjs';
 import { liveApp, shownText } from './renderApp.mjs';
-import { alerts, asked, closeAlerts, dialWith, example, log, open, opened, pausePhone, phoneIs, pressAlert, reports, showing, takeDown, turnApp, type, watching } from './resultScreen.mjs';
+import { alerts, asked, closeAlerts, dialWith, example, falseActiveWhen, log, looks, open, opened, pausePhone, phoneIs, pressAlert, reports, showing, takeDown, tellApp, turnApp, type, watching } from './resultScreen.mjs';
 
 const HERE = { lat: 37.7614, lng: -122.4313, address: '200 Main St', accuracy: 12, source: 'gps' };
 stubModule('../../location', { ...(await appModule('location.ts')), photoLocation: async () => null, locateHere: async () => HERE });
@@ -12,6 +12,10 @@ stubModule('expo-image-picker', {
   launchCameraAsync: async () => ({ canceled: false, assets: [{ uri: 'file:///two.jpg', exif: null }] }),
   launchImageLibraryAsync: async () => ({ canceled: true }),
 });
+
+const looksBefore = looks();
+await appModule('lateWarning.ts');
+const looksOnLoad = looks() - looksBefore;
 
 const SAFE = { ...example('report.response.json'), title: 'Pothole', language: 'en' };
 const DANGER = { ...SAFE, title: 'Power line down', description: 'A power line is down across the sidewalk.', emergency: true };
@@ -331,6 +335,22 @@ test('an emergency that arrives while the app is in the background waits, and sh
   }
 });
 
+test('on an iPhone, a warning that arrives while the app is only inactive, under Notification Center for example, shows once when it is active again', async (t) => {
+  const screen = await writing(t);
+  screen.tap(BACK);
+  turnApp('inactive');
+  await screen.answer(0, DANGER);
+  await screen.pass(5000);
+  assert.equal(alerts.length, 0);
+  turnApp('active');
+  assertAlert(1, 'active again');
+  turnApp('inactive');
+  turnApp('active');
+  assertAlert(1, 'and it is not asked twice');
+  await pressAlert(CLOSE);
+  assert.equal(watching(), 0);
+});
+
 test('Android drops the alert without a word if it is asked just as the app is paused: it shows when the app comes back, and a later one still shows (#317)', async (t) => {
   const screen = await writing(t, 'android');
   await screen.replacePhoto('two');
@@ -370,6 +390,83 @@ test('on Android a warning stays owed until a button is pressed: each return to 
   turnApp('active');
   assert.deepEqual([showing().length, watching()], [0, 0]);
 });
+
+test(`loading lateWarning.ts already uses AppState, so the false 'active' that Android sends after the first use is over before any report is sent; used later, it can cost a 911 warning`, () => {
+  assert.ok(looksOnLoad > 0, 'keep the look at AppState.currentState at the top of lateWarning.ts: it is not a plain starting value');
+});
+
+for (const [when, moment] of [
+  ['as soon as the app is watched', 'watched'],
+  ['before the first alert call has returned', 'asked'],
+  ['right after the first alert call', 'after'],
+]) {
+  for (const times of [1, 2]) {
+    test(`Android says 'active' ${times === 1 ? 'once' : 'twice'} by itself ${when}, with the app open all along: one alert, and Close leaves nothing behind it`, async (t) => {
+      const screen = await writing(t, 'android');
+      await screen.replacePhoto('two');
+      await screen.press(WRITE);
+      screen.tap(BACK);
+      const warn = async (which) => {
+        const early = moment === 'after' ? null : falseActiveWhen(moment, times);
+        reports[which].answer(DANGER);
+        if (moment === 'after') {
+          for (let i = 0; showing().length === 0; i += 1) {
+            assert.ok(i < 20, 'the warning never came up');
+            await new Promise((resolve) => setImmediate(resolve));
+          }
+          for (let i = 0; i < times; i += 1) {
+            tellApp('active');
+          }
+        }
+        await screen.settle();
+        assert.equal(early?.sent ?? times, times, 'the phone really said it');
+      };
+      await warn(0);
+      assertAlert(1, 'the first warning');
+      turnApp('background');
+      turnApp('active');
+      assertAlert(2, 'a real return still asks again');
+      await pressAlert(CLOSE);
+      assert.deepEqual([showing().length, watching()], [0, 0], 'nothing is left under it');
+      await warn(1);
+      assertAlert(3, 'a later warning, after one that was seen on a return');
+      await pressAlert(CLOSE);
+      assert.deepEqual([showing().length, watching()], [0, 0], 'nothing is left under it');
+    });
+  }
+}
+
+for (const [name, arrive] of [
+  ['was asked for just as the app paused and dropped without a word', async (screen) => {
+    pausePhone();
+    await screen.answer(0, DANGER);
+    assert.deepEqual([alerts.length, showing().length], [1, 0], 'asked and dropped');
+    turnApp('background');
+  }],
+  ['arrived when the app was already away', async (screen) => {
+    turnApp('background');
+    await screen.answer(0, DANGER);
+    assert.equal(alerts.length, 0, 'not asked for yet');
+  }],
+]) {
+  for (const times of [0, 1, 2]) {
+    test(`Android: a warning that ${name} is up on return, after ${times} false 'active' while still away`, async (t) => {
+      const screen = await writing(t, 'android');
+      screen.tap(BACK);
+      await arrive(screen);
+      for (let i = 0; i < times; i += 1) {
+        tellApp('active');
+        assert.equal(showing().length, 0, 'a paused Android drops what is asked now');
+      }
+      await screen.pass(30000);
+      const before = alerts.length;
+      turnApp('active');
+      assertAlert(before + 1, 'the real return');
+      await pressAlert(CLOSE);
+      assert.deepEqual([showing().length, watching()], [0, 0]);
+    });
+  }
+}
 
 test('if Android takes the alert down to show another one, it comes back', async (t) => {
   const screen = await writing(t, 'android');
@@ -477,6 +574,14 @@ for (const os of ['ios', 'android']) {
     }));
     let owed = false;
     let isOpen = true;
+    let told = true;
+    let left = false;
+    const tellAway = () => {
+      if (!told) {
+        told = true;
+        turnApp('background');
+      }
+    };
     const press = (text) => {
       const [alert] = showing();
       if (alert && isOpen) {
@@ -487,6 +592,7 @@ for (const os of ['ios', 'android']) {
     };
     const steps = {
       arrives: () => {
+        left = owed ? left : !isOpen;
         owed = true;
         warnAway();
       },
@@ -496,6 +602,7 @@ for (const os of ['ios', 'android']) {
         if (failDial) {
           const again = failDial;
           failDial = null;
+          left = owed ? left : !isOpen;
           owed = true;
           again();
         }
@@ -506,16 +613,30 @@ for (const os of ['ios', 'android']) {
         }
       },
       paused: () => {
+        told = isOpen ? false : told;
         isOpen = false;
+        left = true;
         pausePhone();
       },
       told: () => {
+        told = true;
         isOpen = false;
+        left = true;
         turnApp('background');
       },
+      falseActive: () => {
+        const canCome = owed ? !isOpen || !left : looksOnLoad === 0;
+        if (os === 'android' ? canCome : isOpen) {
+          tellAway();
+          tellApp('active');
+        }
+      },
       opened: () => {
-        isOpen = true;
-        turnApp('active');
+        if (!isOpen) {
+          tellAway();
+          isOpen = true;
+          turnApp('active');
+        }
       },
     };
     const names = Object.keys(steps);
@@ -544,7 +665,7 @@ for (const os of ['ios', 'android']) {
       failDial = null;
       runs += 1;
     }
-    assert.equal(runs, 32768, 'every order of 5 steps from 8');
+    assert.equal(runs, 59049, 'every order of 5 steps from 9');
     assert.equal(watching(), 0);
   });
 }
