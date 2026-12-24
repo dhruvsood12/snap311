@@ -136,6 +136,10 @@ test('no announcement text uses an em dash or the old product name', () => {
     legendLabel: ['Water and sewer', 2],
     pinLabel: ['Pothole', 1, 'Main St', 'Other', false],
     areaLabel: [3, 2],
+    listCountText: [3, true],
+    cardCountText: [3, 160, 'meters', true],
+    totalsNoun: [{ reports: 9, partial: false, demos: 9, demoPartial: false }],
+    demoShareText: [{ reports: 9, partial: true, demos: 7, demoPartial: true }],
     zoomedText: [3],
     modeText: [true],
     plusOneRetryLabel: ['The map is busy.'],
@@ -155,7 +159,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     writerOffText: ['Oakland', 'Oakland'],
     retryOrCopyText: ['Los Angeles', 'MyLA311'],
   };
-  const skip = new Set(['sortPlaces', 'checkNews', 'placeNews']);
+  const skip = new Set(['sortPlaces', 'checkNews', 'placeNews', 'reportTally']);
   const fns = Object.entries(texts).filter(([name, value]) => typeof value === 'function' && !skip.has(name));
   assert.ok(fns.length >= 16);
   for (const [name, fn] of fns) {

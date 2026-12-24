@@ -19,11 +19,11 @@ export const CONTACT =
 
 export const CONTACT_LINK: PolicyLink = { label: 'snap311 issues on GitHub', url: 'https://github.com/dhruvsood12/snap311/issues' };
 
-export const PRIVACY_UPDATED = 'Last updated: December 23, 2026';
+export const PRIVACY_UPDATED = 'Last updated: December 24, 2026';
 
 export const TERMS_UPDATED = 'Last updated: December 21, 2026';
 
-export const MAP_BACKEND_DESCRIBED = '213eaa4';
+export const MAP_BACKEND_DESCRIBED = '6f2f47f';
 
 export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
   id: 'live-map',
@@ -45,7 +45,7 @@ export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
     'It does not store your photo, your note, the report text, the street address or anything that names you.',
     "When you tap +1 this report, the map service adds one to that entry's count. It does not record who tapped.",
     "For about a day, the map service also keeps a short record of each Add to map and +1, so that a repeated request isn't counted twice. The record has a random number, the map entry and, for a +1, the new count. It doesn't say who tapped.",
-    'Anyone can see the map. The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added, the +1 count and, if one was found, the name of the area near it.',
+    'Anyone can see the map. The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added, the +1 count and, if one was found, the name of the area near it. Entries we made up to show how the map works are marked as demo.',
     "The app doesn't offer to add encampment reports to the map, and the map service refuses them.",
     "Map entries are hidden from the map after 90 days and deleted within about a day after that. To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address. An entry doesn't say who added it.",
   ],
@@ -107,7 +107,7 @@ export const PRIVACY: PolicyDocument = {
             "DataSF, San Francisco's open-data service: for a point in San Francisco, our server sends the location being checked and the kind of problem, to find similar open reports nearby and the nearest address in city records. DataSF does not get your photo, your note or your IP address.",
             "Los Angeles and San Diego open data: for a point in Los Angeles, our server sends a small area around it and the kind of problem to the city's open-data service, which publishes MyLA311 cases, to find similar open reports nearby. Los Angeles does not get your photo, your note or your IP address. For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent. For a point anywhere else in California, nothing is sent to a city. Our server finds the city or county from its own copy of a public boundary map.",
             "Convex, which runs the live map service: only what The live map, below, describes. Our server sends it what you add to the map, so Convex doesn't get your IP address with that. Convex does see your IP address when the app connects to the map to show it.",
-            "Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type. If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.",
+            "Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type. If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added. To find or check the address, the app may also send what you typed again with the full name of the city you named, a city's name by itself, or a point the service found. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.",
             'Apple Maps on iPhone, or Google Maps on Android: the map area you look at, to draw the live map.',
             'A tunnel service, such as Cloudflare, may carry traffic between the app and our server. If one is used, it can see that traffic and your IP address.',
             "Expo: for now, Fixline runs inside Expo Go, an app made by Expo. Expo Go loads Fixline's code from a development server that we run. Fixline's own code sends nothing to Expo. Expo's policy covers Expo Go itself.",

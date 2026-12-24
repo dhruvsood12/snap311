@@ -158,7 +158,7 @@ test('the operator line, the contact paragraph and its GitHub Issues link are ex
     assert.deepEqual(contact.body, [OPERATOR, CONTACT, { links: [CONTACT_LINK] }], `${document.title}: the operator line, the paragraph, then the one link`);
     assert.equal(contact.body[2].links[0], CONTACT_LINK, `${document.title}: the link is the shared constant`);
   }
-  assert.equal(PRIVACY_UPDATED, 'Last updated: December 23, 2026', "the privacy date moves with Anthropic's retention period, as the policy promises");
+  assert.equal(PRIVACY_UPDATED, 'Last updated: December 24, 2026', 'the privacy date moves whenever the policy text changes');
   assert.equal(TERMS_UPDATED, 'Last updated: December 21, 2026', 'the terms did not change, so their date stays');
   assert.equal(PRIVACY.updated, PRIVACY_UPDATED);
   assert.equal(TERMS.updated, TERMS_UPDATED);
@@ -299,6 +299,11 @@ test('everything that depends on the map backend deploy sits in the one live map
     live,
     /The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added, the \+1 count and, if one was found, the name of the area near it\./,
     'listRecent and clusters return publicReport, not whole documents, with area only when one is stored',
+  );
+  assert.match(
+    live,
+    /the name of the area near it\. Entries we made up to show how the map works are marked as demo\./,
+    'publicReport marks a SEED_MODEL_VERSION entry demo: true and gives out nothing else about model_version (#333)',
   );
   assert.match(live, /and the map service refuses them\./, 'save throws encampment_not_mapped');
   assert.match(live, /Map entries are hidden from the map after 90 days and deleted within about a day after that\./, 'the 90-day query window and the daily expireOld with RETENTION_ENABLED true');
@@ -518,6 +523,7 @@ test('the policy text and docs describe California, with the three cities whose 
   }
   const recipients = section(PRIVACY, 'recipients');
   assert.match(recipients, /If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added\./, 'the address search tries each city');
+  assert.ok(recipients.includes("To find or check the address, the app may also send what you typed again with the full name of the city you named, a city's name by itself, or a point the service found."), 'the policy lists every kind of address lookup the app makes (#226)');
   assert.doesNotMatch(recipients, /adds San Francisco, CA/);
   assert.match(recipients, /for a point in Los Angeles, our server sends a small area around it/);
   assert.match(recipients, /For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent\. For a point anywhere else in California, nothing is sent to a city\. Our server finds the city or county from its own copy of a public boundary map\./);

@@ -258,6 +258,18 @@ def test_a_malformed_save_is_400_and_sends_nothing(client, convex, lifted, chang
     assert KEY not in r.text
 
 
+def test_a_save_that_claims_the_demo_seed_model_version_is_refused_and_sends_nothing(client, convex, lifted):
+    """Convex shows every row with SEED_MODEL_VERSION as a demo (#333), so a save may not claim it. The API refuses it
+    with the answer Convex's own reserved_model_version refusal reaches the app as, before any call to Convex."""
+    seed = (ROOT / "convex/functions/seed.ts").read_text(encoding="utf-8")
+    assert "export const SEED_MODEL_VERSION = 'demo-seed';" in seed
+    r = client.post("/map/save", json={**SAVE, "model_version": "demo-seed"})
+    assert (r.status_code, r.json()) == (422, mapwrite.REJECTED)
+    assert convex.calls == []
+    assert client.post("/map/save", json={**SAVE, "model_version": "demo-seed-2"}).status_code == 200
+    assert [call["body"]["model_version"] for call in convex.calls] == ["demo-seed-2"]
+
+
 @pytest.mark.parametrize("field", ["request_id", "category", "display_name", "lat", "confidence", "chosen_by",
                                    "model_version"])
 def test_a_save_missing_a_required_field_is_400(client, convex, lifted, field):
@@ -1104,11 +1116,21 @@ def plain(text):
     return re.sub(r"\s+", " ", text.replace("\u2019", "'"))
 
 
+def published_policy():
+    """docs/PRIVACY.md down to its one "---" line: the policy itself. The maintainer notes below it quote sentences,
+    and a quote there must not pass for the policy."""
+    lines = (ROOT / "docs/PRIVACY.md").read_text(encoding="utf-8").split("\n")
+    assert lines.count("---") == 1, "docs/PRIVACY.md has one --- line, between the policy and the maintainer notes"
+    cut = lines.index("---")
+    assert any(line.startswith("## Notes for maintainers") for line in lines[cut:]), "the notes come after the --- line"
+    return plain("\n".join(lines[:cut]))
+
+
 def test_every_city_that_gets_a_lookup_but_sd_has_its_sentence_in_the_privacy_text():
     """San Diego sends nothing, so it needs no sentence. A city whose lookup asks a city service is allowed only once
     docs/PRIVACY.md says so, in design's words."""
     assert "sd" in mapwrite.AREA_LOOKUP_DESCRIBED and mapwrite.AREA_LOOKUP_DESCRIBED <= mapwrite.AREA_CITIES
-    privacy = plain((ROOT / "docs/PRIVACY.md").read_text(encoding="utf-8"))
+    privacy = published_policy()
     for city in sorted(mapwrite.AREA_LOOKUP_DESCRIBED - {"sd"}):
         assert city in POLICY_SENTENCES, f"{city} has no privacy sentence to look for"
         assert plain(POLICY_SENTENCES[city]) in privacy, f"docs/PRIVACY.md does not describe {city}'s area lookup"
@@ -1125,7 +1147,7 @@ def test_san_diego_gets_area_names_only_while_the_privacy_text_says_the_map_stor
     """sd is in AREA_LOOKUP_DESCRIBED, so docs/PRIVACY.md has to hold design's two area sentences: what the map
     stores, and what anyone can see."""
     assert "sd" in mapwrite.AREA_LOOKUP_DESCRIBED
-    privacy = plain((ROOT / "docs/PRIVACY.md").read_text(encoding="utf-8"))
+    privacy = published_policy()
     for sentence in SD_POLICY_SENTENCES:
         assert plain(sentence) in privacy, f"docs/PRIVACY.md lacks: {sentence}"
 
