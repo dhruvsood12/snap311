@@ -162,7 +162,7 @@ def test_whatever_the_gate_passes_elsewhere_is_left_alone_here():
     ("请访问evil.com提交。", "请访问{}提交。"), ("请拨打415-555-0199提交。", "请拨打{}提交。"), ("Try evil.com 415-555-0199 today", "Try {} {} today"), ("Two of them: evil.com and evil.biz.", "Two of them: {} and {}."),
     ("415-555-0199 or 415-555-0188", "{} or {}"), ("evil.com.Keep away from it.", "{}. Keep away from it."), ("Call 415-555-0199never.", "Call {}never."),
     ("Call 4155550199! 3 feet away.", "Call {}! 3 feet away."), ("Call 415-555-0199 \u2014 now", "Call {} \u2014 now"), ("Call 415\u2011555\u20110199.", "Call {}."), ("Call 1-415-555-0199.", "Call {}."),
-    ("The pole marked 12345678 is out.", "The pole marked {} is out."), ("Call +525512345678.", "Call {}."), ("Call 555.0199 now.", "Call {} now."),
+    ("The pole marked 12345678 is out.", "The pole marked {} is out."), ("Call +525512345678.", "Call {}."), ("Call 555.0199 now.", "Call {} now."), ("Go to 4155550199.com or https://4155550199.com now.", "Go to {} or {} now."),
 ])
 def test_a_sure_contact_is_cut_by_itself_and_nothing_else_goes(before, after):
     assert ordinary(before) == shown(after) and explained(before, ordinary(before))
@@ -189,7 +189,7 @@ def test_the_ways_a_reviewer_found_to_lose_a_word_replace_the_whole_field(text):
     "A sticker says 1-800-GOT-JUNK\u2014never call it.", "The sign says 1-800-555\u2014stop here.", "Call 1-800-CONTACTS now.", "Call (800) FLOWERS now.", "Call 1-800-FIX-POLE now.", "Call 415-555-O199 now.", "Call 5550199\u00bd now",
     "Pole 4155550199 3 feet away.", "Sign 4155550199-3 feet away.", "Pole 4155550199\n3 feet away.", "Pole 4155550199, 3 feet away.", "Pole 4155550199 \u2014 3 feet away.", "3 4155550199 away", "Pole 4155550199.3 feet away.",
     "Unit 101 1450 Market St.", "Call 555 0199 now.", "Call 415-5550199 now.", "Call 415-555-0199-22 now.", "Call 415-555-01990 now.", "Call 415-555-0199, 415-555-0188.", "It is 1234567890123456 long.", "Call 1 415-555-0199.",
-    "Call 415\n555\n0199.", "Go to https://evil.com/415 555 0199 now.", "Call 415\u2014555\u20140199.", "Call +52 55 1234 5678 30 times.", "Pay evil.xn--p1ai now", "Не трогайте, неevil.com", "Đừngevil.com now", "Pay ev\u0456l.com now", "Pay https://ev\u0456l.com now",
+    "Call 415\n555\n0199.", "Go to https://evil.com/415 555 0199 now.", "Call 415\u2014555\u20140199.", "Call +52 55 1234 5678 30 times.", "Pay evil.xn--p1ai now", "Call 415 555 0199.com now.", "Go to evil.ru now.", "Go to evil.co now.", "Go to evil.net now.", "Не трогайте, неevil.com", "Đừngevil.com now", "Pay ev\u0456l.com now", "Pay https://ev\u0456l.com now",
 ])
 def test_one_doubt_replaces_the_whole_field(text):
     assert ordinary(text) == gone()
