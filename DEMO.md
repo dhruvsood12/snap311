@@ -7,6 +7,7 @@
 - Labels in today's app: *Identify* (was "Identify the problem"), "Below … · the model isn't sure" (was "Not sure"), *Same issue · add mine* and *Different · file anyway* (was "Add mine as confirmation" and "File anyway"), *Try again* (was "Try writing the report again"), *On the map · See it* (was "On the live map · See it"), *Retry check* and the box "File without the check…" (was "Continue without the check"), "None open of this kind in the last 30 days" (was "No open reports of this kind nearby"), "The report writer isn't available right now." (was "The report writer didn't answer"), "No location yet" with "Location access is off." for a camera photo, or "This photo's location couldn't be read, and location access is off." for a chosen photo (was "Location is off"), and the badge *Mock data · no model or Claude call*. This list covers the main path; other labels in the script (such as the "Already reported?" card and "Why this agency") are from October, so check them in the app before quoting.
 - Corrections to the narration: the model was trained on the 20,947 photos of the training split, not "about 30,000" (`reports/probe_bakeoff.json`: every `runs.*.n_train` is 20947, and the probes read the same training split as the served model; the split count is `data/SPLIT_MANIFEST.json: counts["train.csv"]._total`). The served model is two fine-tuned backbones, SigLIP 2 and DINOv2 (`ens2-siglip2-dinov2-s13`), not three.
 - The sealed test results are now in `reports/final_eval.json` and the README. Quote any accuracy number only from that file, as the line below about the final numbers says.
+- The map now marks the seeded reports as demo ("7 demo reports in 5 places") and never groups them with real ones (#333). A report you add gets its own pin, so the badge no longer goes 3 → 4. To show a group, add two reports of the same kind at the same spot.
 
 - **Part 1:** the 3-minute video (storyboard, narration, shot list).
 - **Part 2:** recording checklist.
@@ -52,7 +53,7 @@ Demo-first: about 2:15 of app, 30 s of how it works and why it matters, 15 s for
 
 ## Part 2: recording checklist
 - [ ] `curl -s https://<tunnel>/health` shows a real `model_version` (not `stub`) and `report_ready: true`. If not, record on mock and say so on screen.
-- [ ] `cd convex && npm run seed -- '{"lat":..,"lng":..,"address":"..","category":"<label the model gives the demo photo>"}'`. The map shows 7 demo reports and a **3** badge, in the same category as the demo photo.
+- [ ] `cd convex && npm run seed -- '{"lat":..,"lng":..,"address":"..","category":"<label the model gives the demo photo>"}'`. The map shows 7 reports and a **3** badge, in the same category as the demo photo.
 - [ ] Phone: Do Not Disturb on, brightness up, Location and Photos already granted to Expo Go.
 - [ ] Demo photo taken today with Location on. No people, faces, plates or encampments. Not a dataset image.
 - [ ] One full dry run, then re-seed so the badge starts at 3.
@@ -87,7 +88,7 @@ cd mobile && npx expo start --tunnel --clear
 **Checklist** (tick only what you saw on the phone):
 | # | Check | Pass when |
 |---|---|---|
-| 1 | App launch | Report tab loads; Map tab shows "7 demo reports in 5 places" |
+| 1 | App launch | Report tab loads; Map tab shows "7 reports · 5 places" |
 | 2 | Camera | **Take photo** opens the camera; the shot appears; the location line says "your location" |
 | 3 | Library + EXIF | **Choose photo** → a photo taken with Location on; the location line says "<address> · from the photo" |
 | 4 | Real classification | Result screen has **no** "Mock data" badge; `/health` showed a non-stub `model_version` |
