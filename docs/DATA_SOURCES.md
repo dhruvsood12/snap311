@@ -31,6 +31,7 @@ Neither PDDL nor CC0 requires attribution. Fixline credits each city anyway, so 
 - **When:** for each nearby check (`/context`), and again when the server writes a report (`report` in `serve/app.py` calls the San Francisco lookup for the report's point).
 - **Area names for the live map, held back:** `serve/area_name.py` can find the name of the area near a map entry. `/map/save` calls it only for the cities `MAP_AREA_CITIES` turns on, none by default, and San Francisco stays off until the privacy policy describes it (`AREA_LOOKUP_DESCRIBED` in `serve/mapwrite.py`). Once it is on, the server will also send DataSF `within_circle` with the point rounded to 3 decimals, as the map stores it, first for the reports within 75 m and then for those within 300 m if fewer than five named ones are that close (the circles it asks for are 1 m wider, because DataSF may measure slightly differently). That is one or two queries for each save, within two seconds for both together. It asks only for `analysis_neighborhood` and the position of reports of every type, so the kind of problem is not in the query. Nothing about the point is kept after the answer.
 - **Fix times:** computed from the dataset off the request path and cached on the server. A request never queries for them.
+- **On since FILL (date):** Dhruv's server looks up area names for San Francisco (`MAP_AREA_CITIES` is `sf,sd`), so every *Add to map* there asks DataSF for one.
 
 ## Los Angeles: MyLA311
 
