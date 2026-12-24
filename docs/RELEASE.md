@@ -248,7 +248,7 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then two more: the live map's pull request (#340), which contains #323, and after it #342, with the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. None of it is in a release yet. It is meant for v2.0.1.
 
 **What comes before the tag, in order** ([STATUS](STATUS.md), under "Now", has the details):
-1. the live map's checks, with a look at the Map tab on a device;
+1. the live map's checks, with a look at the Map tab in the iPhone Simulator. These are done;
 2. the late 911 alert on Android, with TalkBack;
 3. VoiceOver on Dhruv's iPhone;
 4. one CI run on `main`, started by hand on the commit to be tagged (Pre-deploy, above).
