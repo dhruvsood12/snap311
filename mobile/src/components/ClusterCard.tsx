@@ -340,7 +340,7 @@ export function ClusterCard({
             Plus {cluster.city_open_nearby} open city {cluster.city_open_nearby === 1 ? 'report' : 'reports'} nearby
           </Text>
         ) : null}
-        {confirmations > 0 ? (
+        {confirmations > 0 && !demo ? (
           <Text style={type.small}>
             {confirmations === 1 ? '+1 added once on this map' : `+1 added ${confirmations} times on this map`}
           </Text>

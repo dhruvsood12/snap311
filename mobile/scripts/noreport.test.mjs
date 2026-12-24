@@ -720,10 +720,11 @@ test('render: a busy map and the caller cap show "Retry +1" with the reason in i
   }
 });
 
-test('render: a demo card says demo reports at the top and that Fixline made them up, and has no +1, no Report it too and no line about filing; a real card reads as today (#333)', async () => {
+test('render: a demo card says demo reports at the top and that Fixline made them up, and has no +1, no +1 count, no Report it too and no line about filing; a real card reads as today (#333)', async () => {
   const { readPlaces } = await appModule('mapPlace.ts');
   const PUBLIC = JSON.parse(readFileSync(new URL('./fixtures/mapClusters.public.json', import.meta.url), 'utf8'));
   const [pothole] = readPlaces(PUBLIC.clusters);
+  assert.equal(pothole.confirmations, 1, 'the fixture place has a +1, so both cards could show the count');
   const realNow = Date.now;
   Date.now = () => PUBLIC.now;
   const card = async (place) => {
@@ -741,13 +742,14 @@ test('render: a demo card says demo reports at the top and that Fixline made the
       assert.ok(demo.shown.startsWith(`${top} `), `${where}: ${demo.shown}`);
       assert.ok(demo.labels.includes(spoken), `${where}: ${demo.labels.join(' | ')}`);
       assert.ok(demo.shown.includes(`Streets and sidewalks ${line} `), `${where}: the line comes right after the title and the kind of work: ${demo.shown}`);
-      assert.doesNotMatch(demo.shown, /Same issue\? \+1|\+1 this report|Retry \+1|Saving|Report it too|sf311|To tell the city|counts on this map only|\bfile\b/i, `${where}: ${demo.shown}`);
+      assert.doesNotMatch(demo.shown, /Same issue\? \+1|\+1 this report|\+1 added|Retry \+1|Saving|Report it too|sf311|To tell the city|counts on this map only|\bfile\b/i, `${where}: ${demo.shown}`);
       assert.ok(!demo.labels.some((label) => /Plus one|\+1|Report it too/.test(label)), `${where}: ${demo.labels.join(' | ')}`);
       assert.doesNotMatch(demo.html, /https?:/, `${where}: no link`);
       const real = await card({ ...pothole, count });
       assert.doesNotMatch(real.shown, /demo|made (?:it|them) up/i, `${where}: ${real.shown}`);
       assert.ok(real.labels.includes(spoken.replace('demo reports, ', '').replace(' demo ', ' ')), `${where}: ${real.labels.join(' | ')}`);
       assert.ok(real.shown.includes('Report it too'), where);
+      assert.ok(real.shown.includes('+1 added once on this map'), `${where}: ${real.shown}`);
       assert.ok(real.shown.endsWith('+1 counts on this map only. To tell the city, file on sf311.org.'), `${where}: ${real.shown}`);
       assert.ok(real.labels.some((label) => label.endsWith('Plus one: I see the same issue here')), where);
     }

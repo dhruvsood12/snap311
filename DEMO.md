@@ -52,7 +52,7 @@ Demo-first: about 2:15 of app, 30 s of how it works and why it matters, 15 s for
 
 ## Part 2: recording checklist
 - [ ] `curl -s https://<tunnel>/health` shows a real `model_version` (not `stub`) and `report_ready: true`. If not, record on mock and say so on screen.
-- [ ] `cd convex && npm run seed -- '{"lat":..,"lng":..,"address":"..","category":"<label the model gives the demo photo>"}'`. The map shows 7 reports and a **3** badge, in the same category as the demo photo.
+- [ ] `cd convex && npm run seed -- '{"lat":..,"lng":..,"address":"..","category":"<label the model gives the demo photo>"}'`. The map shows 7 demo reports and a **3** badge, in the same category as the demo photo.
 - [ ] Phone: Do Not Disturb on, brightness up, Location and Photos already granted to Expo Go.
 - [ ] Demo photo taken today with Location on. No people, faces, plates or encampments. Not a dataset image.
 - [ ] One full dry run, then re-seed so the badge starts at 3.
@@ -87,7 +87,7 @@ cd mobile && npx expo start --tunnel --clear
 **Checklist** (tick only what you saw on the phone):
 | # | Check | Pass when |
 |---|---|---|
-| 1 | App launch | Report tab loads; Map tab shows "7 reports · 5 places" |
+| 1 | App launch | Report tab loads; Map tab shows "7 demo reports in 5 places" |
 | 2 | Camera | **Take photo** opens the camera; the shot appears; the location line says "your location" |
 | 3 | Library + EXIF | **Choose photo** → a photo taken with Location on; the location line says "<address> · from the photo" |
 | 4 | Real classification | Result screen has **no** "Mock data" badge; `/health` showed a non-stub `model_version` |
