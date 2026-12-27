@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { appModule, stubModule } from './appModules.mjs';
 import { liveApp, shownText } from './renderApp.mjs';
-import { alerts, asked, closeAlerts, dialWith, example, falseActiveWhen, log, looks, open, opened, pausePhone, phoneIs, pressAlert, reports, showing, takeDown, tellApp, turnApp, type, watching } from './resultScreen.mjs';
+import { alerts, asked, closeAlerts, dialWith, example, falseActiveWhen, keyboard, log, looks, open, opened, pausePhone, phoneIs, pressAlert, reports, setKeyboard, showing, takeDown, tellApp, turnApp, type, watching } from './resultScreen.mjs';
 
 const HERE = { lat: 37.7614, lng: -122.4313, address: '200 Main St', accuracy: 12, source: 'gps' };
 stubModule('../../location', { ...(await appModule('location.ts')), photoLocation: async () => null, locateHere: async () => HERE });
@@ -680,5 +680,464 @@ for (const os of ['ios', 'android']) {
     }
     assert.equal(runs, 59049, 'every order of 5 steps from 9');
     assert.equal(watching(), 0);
+  });
+}
+
+const HOLD = 2100;
+const SECONDS = `${HOLD / 1000} seconds`;
+let steady = 5000;
+Object.defineProperty(performance, 'now', { configurable: true, value: () => steady });
+const pass = (ms) => {
+  steady += ms;
+};
+
+const TYPING = { visible: true, cursor: true };
+
+async function phone(t, os, state = TYPING) {
+  const { warnAway } = await appModule('lateWarning.ts');
+  alerts.length = 0;
+  opened.length = 0;
+  phoneIs(os);
+  dialWith(async () => true);
+  setKeyboard(state);
+  t.after(async () => {
+    pass(5000);
+    turnApp('background');
+    turnApp('active');
+    await closeAlerts();
+    setKeyboard();
+    phoneIs('ios');
+  });
+  return warnAway;
+}
+
+function finger(text) {
+  const [alert] = showing();
+  assert.ok(alert, `an alert is up to press ${text} on`);
+  alert.up = false;
+  return alert.buttons.find((button) => button.text === text).onPress;
+}
+
+const tap = (text) => finger(text)();
+const gone = (why) => assert.deepEqual([showing().length, watching()], [0, 0], why);
+const held = (asks, why) => {
+  assertAlert(asks, why);
+  assert.deepEqual(opened, [], `${why}: nothing is dialled`);
+};
+
+for (const os of ['ios', 'android']) {
+  const AWAY = os === 'ios' ? ['inactive', 'background'] : ['background'];
+
+  test(`${os}, a warning comes while someone types: it is up at once, and Close counts only after ${SECONDS}, so a finger that types on cannot close it unread`, async (t) => {
+    const warnAway = await phone(t, os);
+    warnAway();
+    assertAlert(1, 'at once');
+    let asks = 1;
+    const came = steady;
+    for (const ms of [0, 700, HOLD - 701]) {
+      pass(ms);
+      tap(CLOSE);
+      asks += 1;
+      held(asks, `Close after ${steady - came} ms`);
+      warnAway();
+      held(asks, 'and it is still owed: a second warning adds nothing');
+    }
+    pass(1);
+    tap(CLOSE);
+    gone(`exactly ${SECONDS} after it came`);
+    assert.equal(alerts.length, asks);
+    warnAway();
+    assertAlert(asks + 1, 'a later warning still comes');
+    tap(CLOSE);
+    held(asks + 2, `with ${SECONDS} of its own`);
+  });
+
+  for (const ms of [0, 700, HOLD - 1, HOLD]) {
+    test(`${os}, someone types and the first Close comes after ${ms} ms: ${ms < HOLD ? 'the alert comes again' : 'it closes for good'}`, async (t) => {
+      const warnAway = await phone(t, os);
+      warnAway();
+      pass(ms);
+      tap(CLOSE);
+      if (ms < HOLD) {
+        held(2, 'again');
+      } else {
+        gone('answered');
+      }
+    });
+  }
+
+  test(`${os}, someone types on Close, five times a second: one alert at a time, and the first press after ${SECONDS} closes it`, async (t) => {
+    const warnAway = await phone(t, os);
+    warnAway();
+    for (let ms = 0; ms < HOLD; ms += 200) {
+      tap(CLOSE);
+      held(ms / 200 + 2, `${ms} ms`);
+      pass(200);
+    }
+    tap(CLOSE);
+    gone('an early press does not start the time again');
+  });
+
+  for (const [name, between] of [['', []], [', with Close pressed in between', [CLOSE, CLOSE]]]) {
+    test(`${os}, Call 911 is held at most once: the second press calls at once${name}`, async (t) => {
+      const warnAway = await phone(t, os);
+      for (const round of [1, 2]) {
+        alerts.length = 0;
+        opened.length = 0;
+        warnAway();
+        tap(CALL);
+        held(2, `warning ${round}, the first press`);
+        for (const text of between) {
+          tap(text);
+        }
+        held(2 + between.length, `warning ${round}`);
+        tap(CALL);
+        assert.deepEqual(opened, ['tel:911'], `warning ${round}, the second press, still at 0 ms`);
+        gone(`warning ${round}`);
+      }
+    });
+  }
+
+  test(`${os}, someone types and Call 911 is first pressed after ${SECONDS}: it calls at once`, async (t) => {
+    const warnAway = await phone(t, os);
+    warnAway();
+    pass(HOLD);
+    tap(CALL);
+    assert.deepEqual(opened, ['tel:911']);
+    gone('called');
+  });
+
+  for (const [name, state] of [
+    ['nobody is typing', {}],
+    ['the phone cannot say whether a keyboard is open', { cursor: true, broken: 'visible' }],
+    ['the phone cannot say where the cursor is', { broken: 'cursor' }],
+  ]) {
+    test(`${os}, ${name}: both buttons count at once, as ever`, async (t) => {
+      const warnAway = await phone(t, os, state);
+      assert.doesNotThrow(() => warnAway());
+      assertAlert(1, 'at once');
+      tap(CLOSE);
+      gone('Close');
+      warnAway();
+      tap(CALL);
+      assert.deepEqual([opened, alerts.length], [['tel:911'], 2]);
+      gone('Call 911');
+    });
+  }
+
+  for (const [name, state] of [['only a cursor: the keyboard is just coming up, or it is a hardware one', { cursor: true }], ['only a keyboard', { visible: true }]]) {
+    test(`${os}, ${name}: that is typing too`, async (t) => {
+      const warnAway = await phone(t, os, state);
+      warnAway();
+      tap(CLOSE);
+      held(2, 'held');
+    });
+  }
+
+  test(`${os}, the phone is asked once, when the warning comes: a keyboard that closes behind the alert or opens later changes nothing`, async (t) => {
+    const warnAway = await phone(t, os);
+    warnAway();
+    setKeyboard();
+    pass(500);
+    tap(CLOSE);
+    held(2, 'the keyboard closed, still held');
+    tap(CLOSE);
+    held(3, 'and again');
+    assert.equal(keyboard.asked, 0, 'not asked again');
+    pass(HOLD - 500);
+    tap(CLOSE);
+    gone('answered');
+    warnAway();
+    setKeyboard(TYPING);
+    tap(CLOSE);
+    gone('nobody was typing when it came');
+  });
+
+  for (const state of AWAY) {
+    test(`${os}, the app is ${state} when the warning comes, with the cursor still in a field on return: nothing is held`, async (t) => {
+      const warnAway = await phone(t, os);
+      turnApp(state);
+      warnAway();
+      assert.equal(alerts.length, 0);
+      turnApp('active');
+      assertAlert(1, 'on return');
+      tap(CLOSE);
+      gone('at once');
+    });
+
+    for (const button of [CLOSE, CALL]) {
+      test(`${os}, ${button} is pressed early and the app turns ${state} before it hears of the press: the alert is up on return, once`, async (t) => {
+        const warnAway = await phone(t, os);
+        warnAway();
+        const press = finger(button);
+        turnApp(state);
+        press();
+        assert.deepEqual([showing().length, opened.length], [0, 0], 'nothing while away');
+        assert.equal(watching(), 1, 'the app is watched again');
+        warnAway();
+        turnApp('active');
+        held(2, 'on return');
+        pass(HOLD);
+        tap(CLOSE);
+        gone('answered');
+      });
+
+      test(`${os}, ${button} is pressed early and the app turns ${state} right after the alert was asked for again: it is up on return, once, and a later warning still comes`, async (t) => {
+        const warnAway = await phone(t, os);
+        warnAway();
+        pausePhone();
+        tap(button);
+        assert.equal(alerts.length, 2);
+        turnApp(state);
+        turnApp('active');
+        held(os === 'ios' ? 2 : 3, 'an iPhone keeps it; Android dropped it and is asked again');
+        pass(HOLD);
+        tap(CLOSE);
+        gone('answered');
+        warnAway();
+        assert.equal(showing().length, 1);
+      });
+    }
+
+    test(`${os}, the app turns ${state} and comes back: the time neither starts again nor ends sooner`, async (t) => {
+      const warnAway = await phone(t, os);
+      const asks = (count) => (os === 'ios' ? 1 : count);
+      warnAway();
+      pass(900);
+      turnApp(state);
+      turnApp('active');
+      assertAlert(asks(2), 'back after 900 ms');
+      pass(HOLD - 901);
+      tap(CLOSE);
+      held(asks(2) + 1, `${HOLD - 1} ms`);
+      turnApp(state);
+      turnApp('active');
+      pass(1);
+      tap(CLOSE);
+      gone(`${HOLD} ms`);
+      warnAway();
+      pass(5000);
+      turnApp(state);
+      turnApp('active');
+      tap(CLOSE);
+      gone('a return after the time does not hold again');
+    });
+  }
+
+  for (const [name, reject] of [
+    ['an error', () => Promise.reject(new Error('Unable to open URL: tel:911'))],
+    ['a text', () => Promise.reject('no telephone')],
+    ['nothing', () => Promise.reject()],
+  ]) {
+    test(`${os}, the call fails with ${name} while a field has the cursor: the alert comes back once and holds nothing, since the person has read it and chosen`, async (t) => {
+      const warnAway = await phone(t, os);
+      warnAway();
+      pass(HOLD);
+      dialWith(reject);
+      await pressAlert(CALL);
+      assert.deepEqual(opened, ['tel:911']);
+      assertAlert(2, 'back');
+      await pressAlert(CALL);
+      assert.deepEqual(opened, ['tel:911', 'tel:911'], 'Call 911 calls at 0 ms');
+      assertAlert(3, 'back again');
+      dialWith(async () => true);
+      await pressAlert(CLOSE);
+      gone('Close closes at 0 ms');
+      assert.equal(alerts.length, 3);
+    });
+  }
+
+  for (const [name, jump] of [['forward', 3600000], ['back', -3600000]]) {
+    test(`${os}, the phone's clock jumps an hour ${name} while the alert is up: Close is held as long as ever`, async (t) => {
+      const wall = Date.now;
+      const start = wall() - steady;
+      let moved = 0;
+      Date.now = () => start + steady + moved;
+      t.after(() => {
+        Date.now = wall;
+      });
+      const warnAway = await phone(t, os);
+      warnAway();
+      moved = jump;
+      pass(HOLD - 1);
+      tap(CLOSE);
+      held(2, `${HOLD - 1} ms`);
+      pass(1);
+      tap(CLOSE);
+      gone(`${HOLD} ms`);
+    });
+  }
+}
+
+test('Android tells of a press and of nothing else; if it also said that the old alert was taken down, there is still one alert', async (t) => {
+  const warnAway = await phone(t, 'android');
+  warnAway();
+  const [first] = alerts;
+  tap(CLOSE);
+  held(2, 'pressed early');
+  first.options.onDismiss();
+  held(2, 'and taken down');
+});
+
+for (const button of [CLOSE, CALL]) {
+  test(`Android, an early ${button} on the old alert lands just as the app returns and has asked for a new one: still one alert, and the held call counts`, async (t) => {
+    const warnAway = await phone(t, 'android');
+    warnAway();
+    const [old] = alerts;
+    turnApp('background');
+    turnApp('active');
+    assertAlert(2, 'the return has asked again');
+    old.buttons.find(({ text }) => text === button).onPress();
+    held(2, 'the press on the old one asks for no third');
+    assert.equal(watching(), 1);
+    tap(CALL);
+    if (button === CLOSE) {
+      held(3, 'the first early call');
+      tap(CALL);
+    }
+    assert.deepEqual(opened, ['tel:911']);
+    gone('called');
+  });
+}
+
+test(`a late emergency over the Report screen while the note is being typed: Close is held for ${SECONDS}, and the note stays as it was`, async (t) => {
+  const screen = await writing(t);
+  screen.tap(BACK);
+  const report = await liveApp('app/(tabs)/index.tsx', 'default');
+  t.after(() => report.unmount());
+  report.press('Take photo');
+  await screen.pass(2000);
+  type('Note, optional', 'Deep hole by the g');
+  setKeyboard(TYPING);
+  const before = report.html();
+  await screen.answer(0, DANGER);
+  assertAlert(1, 'at once');
+  await pressAlert(CLOSE);
+  assertAlert(2, 'a finger that typed on');
+  pass(HOLD);
+  await pressAlert(CLOSE);
+  gone('read and closed');
+  assert.equal(report.html(), before);
+  assert.deepEqual(opened, []);
+});
+
+for (const os of ['ios', 'android']) {
+  test(`${os}, someone types, whatever happens then, in any order: never two alerts, never none while one is owed, a press after ${SECONDS} counts, and 911 is called for the second early press at the latest and never without one`, async (t) => {
+    const warnAway = await phone(t, os);
+    let failDial = null;
+    dialWith(() => ({
+      catch: (again) => {
+        failDial = again;
+      },
+    }));
+    t.after(() => dialWith(async () => true));
+    let owed = false;
+    let until = 0;
+    let once = false;
+    let calls = 0;
+    let isOpen = true;
+    let told = true;
+    let says = 'active';
+    let flying = null;
+    const land = (afterCall, warn) => {
+      if (!owed) {
+        owed = true;
+        once = false;
+        until = !afterCall && says === 'active' ? steady + HOLD : 0;
+      }
+      warn();
+    };
+    const lands = () => {
+      if (!flying) {
+        return;
+      }
+      const { text, press } = flying;
+      flying = null;
+      if (steady < until && (text === CLOSE || !once)) {
+        once ||= text === CALL;
+      } else {
+        owed = false;
+        calls += text === CALL ? 1 : 0;
+      }
+      press();
+    };
+    const press = (text) => {
+      if (isOpen && showing().length && !flying) {
+        flying = { text, press: finger(text) };
+        if (os === 'android') {
+          lands();
+        }
+      }
+    };
+    const steps = {
+      arrives: () => land(false, warnAway),
+      close: () => press(CLOSE),
+      call: () => press(CALL),
+      lands,
+      time: () => pass(HOLD / 2),
+      dialFails: () => {
+        if (failDial) {
+          const again = failDial;
+          failDial = null;
+          land(true, again);
+        }
+      },
+      paused: () => {
+        if (isOpen) {
+          isOpen = false;
+          told = false;
+          pausePhone();
+        }
+      },
+      told: () => {
+        isOpen = false;
+        told = true;
+        says = 'background';
+        turnApp('background');
+      },
+      opened: () => {
+        if (!isOpen) {
+          if (!told) {
+            told = true;
+            turnApp('background');
+          }
+          isOpen = true;
+          says = 'active';
+          turnApp('active');
+        }
+      },
+    };
+    const names = Object.keys(steps);
+    const take = (name, path) => {
+      steps[name]();
+      const up = showing().length;
+      if (up > 1 || (isOpen && !flying && up !== (owed ? 1 : 0)) || opened.length !== calls) {
+        assert.fail(`${path.join(', ')}: ${up} up, ${owed ? 'one' : 'none'} owed, ${opened.length} calls for ${calls}, the app ${isOpen ? 'open' : 'away'}`);
+      }
+    };
+    const LENGTH = 5;
+    const END = ['opened', 'lands', 'time', 'time', 'close', 'lands', 'arrives', 'close', 'lands', 'time', 'time', 'close', 'lands'];
+    let runs = 0;
+    for (let code = 0; code < names.length ** LENGTH; code += 1) {
+      alerts.length = 0;
+      opened.length = 0;
+      calls = 0;
+      const path = ['arrives'];
+      take('arrives', path);
+      for (let at = 0, rest = code; at < LENGTH; at += 1, rest = Math.floor(rest / names.length)) {
+        path.push(names[rest % names.length]);
+        take(path.at(-1), path);
+      }
+      for (const name of END) {
+        path.push(name);
+        take(name, path);
+      }
+      if (owed || showing().length || watching()) {
+        assert.fail(`${path.join(', ')}: two presses after the time, and it is still there`);
+      }
+      failDial = null;
+      runs += 1;
+    }
+    assert.equal(runs, 59049, 'every order of 5 steps from 9 after the first warning');
   });
 }
