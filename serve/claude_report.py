@@ -2072,8 +2072,8 @@ def filter_sf_report(report: dict[str, Any], request: dict[str, Any],
 def explained_sf_report(report: dict[str, Any], request: dict[str, Any],
                         context: dict[str, Any] | None = None) -> tuple[dict[str, Any], dict[str, str]]:
     """(filter_sf_report's answer, why each text field that lost words did). In an emergency each of these fields has the
-    fixed words: "contact" for a contact or what could be one, "unreadable" for one that is missing, is no string or holds
-    what UTF-8 can't encode, "failed" when the filter raised, "long" for a title over TITLE_MAX. In any other report
+    fixed words: "contact" for a contact or what could be one, "unreadable" for one that is no string or holds what
+    UTF-8 can't encode, "failed" when the filter raised, "long" for a title over TITLE_MAX. In any other report
     "contact" is a contact cut by itself, and the field is replaced as a whole for "doubt", for "long", a title that the
     note made longer than TITLE_MAX, and for "copy", when its copy in the other language was. For an evaluation: the
     resident, the API and the contract see the answer only."""
@@ -2124,8 +2124,8 @@ def _emergency(report: dict[str, Any], request: dict[str, Any], context: dict[st
     fixed = _fixed_words(report.get("language"), city)
     try:
         gate = _sf_gate(request, context, city)
-        whole = {field: _whole(report[field], *gate) if _utf8(report.get(field)) else None for field in TEXT_FIELDS}
-        why = {field: "contact" if _utf8(report.get(field)) else "unreadable" for field in TEXT_FIELDS if whole[field] is None}
+        whole = {field: _whole(report[field], *gate) if _utf8(report[field]) else None for field in TEXT_FIELDS}
+        why = {field: "contact" if _utf8(report[field]) else "unreadable" for field in TEXT_FIELDS if whole[field] is None}
         for reason, cause in (("contact", "a contact"), ("unreadable", "text that can't be shown")):
             fields = [field for field in why if why[field] == reason]
             if fields:
