@@ -407,7 +407,7 @@ def test_an_earlier_draft_never_speaks_for_the_answer(ask):
 
 
 def test_wherever_the_answer_breaks_off_the_flag_counts_only_once_it_was_whole():
-    whole, seen = said(title='A "live" \\ wire, {near} [it]: "emergency": true', more='A "live" \\ wire\n', extra=15), 0
+    whole, seen = said(title='A "live" \\ wire, {near} [it]: "emergency": true', more='A "live" \\ wire\n', extra=15, **{'a "key" \\ too': 1}), 0
     fields = json.loads(whole)
     value = whole.index('"emergency": true, ') + len('"emergency": true')
     for end in range(len(whole) + 1):
