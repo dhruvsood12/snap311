@@ -16,8 +16,9 @@ closeddate is null: the city sets closeddate on a case it refers on. It reads th
 history_dataset while the NEARBY_DAYS window starts before Jan 1 (Jan 1 to Jan 30), merged by case id; either
 failing answers unchecked. It runs only when this year's dataset's newest record is known, not after now and less
 than STALE_DATA_DAYS old. Last year's dataset alone can never pass that rule, so its age is measured at the end of
-its year instead: its newest record must be from that year's last STALE_DATA_DAYS day(s), Dec 31. That shows that the
-dataset ran to the end of the year. It doesn't show that the city still updates it.
+its year instead: its newest record before Jan 1 must be from that year's last STALE_DATA_DAYS day(s), Dec 31. A
+record in it dated this year is not looked at for that (_newest_bound). The rule shows that the dataset ran to the
+end of the year. It doesn't show that the city still updates it.
 At most LIVE_SLOTS checks are in flight, and a request waits at most LIVE_JOIN_S for one. The whole lookup, DNS,
 connect, TLS and every read of both queries included, ends within TIMEOUT_LIVE_S of wall time, so a slot is free
 again by then. Otherwise, or on any failure, the body is unchecked.
@@ -638,10 +639,20 @@ def _refresh_label(label: str) -> None:
         _store({label: entry})
 
 
+def _newest_bound(dataset: str) -> datetime:
+    """The latest createddate that may date dataset: now, or the last second of last year when it is last year's
+    dataset in a year the pack has none for. One record dated in January would otherwise date the whole body in this
+    year, and hide last year's open cases."""
+    now = _now()
+    if not _year_dataset(now) and dataset == _dataset_of(now.year - 1):
+        return datetime(now.year, 1, 1) - timedelta(seconds=1)
+    return now
+
+
 def _fetch_newest(dataset: str, timeout: float = TIMEOUT_STATS_S) -> str | None:
-    """The newest createddate in dataset that is not after now, so a record dated in the future never counts."""
+    """The newest createddate in dataset that is not after _newest_bound, so a record dated later never counts."""
     rows = _soql(dataset, {"$select": f"max({_F['created']}) as newest",
-                           "$where": f"{_F['created']} <= '{_iso(_now())}'"}, timeout)
+                           "$where": f"{_F['created']} <= '{_iso(_newest_bound(dataset))}'"}, timeout)
     newest = _parse_ts(rows[0].get("newest")) if rows and isinstance(rows[0], dict) else None
     return _iso(newest) if newest else None
 
@@ -659,14 +670,14 @@ def _refresh_meta(dataset: str) -> None:
 
 def _newest_record(dataset: str) -> datetime | None:
     """The cached newest record of dataset, refreshed off the request path when it is missing, an hour old, for
-    another dataset or after now. None until a usable one is cached. An entry without a dataset is the pack's
-    `dataset`'s."""
+    another dataset or after _newest_bound. None until a usable one is cached. An entry without a dataset is the
+    pack's `dataset`'s."""
     with _lock:
         meta = _load_cache().get(META_KEY)
     newest = None
     if isinstance(meta, dict) and meta.get("dataset", _LIVE["dataset"]) == dataset:
         newest = _parse_ts(meta.get("newest"))
-    if newest is not None and newest > _now():
+    if newest is not None and newest > _newest_bound(dataset):
         newest = None
     if newest is None or not _is_fresh(meta, META_TTL_S):
         _refresh_async(META_KEY, lambda: _refresh_meta(dataset))

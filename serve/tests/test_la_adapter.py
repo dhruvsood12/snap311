@@ -1438,7 +1438,7 @@ def test_a_match_from_last_year_keeps_its_date_and_its_age(monkeypatch):
 
 @pytest.mark.parametrize("newest, alive", [
     ("2026-12-30T23:59:59", False), ("2026-12-31T00:00:00", True), ("2026-12-31T23:59:59", True),
-    ("2027-01-01T00:00:00", False), ("2026-11-20T09:00:00", False),
+    ("2026-11-20T09:00:00", False),
 ])
 def test_last_years_dataset_counts_only_when_its_newest_record_is_from_december_31(monkeypatch, caplog, newest, alive):
     with caplog.at_level(logging.WARNING, logger="snap311"):
@@ -1465,6 +1465,68 @@ def test_last_years_dataset_is_not_asked_before_its_newest_record_is_known(monke
     monkeypatch.setattr(la, "_soql", by_dataset(calls, {"2cy6-i7zn": DECEMBER}))
     body = la.ADAPTER.context("graffiti", LAT, LNG)
     assert body["nearby_checked"] is False and calls == []
+
+
+def refreshed(monkeypatch, spawned, now, created, open_rows=DECEMBER):
+    """The body at `now` once the newest record was looked up in a last year's dataset whose records are dated
+    `created`, and the open checks that were sent for it."""
+    calls = []
+    at(monkeypatch, now)
+    la.CACHE_PATH.unlink(missing_ok=True)
+    by_date = newest_of(calls, created)
+
+    def soql(dataset, params, timeout):
+        rows = by_date(dataset, params, timeout)
+        return open_rows if "$group" not in params and "max(" not in params["$select"] else rows
+
+    monkeypatch.setattr(la, "_soql", soql)
+    la.ADAPTER.context("graffiti", LAT, LNG)
+    for run in list(spawned):
+        run()
+    spawned.clear()
+    calls.clear()
+    return la.ADAPTER.context("graffiti", LAT, LNG), open_checks(calls)
+
+
+@pytest.mark.parametrize("late", [["2027-01-03T00:00:00"], ["2027-01-01T00:00:00"],
+                                  ["2027-01-01T00:00:01", "2027-01-03T00:00:00", "2027-01-05T08:59:59"]])
+def test_records_of_this_year_in_last_years_dataset_never_hide_its_open_cases(monkeypatch, spawned, late):
+    body, asked = refreshed(monkeypatch, spawned, "2027-01-05T09:00:00", [LAST_NEWEST, *late])
+    assert asked == ["2cy6-i7zn"] and body["nearby_checked"] is True
+    assert [i["service_request_id"] for i in body["nearby_open"]] == ["SYN-DEC-NEW", "SYN-DEC-OLD"]
+    assert body["data_as_of"] == LAST_NEWEST
+    body, asked = refreshed(monkeypatch, spawned, "2027-01-05T09:00:00", [LAST_NEWEST, *late], open_rows=[])
+    assert asked == ["2cy6-i7zn"] and body["nearby_checked"] is False and body["data_as_of"] == LAST_NEWEST
+    body, asked = refreshed(monkeypatch, spawned, "2027-06-01T09:00:00", [LAST_NEWEST, *late])
+    assert asked == [] and body["nearby_checked"] is False and body["data_as_of"] == LAST_NEWEST
+
+
+def test_records_of_this_year_never_vouch_for_a_last_years_dataset_that_ended_early(monkeypatch, spawned):
+    body, asked = refreshed(monkeypatch, spawned, "2027-01-05T09:00:00", ["2026-11-20T09:00:00", "2027-01-05T08:00:00"])
+    assert asked == [] and body["nearby_checked"] is False and body["data_as_of"] == "2026-11-20T09:00:00"
+
+
+def test_a_last_years_dataset_without_a_record_before_january_is_never_asked(monkeypatch, spawned):
+    now = "2027-01-05T09:00:00"
+    body, asked = refreshed(monkeypatch, spawned, now, ["2027-01-03T00:00:00"])
+    assert asked == [] and body["nearby_checked"] is False and body["nearby_open"] == [] and body["data_as_of"] == now
+
+
+def test_a_cached_record_of_this_year_never_dates_last_years_dataset(monkeypatch):
+    body, asked = last_year(monkeypatch, "2027-01-05T09:00:00", DECEMBER, newest="2027-01-03T00:00:00")
+    assert asked == [] and body["nearby_checked"] is False
+    assert body["data_as_of"] == "2027-01-05T09:00:00" and la.META_KEY in la._inflight
+
+
+@pytest.mark.parametrize("now, dataset, newest", [
+    ("2026-12-31T23:59:59", "2cy6-i7zn", "2026-12-31T23:59:59"), ("2027-01-12T09:00:00", NEXT, "2027-01-12T09:00:00"),
+    ("2028-01-05T09:00:00", NEXT, "2027-12-31T23:59:59"),
+])
+def test_only_last_years_dataset_is_bounded_by_the_end_of_its_year(monkeypatch, now, dataset, newest):
+    if dataset == NEXT:
+        with_next(monkeypatch)
+    at(monkeypatch, now)
+    assert la._iso(la._newest_bound(dataset)) == newest
 
 
 def test_a_failing_last_years_dataset_is_unchecked(monkeypatch):
