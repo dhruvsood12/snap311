@@ -146,6 +146,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     optionLabel: [{ label: 'A', source: 'B', confidence: 'C' }],
     duplicateRowLabel: [1, false, 75, 'Nearest 40 m'],
     lastYearText: [2026],
+    missingRecordsText: [2027],
     pipelineStepLabel: [{ label: 'Photo prepared', state: 'done', ms: 1200 }],
     noteLimitText: [500],
     noteFullText: [500],
@@ -439,13 +440,13 @@ test('source guard: the duplicate check announces its result where it arrives, n
   const errors = effect.split("setContextState('error');").length - 1;
   assert.equal(errors, 2, 'the check fails in two places: nearby_checked false and a rejected request');
   assert.equal(
-    [...effect.matchAll(/setContextState\('error'\); tell\(checkNews\(\{ state: 'error' \}, NEARBY_RADIUS_M, retry, (?:unavailable\(true\)|offersReport\(null, location\) \? null : noReportText\(null, location, true\))\)\);/g)].length,
+    [...effect.matchAll(/setContextState\('error'\); (?:const incomplete = missingYear\(result\) !== null; tell\(checkNews\(\{ state: 'error', incomplete \}, NEARBY_RADIUS_M, retry, unavailable\(!incomplete\)\)\)|tell\(checkNews\(\{ state: 'error' \}, NEARBY_RADIUS_M, retry, offersReport\(null, location\) \? null : noReportText\(null, location, true\)\)\));/g)].length,
     errors,
     'each failure must be announced right after the state changes, and say whether the tick box is there',
   );
   assert.ok(effect.includes('const known = fits ? result : null; const unavailable = (failed: boolean) => (offersReport(known, location) ? null : noReportText(known, location, failed));'), 'what is said and what is shown come from the same answer');
-  assert.ok(code.includes("const noReportLine = checking ? CHECKING_HINT : noReportText(city, location, contextState === 'error');"), 'and from the same words');
-  assert.equal(code.split("checkNews({ state: 'error' }").length - 1, 2, 'unticking the box must not announce the failure again');
+  assert.ok(code.includes("const noReportLine = checking ? CHECKING_HINT : noReportText(city, location, contextState === 'error' && !missing);"), 'and from the same words');
+  assert.equal(code.split("checkNews({ state: 'error'").length - 1, 2, 'unticking the box must not announce the failure again');
   assert.equal(code.split("checkNews( { state: 'ready'").length - 1, 1, 'announce the count once, when the check arrives');
   assert.doesNotMatch(code, /duplicateCheck(Start|Failed)?Text\(/, 'the duplicate check speaks only through checkNews');
 });

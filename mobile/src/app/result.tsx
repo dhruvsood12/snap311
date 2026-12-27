@@ -36,6 +36,7 @@ import {
   checkNews,
   classifyFailedText,
   emergencyText,
+  missingRecordsText,
   offMapText,
   reportFailedText,
   reportWrittenText,
@@ -90,6 +91,7 @@ import {
   cityServiceOf,
   contextFits,
   lastYearLine,
+  missingYear,
   noCheckLine,
   noLiveCheck,
   noReportText,
@@ -647,7 +649,8 @@ function Result({ input }: { input: IdentifyRequest }) {
           } else if (!fits || result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
-            tell(checkNews({ state: 'error' }, NEARBY_RADIUS_M, retry, unavailable(true)));
+            const incomplete = missingYear(result) !== null;
+            tell(checkNews({ state: 'error', incomplete }, NEARBY_RADIUS_M, retry, unavailable(!incomplete)));
           } else {
             setContextState('ready');
             tell(
@@ -1108,6 +1111,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const newest = nearby[0];
   const hasDuplicate = nearby.length > 0;
   const lastYear = context ? lastYearLine(context) : null;
+  const missing = context ? missingYear(context) : null;
   const contextSettled = !location || contextState === 'ready' || contextState === 'none' || contextState === 'skipped';
   const canWrite = contextSettled && (!hasDuplicate || duplicate !== null);
   const canReport = offersReport(context, location);
@@ -1123,7 +1127,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const route = plan ? routeTexts(plan, cityId ? { id: cityId } : null, city?.request_type, routeLabel) : null;
   const mapped = !!report && onMap(report.category);
   const fileHint = plan ? fileHintText(plan) : SF_FILE_HINT;
-  const noReportLine = checking ? CHECKING_HINT : noReportText(city, location, contextState === 'error');
+  const noReportLine = checking ? CHECKING_HINT : noReportText(city, location, contextState === 'error' && !missing);
   const details = detailsText(
     {
       name: chosen.name,
@@ -1302,9 +1306,14 @@ function Result({ input }: { input: IdentifyRequest }) {
         <View style={styles.section}>
           <FaultCard
             compact
-            kicker="Duplicate check failed"
-            body={`Couldn't check for open reports nearby${contextError ? ` (${contextError})` : ''}. Neighbors may already have reported this.`}
-            action={{ label: 'Retry check', onPress: retryCheck }}
+            kicker={missing ? 'Duplicate check incomplete' : 'Duplicate check failed'}
+            body={
+              missing
+                ? missingRecordsText(missing)
+                : `Couldn't check for open reports nearby${contextError ? ` (${contextError})` : ''}. Neighbors may already have reported this.`
+            }
+            bodyRef={missing ? noCheckMessage : undefined}
+            action={missing ? undefined : { label: 'Retry check', onPress: retryCheck }}
             actionRef={retryLink}
           >
             {canReport ? (

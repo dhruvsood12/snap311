@@ -147,7 +147,7 @@ export type CheckOutcome =
   | { state: 'loading' }
   | { state: 'ready'; count: number; capped: boolean; note?: string | null }
   | { state: 'none'; line: string }
-  | { state: 'error' };
+  | { state: 'error'; incomplete?: boolean };
 
 export type CheckNews = { focus: 'checking' | 'duplicate' | 'retry' | 'noCheck' | null; speech: string[] };
 
@@ -165,6 +165,9 @@ export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean,
   }
   if (outcome.state === 'none') {
     return retry ? { focus: 'noCheck', speech: noReport ? [noReport] : [] } : { focus: null, speech: withLine(outcome.line) };
+  }
+  if (outcome.incomplete) {
+    return { focus: retry ? 'noCheck' : null, speech: [duplicateCheckIncompleteText(noReport)] };
   }
   return { focus: retry ? 'retry' : null, speech: [duplicateCheckFailedText(noReport)] };
 }
@@ -201,6 +204,14 @@ export function noteFullText(limit: number) {
 
 export function duplicateCheckFailedText(noReport: string | null = null) {
   return `Duplicate check failed. ${noReport ?? 'Retry the check, or tick the box to file without it.'}`;
+}
+
+export function duplicateCheckIncompleteText(noReport: string | null = null) {
+  return `Duplicate check incomplete. ${noReport ?? 'Tick the box to file without it.'}`;
+}
+
+export function missingRecordsText(year: number) {
+  return `Fixline doesn't have the city's ${year} records yet, so it can't fully check for open reports nearby. Neighbors may already have reported this.`;
 }
 
 export function addressSearchText(query: string) {

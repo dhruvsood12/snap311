@@ -8,7 +8,7 @@ import * as texts from '../src/a11yText.ts';
 import { validRegion } from '../src/mapLayout.ts';
 import { appModule } from './appModules.mjs';
 
-const { contextFits, lastYearLine, noCheckLine, noLiveCheck, noReportText, offersReport } = await appModule('cityService.ts');
+const { contextFits, lastYearLine, missingYear, noCheckLine, noLiveCheck, noReportText, offersReport } = await appModule('cityService.ts');
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -152,8 +152,8 @@ test('result.tsx wires the focus targets to the checking row, the result row, Re
   assert.match(code, /tell\(checkNews\(\{ state: 'none', line: noCheckLine\(result, location\) \}, NEARBY_RADIUS_M, retry, unavailable\(false\)\)\);/);
   assert.match(code, /<Text ref=\{checkingText\} style=\{type\.bodyMuted\}>Checking open city reports within/);
   assert.match(code, /<DuplicateRow rowRef=\{duplicateRow\}/);
-  assert.match(code, /kicker="Duplicate check failed"[^>]*actionRef=\{retryLink\}/);
-  assert.match(code, /action=\{\{ label: 'Retry check', onPress: retryCheck \}\}/);
+  assert.match(code, /kicker=\{missing \? 'Duplicate check incomplete' : 'Duplicate check failed'\}[^>]*actionRef=\{retryLink\}/);
+  assert.match(code, /bodyRef=\{missing \? noCheckMessage : undefined\} action=\{missing \? undefined : \{ label: 'Retry check', onPress: retryCheck \}\}/);
 });
 
 test('Retry check marks the next check as a retry and starts it', () => {
@@ -215,6 +215,7 @@ function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, sav
     location,
     contextFits,
     lastYearLine,
+    missingYear,
     noLiveCheck,
     noCheckLine,
     noReportText,

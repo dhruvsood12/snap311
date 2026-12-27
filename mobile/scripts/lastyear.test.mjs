@@ -6,7 +6,7 @@ import { appModule } from './appModules.mjs';
 import { labels } from './renderApp.mjs';
 import { checkWith, example, json, log, open } from './resultScreen.mjs';
 
-const { lastYearChecked, lastYearLine } = await appModule('cityService.ts');
+const { lastYearChecked, lastYearLine, missingYear } = await appModule('cityService.ts');
 const { monthDay } = await appModule('elapsed.ts');
 const texts = await import('../src/a11yText.ts');
 
@@ -39,6 +39,28 @@ function answer(now, cases, more = {}) {
     data_as_of: LAST_RECORD,
     ...more,
   };
+}
+
+const CARD = "Duplicate check incomplete Fixline doesn't have the city's 2027 records yet, so it can't fully check for open reports nearby. Neighbors may already have reported this.";
+const RETRY = 'Retry the check above, or copy the details and file them with MyLA311.';
+const TODAYS_CARD = "Duplicate check failed Retry check Couldn't check for open reports nearby. Neighbors may already have reported this.";
+const NONE = /\bNone\b|No open reports|open reports? within|Retry|failed/;
+const unchecked = (more = {}) => answer(JAN, [], { nearby_checked: false, ...more });
+
+function phoneClock(t, instant) {
+  const Real = globalThis.Date;
+  const at = Real.parse(instant);
+  globalThis.Date = class Date extends Real {
+    constructor(...args) {
+      super(...(args.length ? args : [at]));
+    }
+    static now() {
+      return at;
+    }
+  };
+  t.after(() => {
+    globalThis.Date = Real;
+  });
 }
 
 const said = () => log.filter(([kind]) => kind === 'say').map(([, line]) => line);
@@ -152,6 +174,7 @@ for (const [id, name, where] of [
 ]) {
   for (const [what, cases, more] of [['one open report', [DECEMBER], {}], ['five', FIVE, {}], ['none', [], {}], ['a failed check', [], { nearby_checked: false }]]) {
     test(`${name}, ${what}: an answer dated last year draws and says exactly what one dated this year does`, async (t) => {
+      phoneClock(t, '2027-01-05T17:00:00Z');
       const frames = [];
       for (const data_as_of of [LAST_RECORD, '2099-01-05T08:00:00']) {
         const screen = await open(t, { where, check: answer(JAN, cases, { data_as_of, ...more, ...place(id, name) }) });
@@ -165,6 +188,87 @@ for (const [id, name, where] of [
     });
   }
 }
+
+test('no report in the answer: the missing year is the phone\'s, by the date in Los Angeles, and only for an unchecked Los Angeles answer', () => {
+  for (const [why, body, today, year] of [
+    ['January 1', unchecked(), '2027-01-01', 2027],
+    ['December 31', unchecked(), '2026-12-31', null],
+    ['July', unchecked(), '2027-07-01', 2027],
+    ['the newest record is not known, so data_as_of is the clock of the server', unchecked({ data_as_of: JAN }), '2027-01-05', null],
+    ['the 2027 records are in, and the check failed', unchecked({ data_as_of: '2027-01-05T08:00:00' }), '2027-01-05', null],
+    ['a phone set back to 2026', unchecked(), '2026-06-01', null],
+    ['a finished check', answer(JAN, [DECEMBER]), '2027-01-05', null],
+    ['no place in the answer', unchecked({ jurisdiction: undefined }), '2027-01-05', null],
+    ['San Francisco', unchecked(place('sf', 'San Francisco')), '2027-01-05', null],
+    ['San Diego', unchecked(place('sd', 'San Diego')), '2027-01-05', null],
+    ['another California city', unchecked(place('ca_generic', 'Oakland')), '2027-01-05', null],
+  ]) {
+    assert.equal(missingYear(body, today), year, why);
+  }
+});
+
+test('the words of the card without a report', () => {
+  assert.equal(`Duplicate check incomplete ${texts.missingRecordsText(2027)}`, CARD);
+  assert.deepEqual(texts.checkNews({ state: 'error', incomplete: true }, 75, false, OFF), { focus: null, speech: [`Duplicate check incomplete. ${OFF}`] });
+  assert.deepEqual(texts.checkNews({ state: 'error', incomplete: true }, 75, true, OFF), { focus: 'noCheck', speech: [`Duplicate check incomplete. ${OFF}`] }, 'there is no Retry button to land on, so focus goes to the words');
+  assert.deepEqual(texts.checkNews({ state: 'error', incomplete: true }, 75, false), { focus: null, speech: ['Duplicate check incomplete. Tick the box to file without it.'] });
+  assert.deepEqual(texts.checkNews({ state: 'error', incomplete: false }, 75, true), texts.checkNews({ state: 'error' }, 75, true));
+});
+
+for (const [why, instant, incomplete] of [
+  ['December 31, 23:59 in Los Angeles, when it is 2027 in UTC', '2027-01-01T07:59:00Z', false],
+  ['January 1, 00:01 in Los Angeles', '2027-01-01T08:01:00Z', true],
+  ['January 31, when nothing is asked any more', '2027-01-31T20:00:00Z', true],
+]) {
+  test(`Los Angeles, nothing found or no answer from the city, ${why}: ${incomplete ? 'the check is incomplete, with no button and never a word that nothing was found' : "today's card"}`, async (t) => {
+    phoneClock(t, instant);
+    const screen = await open(t, { where: LA, check: unchecked() });
+    assert.ok(screen.text().includes(incomplete ? CARD : TODAYS_CARD), screen.text());
+    assert.ok(screen.text().includes(incomplete ? OFF : RETRY), screen.text());
+    assert.equal(said().at(-1), incomplete ? `Duplicate check incomplete. ${OFF}` : `Duplicate check failed. ${RETRY}`);
+    assert.equal(screen.has('Retry check'), !incomplete);
+    if (incomplete) {
+      assert.doesNotMatch(`${screen.text()} ${said().join(' ')}`, NONE);
+      assert.doesNotMatch(screen.text(), /2026/, 'not even that nothing was found in 2026');
+    }
+  });
+}
+
+for (const [why, check] of [
+  ['the newest record is not known', () => json(unchecked({ data_as_of: JAN }))],
+  ['the 2027 records are in, and the city did not answer', () => json(unchecked({ data_as_of: '2027-01-05T08:00:00' }))],
+  ['our server answers 500', () => json({ detail: 'x' }, 500)],
+  ['our server is out of reach', () => Promise.reject(new TypeError('Network request failed'))],
+]) {
+  test(`Los Angeles in January, a real failure: ${why}: today's card with Retry check`, async (t) => {
+    phoneClock(t, '2027-01-05T17:00:00Z');
+    const screen = await open(t, { where: LA, check });
+    assert.match(screen.text(), /Duplicate check failed Retry check Couldn't check for open reports nearby/);
+    assert.ok(screen.has('Retry check') && screen.text().includes(RETRY));
+    assert.equal(said().at(-1), `Duplicate check failed. ${RETRY}`);
+    assert.doesNotMatch(`${screen.text()} ${said().join(' ')}`, NEVER);
+  });
+}
+
+test('Los Angeles in January: Retry after a lost connection lands on the words of the incomplete card, which has no button', async (t) => {
+  phoneClock(t, '2027-01-05T17:00:00Z');
+  const screen = await open(t, { where: LA, check: unchecked({ data_as_of: JAN }) });
+  checkWith(() => json(unchecked()));
+  log.length = 0;
+  await screen.press('Retry check');
+  assert.ok(screen.text().includes(CARD) && !screen.has('Retry check'), screen.text());
+  assert.deepEqual(log.filter(([kind, name]) => kind === 'focus' && name).map(([, name]) => name).at(-1), CARD.replace('Duplicate check incomplete ', ''));
+  assert.deepEqual(said(), [`Duplicate check incomplete. ${OFF}`]);
+});
+
+test('Los Angeles in January, once a report can be written there: the tick box is on the incomplete card, and the words point to it', async (t) => {
+  phoneClock(t, '2027-01-05T17:00:00Z');
+  const screen = await open(t, { where: LA, check: unchecked({ report_writer_on: true }) });
+  assert.ok(screen.text().includes(CARD), screen.text());
+  assert.equal(said().at(-1), 'Duplicate check incomplete. Tick the box to file without it.');
+  await screen.press('File without the check. I accept this may duplicate an open report.');
+  assert.ok(screen.text().includes(CARD), 'ticking it changes no words');
+});
 
 test('the line has the whole width to itself, in the size and color of the detail line', () => {
   const code = readFileSync(new URL('../src/components/ResultParts.tsx', import.meta.url), 'utf8').replace(/\s+/g, ' ');

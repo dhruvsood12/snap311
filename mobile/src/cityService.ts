@@ -2,7 +2,7 @@ import type { Filing, Jurisdiction, NearbyReport, RequestType } from './api/type
 import { lastYearText, outsideCaliforniaText, retryOrCopyText, writerOffText } from './a11yText';
 import { agencyTitle } from './categories';
 import { type FilingPlan, filingPlan, routeDetailText, routeWhyText, safeUrl } from './filing';
-import { type CityId, PLACE_CITIES, type Point, cityAt } from './place';
+import { type CityId, PLACE_CITIES, type Point, cityAt, pacificDate } from './place';
 
 export type CityService = {
   channel: string;
@@ -172,6 +172,11 @@ export function lastYearChecked(context: CheckAnswer): number | null {
 export function lastYearLine(context: CheckAnswer) {
   const year = lastYearChecked(context);
   return year ? lastYearText(year) : null;
+}
+
+export function missingYear(context: CheckAnswer & { nearby_checked: boolean }, today = pacificDate()): number | null {
+  const year = Number(today.slice(0, 4));
+  return context.jurisdiction?.id === 'la' && context.nearby_checked === false && Number(context.data_as_of.slice(0, 4)) < year ? year : null;
 }
 
 export function noCheckText(plan: FilingPlan | null, jurisdictionId: string | null | undefined) {
