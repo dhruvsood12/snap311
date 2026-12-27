@@ -111,7 +111,7 @@ Each choice, what it was weighed against, and what it costs. Only reasons that a
 This part is built but not in use, because reports are off outside San Francisco.
 - **Instead of:** letting Claude write web addresses and phone numbers, and checking them against a list.
 - **Why:** three rounds of review each found new ways past that check, such as look-alike host names and hidden characters. Now contacts come from the city's pack, and an answer with anything like a web address or a phone number is thrown away.
-- **Cost:** it's thrown away even when the address was right, and the resident gets the details to copy instead of a report. **A San Francisco report is never thrown away over a contact:** the contact is cut, except sf311.org, 311 and 911. Where Fixline can't tell a contact from a word, "[text removed]" replaces the whole title, description or next steps. An emergency gets fixed words instead ([#252](https://github.com/dhruvsood12/snap311/issues/252)). v2.0.1 and earlier releases have no such filter for San Francisco.
+- **Cost:** it's thrown away even when the address was right, and the resident gets the details to copy instead of a report. **A San Francisco report is never thrown away over a contact:** the contact is cut, except sf311.org, 311 and 911. Where Fixline can't tell a contact from a word, "[text removed]" replaces the whole title, description or next steps. An emergency gets fixed words instead ([#252](https://github.com/dhruvsood12/snap311/issues/252)). Releases before v2.0.1 have no such filter for San Francisco.
 - **Evidence:** [decision](DECISIONS.md#2026-12-18), [its tests](../serve/tests/test_report_contacts.py).
 
 ### Each city's data has its own adapter
