@@ -623,6 +623,15 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **Why:** outside San Francisco, the server refuses Claude's whole answer if its text has something like a web address or a phone number in it (`_write_report` in `serve/claude_report.py`). If that answer warned of an emergency, the warning is lost with it.
   - **It comes on top of what was needed already:** a pass in run 3 of the evaluation, which is on hold, Dhruv's own reading of its answers, the switch-on steps under "FAILED (2026-12-21): the report-writer eval", and Dhruv's yes.
 
+## 2026-12-27
+- **DECIDED (2026-12-27): until Los Angeles's 2027 dataset is in, the check shows what it finds in the 2026 records and never says that nothing is open (#240).** The coordinator's ruling. The words are design's.
+  - **Why:** the city starts a new dataset each year, and the 2026 one came on January 13. Without this, the app would say "couldn't check" from January 1, although reports from December are still open and in the 2026 records.
+  - **A found report** is shown, with its date and a line that says that only the city's 2026 records were checked, that newer reports may be missing and that this one may already be closed.
+  - **Nothing found** is "Duplicate check incomplete", because a report from January would be missing from those records. The app never says "None" there. It can't tell "nothing found" from "the city didn't answer", so the card has no *Retry check*. That was accepted. A failure where the server doesn't know its newest record keeps the old card, with the button.
+  - **When the old records count:** their newest case has to be from December 31. The rule for every other day, under a day old, can't be met in January. The new rule shows that the records ran to the end of the year. It doesn't show that the city still updates them (`docs/STATUS.md`, Known limitations).
+  - **Nothing new goes to the city:** the same address and the same query as in December. From January 31 no query goes out.
+  - **The contract hasn't changed.** The app sees the state from the year of `data_as_of` (`lastYearChecked` and `missingYear` in `mobile/src/cityService.ts`). With a report in the answer it compares that with the server's own clock, which is `requested_at` plus `days_open`. Without one it uses the phone's clock, in Los Angeles time.
+
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the open Dependabot alert on `plist` in Expo's build tooling (#292; the first scan's 11 are all fixed, `docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.

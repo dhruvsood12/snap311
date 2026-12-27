@@ -17,9 +17,10 @@ history_dataset while the NEARBY_DAYS window starts before Jan 1 (Jan 1 to Jan 3
 failing answers unchecked. It runs only when this year's dataset's newest record is known, not after now and less
 than STALE_DATA_DAYS old. Last year's dataset alone can never pass that rule, so its age is measured at the end of
 its year instead: its newest record must be from that year's last STALE_DATA_DAYS day(s), Dec 31. That shows that the
-dataset ran to the end of the year. It doesn't show that the city still updates it. At most LIVE_SLOTS checks are in flight, and a request waits at most LIVE_JOIN_S for one.
-The whole lookup, DNS, connect, TLS and every read of both queries included, ends within TIMEOUT_LIVE_S of wall
-time, so a slot is free again by then. Otherwise, or on any failure, the body is unchecked.
+dataset ran to the end of the year. It doesn't show that the city still updates it.
+At most LIVE_SLOTS checks are in flight, and a request waits at most LIVE_JOIN_S for one. The whole lookup, DNS,
+connect, TLS and every read of both queries included, ends within TIMEOUT_LIVE_S of wall time, so a slot is free
+again by then. Otherwise, or on any failure, the body is unchecked.
 
 Fix time: whole-day histograms of Closed cases from this year's dataset and history_dataset, last 12 months,
 computed off the request path and cached in CACHE_PATH. A request only reads the cache. In a year the pack has no
