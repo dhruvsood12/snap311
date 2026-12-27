@@ -1,13 +1,15 @@
 # The 911 warnings and the map on the iPhone Simulator and an Android emulator
 
-Five sessions for #332. Parts 1 to 4 ran on an iPhone Simulator, parts 4 and 5 on an Android emulator:
+The sessions for #332. Parts 1 to 4 ran on an iPhone Simulator, parts 4 and 5 on an Android emulator, and parts 7 and 8 on the Simulator and the emulator. Part 6, VoiceOver on Dhruv's iPhone, is still to come:
 - **[Part 1](#part-1-the-911-warnings), the 911 card (#304, #305) and the late 911 alert (#317), at `5f025f9`:** every row passed on its first try. The camera row isn't here, because the Simulator can't show it.
 - **[Part 2](#part-2-the-map-pins-and-the-demo-places), the map pins (#318) and the demo places (#333), at `4d2f086`:** each pin that was tapped opened its own card, and a tap just above one opened nothing, which is right. The demo places read as they should. The session also found a fault, #335: with the key open, a place card covers the whole map.
 - **[Part 3](#part-3-the-key-fold-and-the-bubble), the fix for #335 and the last question about #318, at `6ed966c`:** the key folds and the map stays in view. No bubble shows over a tapped pin.
 - **[Part 4](#part-4-the-request-headers-and-the-911-rows-again), at `6ed966c`:** the app looked like no website to the server, on iOS and on Android (#322). Rows 1 and 4 of part 1 passed again on this version.
 - **[Part 5](#part-5-the-late-alert-and-talkback-on-android), Android:** the late 911 alert came up twice the first time (#317). That is fixed, and with the fix it came once, also after Android had paused the app. TalkBack read the title of the Call 911 card (#305).
+- **[Part 7](#part-7-the-late-alert-while-someone-is-typing), iPhone Simulator and Android emulator:** at the largest text size on the iPhone, the late alert's buttons came up where keys had been a moment before (#317). That is fixed: if the keyboard is open or the cursor is in a text field, a press in the first 2.1 seconds doesn't count, and the alert comes again. With one of the iPhone's three largest text sizes and the phone sideways, the alert can hide its *Close* button (#362). That isn't fixed.
+- **[Part 8](#part-8-a-tap-while-another-finger-rests-on-the-screen), Android emulator and iPhone Simulator:** if one finger rests on the screen first, a second one's tap can be lost (#361). On the emulator, taps on *Change* were lost in 15 of 15 tries. The Simulator couldn't try that order. The cause is in React Native, and this isn't fixed.
 
-**The version number:** all of these checks ran while About still said v2.0.0. The number was changed to 2.0.1 afterwards, and nothing else in the app's code changed with it. After that came one more change in the app, the fix in [part 5](#part-5-the-late-alert-and-talkback-on-android). Then the design session (Claude) looked at About in the iPhone 17 Pro Simulator, in light mode, on December 24, 2026, between 12:25 and 12:34 UTC, at `b7bb576` with one change, the photo time limit of 180 seconds. The last paragraph of About ends with "v2.0.1" (`about-version.png`).
+**The version number:** the checks at `995df58` in part 5, all of part 7, and part 8 on the Simulator and the emulator ran with an app whose About says v2.0.1. All the others ran with versions that still say v2.0.0, the others in part 5 among them. Nothing else in the app's code changed with the number. The fixes in [part 5](#part-5-the-late-alert-and-talkback-on-android) and [part 7](#part-7-the-late-alert-while-someone-is-typing) came after it. The design session (Claude) looked at About in the iPhone 17 Pro Simulator, in light mode, on December 24, 2026, between 12:25 and 12:34 UTC, at `b7bb576` with one change, the photo time limit of 180 seconds. The last paragraph of About ends with "v2.0.1" (`about-version.png`).
 
 <img src="about-version.png" width="200" alt="The end of the About screen in the iPhone Simulator, in light mode. The last paragraph names the data sources, says that Fixline isn't affiliated with any city or 311 service, and ends with v2.0.1.">
 
@@ -246,11 +248,12 @@ So the first warning came twice in each of the three app runs where it was looke
 - **On the iPhone** the app has stopped listening by then, and in rows 4 and 6 of part 1 nothing was left after *Close*.
 - **The fix:** `995df58`. The app asks for the alert again only if it has really been away since the warning arrived. 8 of the 64 tests for this alert fail on the code before the fix, and all 64 pass with it at `63d6038`.
 - **The review:** a Claude agent who didn't write the fix found no order of events in which it loses a warning. They read React Native 0.88.1's source and ran the app's real code for this alert in a model of both phones that they had written. The model lost no warning with the fix. With 11 versions broken on purpose it did in 9, and the other two can't lose one. They also compared the code before and after the fix for the iPhone, on the Mac: it did the same in all 1,048,576 orders of six events, from four starting states. They asked for two more tests, which are in `63d6038`.
+- **What this review missed:** later on December 24, the same agent found a rare way to lose a warning on the iPhone, if the app is very busy just as someone leaves it (#359). It was there before this fix too, it can also hit an alert that comes back after an early press ([part 7](#part-7-the-late-alert-while-someone-is-typing)), and it's in [STATUS](../../../STATUS.md#known-limitations).
 - **What that model can't show:** a real phone's timing, a phone maker's own Android, a phone that closes the app, and screen readers. A warning can still be missed if Fixline isn't open when Claude answers, and two alerts can still come up in rarer cases ([STATUS](../../../STATUS.md#known-limitations)).
 - **This fault is in no release.** v2.0 doesn't have the late alert (#325 brought it), and the fix was made before v2.0.1.
 
 ### With the fix: once
-At `995df58`, but for the first line, which ran on a copy of `6ed966c` with the same fix. The other five ran in one app run, opened anew at 14:37Z, without opening the Map tab. Every row passed on its first try.
+At `995df58`, but for the first line, which ran on a copy of `6ed966c` with the same fix. The other five ran in one app run, opened anew at 14:37Z, without opening the Map tab. Every row passed on its first try. After the next change to this alert, the rows were run again ([part 7](#part-7-the-late-alert-while-someone-is-typing)).
 
 | Row | What was done | What was seen | Time | Picture |
 |---|---|---|---|---|
@@ -312,6 +315,243 @@ The line had been asked for once before, and was replaced after 12 ms, before it
 <img src="android-talkback-card.png" width="200" alt="The Result screen of the test copy on Android. In the red card, a green frame, TalkBack's focus, is around the title: This looks dangerous. Call 911. The Call 911 button is right below it.">
 
 - **Not covered:** what TalkBack says when the phone's own late alert shows, any other screen, any other language, and a real Android phone.
+
+## Part 7: the late alert while someone is typing
+
+| | |
+|---|---|
+| **App, without the fix** | `3d9567bb19bf7810cfc688b07fdcb366db99c09b`, in Expo Go, as a test copy that can't call anyone. Its emergency answers are made up |
+| **App, with the fix** | `4ec34bfaef69201ed75f4083c811c9790223fb9c`, in Expo Go 58.0.7 on the iPhone and 58.0.5 on Android, as the same kind of test copy. The release has `b538ffbb23615012ab84039228bb0f58288ce105`. Both have exactly the same files, and only the commit message differs |
+| **Devices** | iPhone 17 Pro Simulator, iOS 26.3, and an Android 16 emulator, both in light mode, apart from one picture in dark mode, and upright except where the page says sideways |
+| **When, without the fix** | 2026-12-24, 22:18Z to 22:41Z, first the iPhone and then Android |
+| **When, with the fix** | iPhone 2026-12-24, 23:33Z to 23:41Z, and 2026-12-25, 00:00Z to 00:18Z. Android 2026-12-25, 00:47Z to 01:40Z |
+| **Who** | A Claude agent, not a person |
+
+**A mistake in these checks: *Call 911* was pressed once.** Nobody is meant to press it, on any copy. On December 24, 2026, at 23:41:01 UTC, on the iPhone Simulator, a tap of the agent did, in the late alert.
+- **No call went out, and none was possible.** Every line that opens a phone number had been taken out of this copy, so there the button only ends the warning. The code that the app was running was searched for such a line and had none. A Simulator can't make calls, and its log shows no attempt.
+- **How it came about:** the test server held an emergency answer back, but let it go by itself after 40 seconds. The agent didn't look, and sent a chain of taps for the next row, at the largest text size. The first tap on a letter hit *Call 911*, which stands exactly there at that size.
+- **What changed after it:** the server never lets such an answer go by itself. No key is tapped any more, and letters go in through the tool's text input. Before a tap, a script reads the screen. It refuses if it can't read it, or if *Call 911* or *In danger? Call 911* is at that point.
+  - **On the iPhone,** the script had to allow each step, and then the simulator tool made the tap. After an answer was let go, the tool tapped only *Close*, by its name and never by a point. The script didn't read the screen again before that.
+  - **On Android,** the script read the screen and made the tap itself, in one step. After an answer was let go, it tapped only a point inside *Close*. For a row of quick presses it read the screen once. Before each of them, 14 at most, it then only checked that the alert's window was there.
+- **How this was checked:** before each session, the copy and the code that the phone loads are checked for anything that opens a phone number. The script was tried on saved screens and on copies broken on purpose. Before the iPhone's first tap under these rules, that was 77 checks. For Android the picture of the screen was taken in a new way, and all of it ran again, with 98. Both times, every check came out as it should. On the running phone, the script was then asked for the link *In danger? Call 911*, and refused.
+- **It says nothing about the fix.** No field was in use when that warning came, so nothing was held back.
+
+### The fault
+**When the late alert comes while someone is typing, its buttons come up over what stood there a moment before.** At the largest text size on the iPhone, that was letters. A finger that is typing could close the warning before anyone has read it, or start a call to 911.
+
+The last letter was typed at least 3 seconds before the answer came. The numbers are points from the top of the screen:
+
+| Phone, text size and field | *Close* | *Call 911* | Keyboard from | Letters from | What stood there a moment before |
+|---|---|---|---|---|---|
+| iPhone, normal, address | 483 to 531, on the left | 483 to 531, on the right | 539 | 590 | The row with the match |
+| iPhone, normal, *Note* | The same | The same | 539 | 590 | The row *Report in English* and the label *Note* |
+| **iPhone, largest, address** | 672 to 797 | 539 to 664 | 539 | 590 | ***Call 911*:** the word suggestions, q to p, and the upper part of a to l. ***Close*:** the lower part of a to l, z to m, and most of the row with the space bar |
+| Android, normal, address | 498 to 546, on the left | 498 to 546, on the right | 578 | 631 | The lower part of the row with the match, and the gap below it |
+| Android, normal, *Note* | The same | The same | 578 | 631 | The card with the location, with its *Change* where *Call 911* came. That depends on where the page stands: it had been scrolled by hand, by about 32 points, to reach *Note* |
+| Android, largest, address | 548 to 603, on the left | 548 to 603, on the right | 578 | 631 | The row with the match, and for the lower 25 points the word suggestions |
+
+- **The keyboard:** on the iPhone it closed while the alert faded in, and came back by itself after *Close*. On Android it stayed open behind the alert, dimmed, and was still there after *Close*. The text was still there on both.
+- **On Android,** no letter was under a button.
+- **Text sizes in between, on the iPhone:** the buttons reach the letters from the second accessibility size on. That is approximate, because the size was changed while the alert was up. For the largest size, it was changed while the keyboard was open.
+- **A tap just as the alert came up,** one try on each phone, at the place of *Close*: on the iPhone it did nothing. On Android it picked the match under the alert, and the alert stayed. One try doesn't show that such a tap is harmless.
+- **One alert** came each time.
+- ***Note* at the largest text size** wasn't tried without the fix.
+- **On the iPhone, the alert's own text doesn't fit at the largest text size.** Its last word, "911.", shows only after scrolling inside the alert, with *Call 911* right below it. The fix doesn't change that.
+
+<img src="typing-ios-keys-largest.png" width="200" alt="Without the fix: the Report screen on iPhone at the largest text size, while someone types an address. The keyboard covers the lower part of the screen.">
+<img src="typing-ios-alert-largest.png" width="200" alt="Without the fix, a moment later: the alert Possible emergency. Its text ends with the word call. Below it are the button Call 911, where the word suggestions and the top row of letters were, and the button Close, where the lower rows of keys were.">
+<img src="typing-android-keys-largest.png" width="200" alt="Without the fix: the Report screen on Android at the largest text size, while someone types an address. The link In danger? Call 911 is in sight, and the keyboard covers the lower part of the screen.">
+<img src="typing-android-alert-largest.png" width="200" alt="Without the fix, a moment later: the alert Possible emergency over the dimmed screen, with the keyboard still open behind it. The buttons Close and Call 911 stand side by side at the upper edge of the keyboard.">
+
+### The fix
+`b538ffb`. The alert comes at once, as before. If someone was typing when the warning arrived, a press in the first 2.1 seconds doesn't count, and the alert comes again. That holds for *Close* as often as it's pressed early, and for *Call 911* only once. Once the alert is back, the next press on *Call 911* calls. After the 2.1 seconds, the first press on the alert counts. If nobody was typing, or the phone couldn't start the call, nothing is held back. "Typing" means here that the keyboard is open or the cursor is in a text field, even if nobody has typed for a while.
+- **When the app looks:** once, when the warning arrives, and only if the app is open then. If the phone can't say, nothing is held back.
+- **The 2.1 seconds** run once for each warning, from its arrival. An early press doesn't start them again, and neither does coming back to the app.
+- **Why 2.1 seconds:** on the iPhone, the app hears of a press 0.5 to 0.6 seconds late. So 1.5 to 1.6 seconds are left at the finger. That was measured on the iPhone Simulator in Expo Go 58.0.7, and a real iPhone can differ. On the Android emulator, the press reached the app 0.06 to 0.21 seconds after the finger, so there it's about 2 seconds.
+- **Someone who was typing may have to press again.** So may someone who only left the cursor in a text field and presses quickly.
+- **What that costs:** On the iPhone, a real *Call 911* then comes about a second later than before, plus the time to press again. That's worked out from the measured delays, not measured.
+- **Between two alerts, a quick second press can reach the page.** While you're changing the address, it can pick the suggested address or *Use my location instead*. The report then has another location than before. It's on the card, and *Change* undoes it.
+  - **Seen once, on the Android emulator:** 1 of 10 quick presses, with the address field in use at the largest text size, 0.7 seconds after the new alert was asked for. It picked the suggested address, which lay under *Close*.
+  - **Without the fix,** someone who presses twice that quickly hits the page too, because there the first *Close* really closes the alert.
+  - **On the iPhone Simulator,** in the trial below, 3 of 141 quick taps reached the page, 0.11 to 0.13 seconds after the new alert was asked for. All three fell on the words *Report in English*, with *Note* in use at normal text size, and nothing happened. *Change* stands at the right end of that card.
+  - **On *Call 911*:** Once the alert is back, the next press on *Call 911* always calls. On the iPhone that takes about a second. At the largest text size, with *Note* in use, *Identify* lies under *Call 911*, so a second press before that can open the result instead. The alert still comes, on top of the result. Once the result is there, coming back empties Report, so the photo and the note are gone. The place of *Identify* is read from a picture (`typing-ios-fixed-largest.png`, below), and nobody has seen a press land on it there. In points from the top, *Call 911* is at 538 to 663, *Identify* at about 617 to 675, and *Close* at 672 to 797. Under the lower half of *Close* lies the tab bar, with *Map* almost in its middle, so a quick second press there could open Map. Nothing gets lost by that, because Report empties itself only when that photo's result is there. Nobody has seen it. The trial's taps lay below *Identify*.
+  - **While someone types in *Note* on Android,** the card with the location lies there, beside its *Change*, or the edge of the note field.
+  - **No 911 button or link** lies under *Close*, on either phone.
+  - **How long the page is open:** on the iPhone Simulator, there was no alert on the screen for 0.27 to 0.28 seconds with no field in use, and for 0.32 to 0.38 with one. For most of that time, taps didn't reach the page. On the Android emulator, the new alert was drawn 0.1 to 0.75 seconds after the early press. The emulator is slow, so a phone will probably be quicker, but that wasn't measured.
+- **On Android,** coming back to the app asks for a new alert. If an early press on the old one lands in that same instant, it asks for no third.
+- **On a busy phone** an early *Close* can still count as a late one, because the app only sees when a press reaches it. *Call 911* is never held back by that.
+- **On the iPhone, Return on a hardware keyboard** presses the preferred button, and that is *Call 911*. Someone who ends an address with Return, twice, can still call 911: the first press is held back, but once the alert is back, the next one isn't. That comes from Apple's documentation and the code, and nobody has tried it.
+- **Tests:** 45 of the 128 tests for this alert fail on the code before the fix, and all 128 pass with it. The reviewer ran them. The 64 that were there before are unchanged.
+- **How an early *Call 911* is held was not tried on a device**; that rule is held by tests alone.
+- **It is in no release.** v2.0 doesn't have the late alert (#325 brought it), and the fix was made before v2.0.1.
+
+Closing the keyboard and waiting a second before the alert was tried first, and dropped ([DECISIONS](../../../DECISIONS.md#2026-12-24)).
+
+**The review.** A second Claude agent, who hadn't written the fix, reviewed `4ec34bf`: first the code, then a model of both phones built from React Native's source that ran the app's real code, then the tests with 37 faults of its own. In the model, no order of presses, leaving and returning lost a warning, and the first press on the alert after 2.1 seconds always counted. If nobody was typing, the alert behaved exactly as before. Two alerts can still come up on Android in the rare cases known before. The rare way to lose a warning on the iPhone (#359) is still there: this fix neither causes nor cures it. The review shows nothing about a real phone, a built app or a screen reader.
+
+### Before the fix was built: a trial
+On December 24, 2026, from 23:06 to 23:18 UTC, in a throwaway copy of `3d9567b`, the alert was asked for again straight from *Close*. That was on the iPhone 17 Pro Simulator, in Expo Go 58.0.7. **50 of 50 second alerts came.**
+- **Its limits:** the last letter was typed about 3 seconds before the answer. The address field wasn't tried at normal text size, and Android wasn't tried at all.
+- **This isn't a check of the release.** The rows below are.
+
+### With the fix
+**What these rows show:** in Expo Go, on one iPhone Simulator and one Android emulator, what the alert did in these cases. No built app and no real phone was tried.
+
+**How the letters were typed:** in the rows from before 23:41 UTC on December 24, by a finger on the on-screen keyboard. In all later rows, through the tool's text input. On the iPhone, that closes the keyboard and leaves the cursor in the field.
+
+**iPhone Simulator, with the cursor in a field.** Times to a press count from the moment the app got the warning, from its own log:
+
+| Row | Letters and keyboard | Early *Close* | Then | Next *Close* | Then | Warning at (UTC) |
+|---|---|---|---|---|---|---|
+| Address field, normal text size | On-screen keyboard | 1.32 s | The alert came back | 3.50 s | Gone, nothing for 20 s | Dec 24, 23:35:07 |
+| *Note*, normal text size | On-screen keyboard | 1.32 s | The alert came back | 3.45 s | Gone, nothing for 20 s | Dec 24, 23:36:26 |
+| *Note*, largest text size (`typing-ios-fixed-largest.png`) | On-screen keyboard | 1.31 s | The alert came back | 4.79 s | Gone, nothing for 20 s | Dec 24, 23:37:44 |
+| Address field, largest text size | On-screen keyboard | 1.29 s | The alert came back | 3.31 s | Gone, nothing for 20 s | Dec 24, 23:39:03 |
+| *Note*, normal text size, a fifth time | Text input, the keyboard just closing | 1.62 s | The alert came back | 3.98 s | Gone, nothing for 20 s | Dec 25, 00:03:18 |
+| *Note*, normal text size, and out of the app at once | Text input, keyboard open | 1.24 s, just after the app had lost the foreground | Nothing while away. The alert was there on return | 15.74 s | Gone, nothing for 20 s | Dec 25, 00:14:04 |
+| Quick presses, *Note*, normal text size | Text input, keyboard open | 1.19 s | The alert came back | 2.36 s | Gone, nothing for 20 s | Dec 25, 00:15:53 |
+| Quick presses, *Note*, largest text size | Text input, keyboard open | 1.12 s | The alert came back | 2.20 s | Gone, nothing for 20 s | Dec 25, 00:17:23 |
+
+- **A first try with quick presses** has no result for the closing (Dec 25, 00:04:50). An early press reached the app after 1.11 seconds, and the alert came back. The other presses were over before the 2.1 seconds, so the alert was still up 20 seconds later, as it should be.
+- **With that try, these were 9 warnings, and the alert came back every time.**
+- **The last letter** came 0.10 to 0.15 seconds before the warning in the first five rows, and 1.3 to 1.4 seconds before it in the others.
+- **Quick presses:** ten at normal text size and seven at the largest, 0.1 seconds apart. The first that reached the app after 2.1 seconds closed the alert. The ones in between did nothing. The rows don't show what a tap does in the gap between two alerts. For that, see the trial above.
+
+**iPhone Simulator, no keyboard and no cursor:**
+
+| Row | What was seen | *Close* | Then | Warning at (UTC) |
+|---|---|---|---|---|
+| After *Back*. No field had been touched since the app was opened | The alert, at once | 1.19 s | Closed at once, although it was early. Nothing for 20 s | Dec 24, 23:33:47 |
+| The warning came while the app was in the background | Nothing while away, and the alert on coming back | 24.08 s | Gone, nothing for 20 s | Dec 25, 00:11:08 |
+| Over the open photo picker | The alert, at once, over the picker | 4.14 s | Gone, nothing for 20 s. The picker was still open | Dec 25, 00:12:28 |
+
+**In these 3 warnings, the first *Close* counted.**
+
+**Android emulator, with the cursor in a field.** All of these ran on December 25. The letters came through the tool's text input, and the keyboard was open, except where it says otherwise:
+
+| Row | Early *Close* | Then | Next *Close* | Then | Warning at (UTC) |
+|---|---|---|---|---|---|
+| *Note*, normal text size | 1.28 s | The alert came back | 5.74 s | Gone, nothing for 15 s | 01:03:43 |
+| Address field, normal text size | 1.39 s | The alert came back | 5.99 s | Gone, nothing for 15 s | 01:04:58 |
+| *Note*, largest text size | 1.23 s | The alert came back | 5.61 s | Gone, nothing for 15 s | 01:10:51 |
+| Address field, largest text size | 1.32 s | The alert came back | 5.69 s | Gone, nothing for 15 s | 01:12:06 |
+| *Note*, largest text size, with all the screen's pixels (`typing-android-fixed-largest.png`) | 1.72 s | The alert came back | 7.87 s | Gone, nothing for 15 s | 01:39:24 |
+| The cursor left in *Note*, the keyboard closed with *Back* 9.2 s before | 1.46 s | The alert came back, and the keyboard stayed closed | 6.68 s | Gone, nothing for 15 s | 01:22:25 |
+| *Note*, and out of the app at once | 1.54 s | The app had asked for the alert again before it was in the background. One alert on return | 16.55 s | Gone, nothing for 15 s | 01:24:03 |
+| Quick presses, address field, largest text size | 1.45 s | The alert came back. One press reached the page and changed the location ("The fix", above) | 2.69 s | Gone, nothing for 15 s | 01:16:53 |
+| Quick presses, *Note*, normal text size | 1.45 s | The alert came back | 2.63 s | Gone, nothing for 15 s | 01:19:54 |
+
+- **In these 9 warnings, the alert came back every time.**
+- **A first *Close* after the 2.1 seconds** closed the alert at once. Four tries at the first row came too late and show that: after 2.50, 2.54, 2.43 and 3.56 seconds.
+- **The last letter** came 0.07 to 0.14 seconds before the warning, and 10.7 in the row with the keyboard closed.
+- **Quick presses:** five in each row, 0.16 to 0.5 seconds apart. The first that reached the app after 2.1 seconds closed the alert.
+
+**Android emulator, the alert up, out of the app and back within two seconds,** with the cursor in *Note*:
+
+| Try | Away for | On return | *Close* after the return | Then | Warning at (UTC) |
+|---|---|---|---|---|---|
+| 1 | 1.43 s | One alert | 8.0 s | Gone, nothing for 15 s | 01:25:24 |
+| 2 | 1.82 s | One alert | 2.5 s | Gone, nothing for 15 s | 01:26:45 |
+| 3 | 1.00 s | One alert | 3.4 s | Gone, nothing for 15 s | 01:27:59 |
+
+In these three tries, *Close* came 4.9 to 9.9 seconds after the warning. An early *Close* right after coming back wasn't tried on a device. A test, faults put in on purpose and the models hold it.
+
+**Android emulator, no keyboard and no cursor:**
+
+| Row | What was seen | *Close* | Then | Warning at (UTC) |
+|---|---|---|---|---|
+| After *Back* | The alert, at once | 1.58 s | Closed at once, although it was early. Nothing for 17 s | 00:56:33 |
+| A1, the first warning after the app was opened | One alert, and still one 15 s later | 21.71 s | Gone, nothing for 12 s | 01:31:36 |
+| A2 | Android's own back button didn't close it | 7.97 s | Gone. Nothing after going out of the app and back in | 01:34:12 |
+| A3 | The answer came 0.28 s after Android paused the app, and 0.98 s before it stopped it. Nothing while away, and one alert on return | 11.74 s | Gone, nothing for 12 s | 01:35:32 |
+| A4 | The answer came 5.03 s after the pause. Nothing while away, and one alert on return | 10.77 s | Gone, nothing for 12 s | 01:36:42 |
+| A5, out of the app and back in with the alert up | One before, one after, and still one 15 s later | 30.59 s | Gone, nothing for 12 s | 01:32:52 |
+
+An earlier run of the first of these rows, at 00:50:30, had its *Close* after 8.19 seconds. It closed the alert.
+
+**How the emulator ran:** a cold start, and half the pixels at half the density in all rows but one, so that reading the screen takes less than a second. The layout in points is the same.
+
+<img src="typing-ios-fixed-largest.png" width="200" alt="With the fix: the alert Possible emergency on iPhone at the largest text size, after it came back. Its text ends with the word call. Below it are the buttons Call 911 and Close.">
+<img src="typing-android-fixed-largest.png" width="200" alt="With the fix: the alert Possible emergency on Android at the largest text size, after it came back, over the dimmed screen with the keyboard still open. The buttons Close and Call 911 stand side by side at its lower edge.">
+
+- **The cursor left in a field for a while, no keyboard, on the iPhone:** not tried. In the fifth row the keyboard was just closing and the cursor was in the field, and the alert came back.
+- **How many alerts:** on the iPhone, the app's own log counts each one it asked for: 2 in each row with the cursor in a field, and 1 in each of the others. In its whole session, Android's log has 23 warnings and 37 alerts: 9 came back after an early press, and 5 took the place of an older one on return to the app. All 23 warnings ended with a press on *Close*. The alert's windows were counted after every step. In these rows there were never two at once, and none stayed away.
+- **Expo Go and a built app:** the second alert is asked for straight from the button of the first. On the iPhone, it then depends on the window in front whether it gets a place on the screen. Expo Go 58.0.7 uses scenes, as a built app does (read from its own settings file). That's no proof for a built app, and none was tried.
+
+### The phone sideways, with large text (#362)
+On December 25, a Claude agent looked at the same alert with the phone sideways, on the files of `4ec34bf`: on the iPhone Simulator from 04:41 to 05:00 UTC, and on the Android emulator from 04:31 to 04:39 UTC. **With one of the iPhone's three largest text sizes, *Close* can be out of sight.** That isn't fixed. Each row is a new alert, with no field in use:
+
+| Text size, iPhone | How the alert came | *Close*, sideways | *Close*, once the phone was upright |
+|---|---|---|---|
+| Largest | Upright, then the phone was turned | **Not there** | In full |
+| Largest | Sideways | Only its upper edge, without the word | A strip, with the upper half of the word |
+| Second largest | Upright, then the phone was turned | **Not there** | In full |
+| Second largest | Sideways | Its upper edge, with the tips of the word | The word is cut a little at the bottom |
+| Third largest | Upright, then the phone was turned | Only its upper edge, without the word | In full (read by the script, no picture) |
+| Third largest | Sideways | The word is cut a little at the bottom | The word in full, the button's lower edge cut |
+| Fourth largest | Upright, then the phone was turned | In full | In full (read by the script, no picture) |
+| Fourth largest | Sideways | In full | In full |
+
+- **Nothing hints at a second button** at the two largest sizes, if the phone was turned while the alert was up. There's no scroll bar.
+- **An alert that came sideways keeps its low height** when the phone is turned upright. Turning it twice more didn't bring *Close* back in full, at any of the three largest sizes. At the largest, the strip is 51 points high, and it's 8 points below *Call 911*.
+- **What helps:** once the phone was upright, at least a strip of *Close* was there every time, right under *Call 911*. Closing the app was tried once, between 05:05 and 05:08 UTC, at the largest size, with an alert that came sideways. After the app was opened again, no alert came back within about 33 seconds.
+- **One tap on *Close* says nothing about the strip.** In the same session, *Close* was tapped once, by its name. The tap landed about 11 points below the alert, beside the strip, and the alert stayed. So whether a tap on the strip closes the alert isn't known yet.
+- **At the fourth largest size,** *Close* stands beside *Call 911*. If the phone was turned while the alert was up, the last line of the alert's text is out of sight.
+- **Smaller sizes:** at the fifth and sixth largest, everything was in sight both ways, and at normal size for an alert that came sideways. For these, the text size was only changed while an alert was up.
+- **On the Android emulator,** the title, the text and both buttons were in sight in full at the largest text size (200%), both ways.
+- **Not tried in these rows:** scrolling inside the alert, a tap on the strip (the one tap landed beside it), a real iPhone, and turning the phone to the other side. In dark mode there's only one picture, of the strip. It's a little lighter there than the alert around it. Dark mode was switched on while the alert was up.
+
+**Not covered in this part:** a built app, a hardware keyboard, what VoiceOver and TalkBack say when this alert shows, how an early *Call 911* is held, dark mode apart from that one picture, and a real phone.
+
+## Part 8: a tap while another finger rests on the screen
+
+| | |
+|---|---|
+| **App** | A test copy made from `4ec34bfaef69201ed75f4083c811c9790223fb9c`, as in part 7, in Expo Go 58.0.7 on the iPhone and 58.0.5 on Android. It can't call anyone, and it has extra lines for the log. React Native 0.88.1, the same version as in v2.0 |
+| **Device** | An Android 16 emulator, with half the pixels at half the density, and an iPhone 17 Pro Simulator, iOS 26.3 |
+| **When** | 2026-12-25. Android 03:20Z to 03:28Z, iPhone 03:15Z to 03:18Z |
+| **Who** | A Claude agent, not a person |
+
+**If one finger rests on the screen first, a second finger's tap can be lost** (#361). On the Android emulator that happened in 15 of 15 tries, with 16 taps, all of them on *Change* beside the location. Nothing happened when the fingers lifted, either. The cause is in React Native (below). This isn't fixed. What helps: lift all your fingers and tap again.
+
+**Nobody should try this on a 911 button,** on any copy. That it holds for *In danger? Call 911* and for *Call 911* on the red card follows from the code, and nobody tried it. The link is made with the same `TextLink` as *Change*, and the red card's button uses React Native's `Pressable`, as `TextLink` does.
+
+**Android emulator,** on Report, with a photo and a location, and no field in use:
+
+| What the fingers did | Tries | *Change* |
+|---|---|---|
+| One finger alone, to compare | 1 | Opened at once |
+| One rests on the photo, the second taps, and the resting one lifts 1.5 s later | 3 | **Lost** |
+| The same, but the resting finger lifts first | 2 | **Lost** |
+| One rests on the empty margin beside the card | 2 | **Lost** |
+| One rests beside the tab bar. The page's log shows neither finger | 2 | **Lost** |
+| The resting finger moves 5 points | 2 | **Lost** |
+| The resting finger moves 15 points, and the page starts to scroll | 2 | **Lost** |
+| The second finger taps twice while the first one rests | 1 | **Lost,** both taps |
+| Both fingers lift after a lost tap, then one taps again | 1 | The first tap was **lost,** and the new one opened it at once |
+| *Change* is touched first, and only then does a finger come down on the photo | 3 | Opened, but only when the last finger lifted |
+
+**iPhone Simulator:** its tool puts both fingers down together, so the order in which Android loses the tap couldn't be tried.
+
+| What the fingers did | Tries | *Change* |
+|---|---|---|
+| One finger alone, to compare | 1 | Opened at once |
+| Both down together, one on the photo and one on *Change*, and both up together | 2 | Opened at once |
+| The same, but the finger on the photo moves 11 points | 3 | **Lost** in 2 of 3 |
+
+**On a real iPhone,** nobody has tried it.
+
+### Why the tap is lost
+A Claude agent read the source of React Native 0.88.1 and built a test rig. The rig runs React Native's own touch code, and the phone's part of it is rebuilt by hand from the source.
+- **On Android,** React Native looks up the element under the first finger only, and sends every later finger to that same element (`JSTouchDispatcher.kt`). So the button is never told of the tap, and nothing can come later either. If *Change* is touched first, it's told of everything, but its press counts only when no finger is left. The rig gave the same results as the emulator in every try that was rebuilt in it. The one with 15 points wasn't.
+- **On an iPhone,** by React Native's source, not tried in that order: each finger gets its own element, so the button is told. But the press counts only when the last finger lifts (`noResponderTouches` in `ReactNativeResponder.js`). It's lost if the resting finger moves a little, because React Native then may look at that finger instead of the one on the button (`Pressability.js`). The rig gives the same, and it fits what the Simulator showed.
+- **It isn't the app's page,** with one exception, on the iPhone: while a text field is in use, the page's `ScrollView` can take the resting finger, and then the tap is lost too. That was seen in the rig only.
+- **Not affected by this cause:** the map's pins, because the map gets the fingers itself, and the late 911 alert, which is the phone's own window.
+- **It isn't new in v2.0.1.** v2.0 has the same version of React Native.
+
+### What this doesn't show
+- **It was one emulator,** and the touches were sent through its console. It counts as a touch screen and a pen at once, so after *Change* Android showed its small pen toolbar instead of the keyboard. The app saw ordinary touches.
+- **Not tried:** any 911 button, on purpose; the late 911 alert's buttons and the map's pins, with two fingers; the app's other buttons; a real phone; a screen reader.
 
 ## Not covered here
 - The camera row and everything VoiceOver says: a real iPhone.
