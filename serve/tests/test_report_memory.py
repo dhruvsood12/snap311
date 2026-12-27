@@ -11,6 +11,7 @@ import pydantic_core
 import pytest
 
 from serve import claude_report as R
+from serve.tests import test_report_wiring as wiring
 from serve.tests.test_report_v2 import LA, SF, StubClient, report, request
 from serve.tests.test_report_wiring import api, at, body, city, fresh_resolver, made, synthetic
 
@@ -114,6 +115,38 @@ def test_no_word_of_a_san_francisco_report_is_held_afterwards(api, synthetic, ma
         monkeypatch.setattr(R, "_sentence_dots", breaks_at_last)
     ask_for_a_san_francisco_report(api, made, words, emergency, fails)
     assert not fails or len(read) == len(R.TEXT_FIELDS) and read[-1], "the filter read words before it broke"
+    assert holders(words) == []
+
+
+def ask_for_an_emergency(api, made, words, place):
+    """The words stand beside a contact and after a full stop without a space, where _emergency reads them one by one."""
+    noted, after_a_dot, street, unit, step, near, *rare = words
+    made.answer = report(next_steps=f"Call 911.{step.title()} {rare[2]}", emergency=True)
+    made.answer.description = f"A wire near {near}{rare[3]}.{after_a_dot} saw it."
+    made.answer.title = f"Call 415-555-0199 {rare[1]}"
+    lat, lng = at(place)
+    r = api.post("/report", json=body(lat, lng, user_note=f"The {noted} lamp broke. {rare[0]}",
+                                      location={"lat": lat, "lng": lng, "address": f"12 {street} St.{unit} {rare[1]}"}))
+    made.answer = None
+    assert r.status_code == 200 and f"{rare[3]}. {after_a_dot} saw it." in r.json()["description"], r.text
+    assert "415" not in r.text and rare[1] not in r.json()["title"], r.text
+
+
+@pytest.mark.parametrize("rescued", [False, True], ids=["as usual", "after an error"])
+@pytest.mark.parametrize("place", ["la", "sf"])
+def test_no_word_of_an_emergency_is_held_afterwards(api, synthetic, made, monkeypatch, place, rescued):
+    """An emergency outside San Francisco, and in either city one whose report ended in an error (#339), is read word by
+    word by _emergency alone."""
+    monkeypatch.setenv(R.V2_FLAG, "la")
+    words, close = unusual_words(), wiring.Stub.close
+
+    def closes_badly(client):
+        close(client)
+        raise OSError("made up")
+
+    if rescued:
+        monkeypatch.setattr(wiring.Stub, "close", closes_badly)
+    ask_for_an_emergency(api, made, words, place)
     assert holders(words) == []
 
 
