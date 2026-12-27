@@ -246,16 +246,17 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then the live map's pull request (#340), which contains #323, and after it #342, with the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. What came after #342 changes only documentation, pictures, the script that draws the README's charts, the version number that About shows, and one fix in the app: the late 911 alert could come up twice on Android. All of it is what v2.0.1 has on top of v2.0. The date, the commit and the notes of each version are on the [releases page](https://github.com/dhruvsood12/snap311/releases).
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then the live map's pull request (#340), which contains #323, and after it #342, with the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. What came after #342 changes only documentation, pictures, the script that draws the README's charts, the version number that About shows, and two fixes in the app, both of the late 911 alert: it could come up twice on Android, and a finger that was typing could press its buttons. All of it is what v2.0.1 has on top of v2.0. The date, the commit and the notes of each version are on the [releases page](https://github.com/dhruvsood12/snap311/releases).
 
 **What v2.0.1's tag waits for** ([STATUS](STATUS.md), under "Now", has the details):
 1. the live map, with a look at the Map tab in the iPhone Simulator: passed;
 2. the late 911 alert on Android, and TalkBack reading the Call 911 card's title, both on the emulator: passed;
-3. VoiceOver reading that title on Dhruv's iPhone: still open on Dec 24 at 17:13 UTC.
+3. VoiceOver reading that title on Dhruv's iPhone: still open on Dec 26 at 21:08 UTC;
+4. the late 911 alert while someone is typing, with its fix `b538ffb`, in Expo Go on one iPhone Simulator and one Android emulator: passed. No built app and no real phone was tried.
 
 The commit that gets the tag also has to pass one CI run on `main`, started by hand (Pre-deploy, above).
 
-**Only some of the changes to the app's screens listed here have been seen on a device** (#332). On the iPhone Simulator: the Call 911 card and the late 911 alert, taps on map pins, the cards of demo reports, the map's key folding when a card opens, and Los Angeles and San Diego without *Write my report*. On the Android emulator: the late 911 alert, with its last fix. TalkBack was heard on that emulator, reading the title of the Call 911 card ([what was seen and heard](evidence/v2/ios-911-2026-12-24/README.md)). What VoiceOver says is still open. The rest rests on tests and reviews.
+**Only some of the changes to the app's screens listed here have been seen on a device** (#332). On the iPhone Simulator: the Call 911 card and the late 911 alert, taps on map pins, the cards of demo reports, the map's key folding when a card opens, and Los Angeles and San Diego without *Write my report*. On the Android emulator: the late 911 alert. On both, the alert was checked again with its last fix. TalkBack was heard on that emulator, reading the title of the Call 911 card ([what was seen and heard](evidence/v2/ios-911-2026-12-24/README.md)). What VoiceOver says is still open. The rest rests on tests and reviews.
 
 **The report writer's default model is still Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`).
 
@@ -263,7 +264,7 @@ The commit that gets the tag also has to pass one CI run on `main`, started by h
 - **Danger and 911.**
   - #330: a link, *In danger? Call 911*, is on the Report screen and at the end of Result, in every city. When Claude flags a danger, the Call 911 button comes right after the card's title (#305).
   - #321: while Result is open, a possible emergency is always shown, even if the category list was open or the category had changed (#304).
-  - #325: if you went back before the warning came, the phone shows its own alert, on whatever screen you're on (#317). On Android, #317 needed one more fix: the alert could come up twice, the first time after the app was opened. That fault was found and fixed on December 24, before the release, so it's in neither v2.0 nor v2.0.1. A warning can still be missed if Fixline is closed or in the background (`docs/STATUS.md`, Known limitations).
+  - #325: if you went back before the warning came, the phone shows its own alert, on whatever screen you're on (#317). On Android, #317 needed one more fix: the alert could come up twice, the first time after the app was opened. That fault was found and fixed on December 24, before the release, so it's in neither v2.0 nor v2.0.1. The same goes for another one: at the largest text size on iPhone, the alert's buttons could come up where the keyboard's keys had just been. Now, if the keyboard is open or the cursor is in a text field, a press in the first 2.1 seconds doesn't count, and the alert comes again. A warning can still be missed if Fixline is closed or in the background (`docs/STATUS.md`, Known limitations).
 - **Los Angeles and San Diego.** #294: the app no longer offers *Write my report* there, which failed only after the photo was uploaded. It goes straight to copying the details and the city's own link (#241).
 - **The map.** #318:
   - pins have a name for screen readers on iPhone;
