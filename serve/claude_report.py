@@ -41,11 +41,15 @@
   installed SDK takes that option, and the SDK_LOGGERS are held at WARNING, so ANTHROPIC_LOG=debug can't log a request.
 - Every failure is a ReportError: bad input, API/timeout/connection errors, refusals, an answer that is not a
   Report, contract validation. The app never sees a 500 from this module.
-- An emergency always arrives (issue #339). Once an end_turn answer says that a photo shows one, no check and no error
-  after that turns it down, in any city: write_report's one catch around all of it sends a report all the same (_rescued).
-  A text that can't be shown gives way to the fixed words (_emergency). What stays an error: a refusal, any stop_reason
-  but end_turn, a call that failed, and an answer whose own JSON doesn't say so beyond doubt (_top_level): the flag has to
-  be the bare value true at the top level, so no word of a sign or a note can turn the red card on.
+- Once an end_turn answer says that a photo shows an emergency, no check and no error after that turns it down, in any
+  city (issue #339): write_report's one catch around all of it sends a report all the same (_rescued). A text that can't
+  be shown gives way to the fixed words (_emergency). That is for the API only. An evaluation measures Claude's answers
+  without it (write_report).
+- What stays an error: a refusal, any stop_reason but end_turn, a call that failed, and an answer that doesn't say it in
+  one whole JSON object with a single `emergency`, the value true, beside at least one text (_emergency_said). So an
+  answer that breaks off although it stopped with end_turn, or has words after its JSON, loses the warning. That is on
+  purpose: a reader that forgives broken JSON can't tell it from the text on a sign.
+- An answer with two `emergency` flags at the top level is an error in every city, whatever they say.
 - The contract, RESPONSE_SCHEMA, is read once, when this module is imported. A missing or broken file stops the start.
 
 V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, contract shape
@@ -71,8 +75,8 @@ V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, co
   ..."); only an exact echo of an address-shaped run of the sanitized address is exempt.
   Then `department_problem` checks that next_steps names the pack's department and no other known
   one; a mismatch is a ReportDepartmentMismatch. Both fail closed: the API answers 503 and nothing is
-  stripped. An emergency goes through neither: there each field is whole or it is fixed words, as in San
-  Francisco, and no contact is allowed.
+  stripped. For the API an emergency goes through neither: there each field is whole or it is fixed words, as in
+  San Francisco, and no contact is allowed.
 - SF (v1) runs neither check and never refuses a contact. `filter_sf_report` cuts from its text what `contact_tokens`
   finds, except San Francisco's own address, and leaves a note. It never cuts into an emergency: there a field is
   whole or it is fixed words. The request to Claude is v1's, unchanged.
@@ -134,11 +138,6 @@ JURISDICTION_KINDS = ("adapter_city", "ca_city", "ca_unincorporated", "outside_c
 TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
 SDK_LOGGERS = ("anthropic", "httpx", "httpx2")
 UNKNOWN_MODEL = "unknown"
-JSON_READER = json.JSONDecoder(strict=False)
-JSON_SPACE = " \t\n\r"
-JSON_SPACE_RE = re.compile(r"[ \t\n\r]*")
-JSON_KEY_RE = re.compile(r'[ \t\n\r]*("(?:[^"\\]|\\.)*")[ \t\n\r]*:[ \t\n\r]*', re.DOTALL)
-JSON_UNFINISHED_RE = re.compile(r'[ \t\n\r]*(?:"(?:[^"\\]|\\.)*(?:\\?|"[ \t\n\r]*(?::[ \t\n\r]*(?:"(?:[^"\\]|\\.)*\\?|[\w.+-]*))?))?\Z', re.DOTALL)
 
 log = logging.getLogger("snap311")
 
@@ -2113,6 +2112,14 @@ def _fixed_words(language: Any, city: dict[str, Any] | None = None) -> dict[str,
             "title_en": english["title"], "description_en": english["description"]}
 
 
+def _for_the_card(report: dict[str, Any]) -> dict[str, Any]:
+    """report, with None for a blank description if it is an emergency, so that _emergency puts the fixed words there: the
+    app's red card shows no other text of it. Only the API's reports go through this (write_report)."""
+    text = report["description"]
+    blank = report["emergency"] and isinstance(text, str) and not text.strip()
+    return {**report, "description": None} if blank else report
+
+
 @_forgets
 def _emergency(report: dict[str, Any], request: dict[str, Any], context: dict[str, Any] | None,
                city: dict[str, Any] | None = None) -> tuple[dict[str, Any], dict[str, str]]:
@@ -2120,7 +2127,8 @@ def _emergency(report: dict[str, Any], request: dict[str, Any], context: dict[st
     text field is _whole's answer, which only ever adds spaces, or the fixed words: the last line is the only one that
     writes a field. A title over TITLE_MAX gets the fixed words too, since cutting its end off could change a warning. So
     does a text that an answer can't carry (_utf8). The app shows only the description of an emergency, so the fixed one
-    says everything in the report's language. A log line says why fixed words were sent, and holds nothing of the text."""
+    says everything in the report's language. A log line names the fields that got fixed words and why, except a title
+    that is only too long, and holds nothing of the text."""
     fixed = _fixed_words(report.get("language"), city)
     try:
         gate = _sf_gate(request, context, city)
@@ -2265,52 +2273,33 @@ def _call(client, messages: list[dict[str, Any]], fallbacks: bool = True):
         raise
 
 
-def _top_level(text: str) -> dict[str, Any]:
-    """The fields at the top level of the JSON object that text is, also when text breaks off before the object's end. It
-    walks from the first character, and never searches: a word inside a string, a list or an object inside is no field.
-    What it can't be sure of it doesn't have:
-    - a field counts once its value is whole, and only when a comma, the closing brace or the end of the text follows. A
-      key that is there twice counts as None, because nobody can tell which one Claude meant.
-    - Nothing counts when the text isn't JSON up to its end or up to where it breaks off, or when a quotation mark comes
-      after the closing brace. Then a quotation mark inside a text may have ended it early, and what followed in that text,
-      such as the words of a sign, would read as fields.
-    A bare line break inside a string is read, as it changes no field's start or end."""
-    fields: dict[str, Any] = {}
-    text, at = text.strip(JSON_SPACE), 0
-    while text[at:at + 1] == ("," if fields else "{"):
-        start = at + 1
-        try:
-            key = JSON_KEY_RE.match(text, start)
-            value, at = JSON_READER.raw_decode(text, key.end())
-            name = JSON_READER.decode(key[1])
-        except (AttributeError, ValueError):
-            return fields if JSON_UNFINISHED_RE.match(text, start) else {}
-        fields[name] = None if name in fields else value
-        at = JSON_SPACE_RE.match(text, at).end()
-    return fields if at == len(text) or (text[at] == "}" and '"' not in text[at:]) else {}
-
-
 def _emergency_said(payload: dict[str, Any]) -> dict[str, Any] | None:
-    """What Claude wrote, by field, when its own answer says that this is an emergency, else None. Only `emergency` with
-    the bare value true says so, at the top level of the JSON (_top_level) in the last text of an end_turn answer that
-    isn't blank. So no word of a sign, a note or an earlier draft does."""
+    """What Claude wrote, by field, when its own answer says that this is an emergency, else None. The answer is the last
+    text of an end_turn reply that isn't blank, and it says so when all of this holds:
+    - it is one whole JSON object (_pairs);
+    - its one `emergency` is the value true, not "true" and not 1;
+    - at least one of TEXT_FIELDS is a string that isn't blank. It may be one that can't be shown. A bare flag could be
+      what a sign says."""
     with contextlib.suppress(Exception):
-        said = _top_level([t for t in _texts(payload) if isinstance(t, str) and t.strip()][-1])
-        return said if said.get("emergency") is True else None
+        pairs = _pairs([t for t in _texts(payload) if isinstance(t, str) and t.strip()][-1])
+        said = dict(pairs)
+        if not _two_flags(pairs) and said["emergency"] is True and any(
+                isinstance(said.get(field), str) and said[field].strip() for field in TEXT_FIELDS):
+            return said
     return None
 
 
-def _rescued(heard: list[dict[str, Any]], request: dict[str, Any], context: dict[str, Any] | None,
+def _rescued(payload: dict[str, Any], request: dict[str, Any], context: dict[str, Any] | None,
              jurisdiction: dict[str, Any] | None) -> dict[str, Any] | None:
-    """The report of an emergency that ended in an error after Claude had answered, or None when there is no answer or
-    it says no emergency (_emergency_said). heard has the reply's JSON, once it is there. No check of this module may keep
-    an emergency from the resident (issue #339), so this one turns nothing down:
+    """The report of an emergency that ended in an error after Claude's reply, payload, had arrived, or None when the reply
+    says no emergency (_emergency_said). No check of this module may keep an emergency from the resident (issue #339), so
+    once the answer says it, this one turns nothing down:
     - Each text is whole or the fixed words (_emergency), and what isn't Claude's text comes from our own files as in any
       answer.
     - A category that isn't ours becomes NOT_311: the app knows it, and it names no department that Claude didn't name.
       The app shows neither for an emergency. A model's name that can't be sent becomes UNKNOWN_MODEL.
     - If anything fails in here too, the answer is made of constants, and all its texts are the fixed words."""
-    said = _emergency_said(heard[0]) if heard else None
+    said = _emergency_said(payload)
     if said is None:
         return None
     j = resolve_jurisdiction(jurisdiction, context)
@@ -2323,9 +2312,9 @@ def _rescued(heard: list[dict[str, Any]], request: dict[str, Any], context: dict
         fields = v2_fields(j, category) if j is not None else {}
         out = {**plain, "category": category, "agrees_with_classifier": category == request["classification"]["top_k"][0]["label"],
                "agency": AGENCY.get(category, "") if city is None else (fields["request_type"] or {}).get("department") or "",
-               "claude_model": heard[0]["model"] if _utf8(heard[0].get("model")) else UNKNOWN_MODEL,
+               "claude_model": payload["model"] if _utf8(payload.get("model")) else UNKNOWN_MODEL,
                **{field: said.get(field) for field in TEXT_FIELDS}}
-        return _checked({**_emergency(out, request, context, city)[0], **fields})
+        return _checked({**_emergency(_for_the_card(out), request, context, city)[0], **fields})
     return plain
 
 
@@ -2337,19 +2326,26 @@ def write_report(request: dict[str, Any], context: dict[str, Any] | None = None,
     `meter` and `fallbacks` are for eval/sf_report_eval.py and mean what they mean in draft_report_v2. The API passes
     neither, and then nothing is metered and the request keeps its server-side fallbacks.
 
+    An evaluation and a resident don't get the same for every answer. An evaluation passes a meter, and measures Claude's
+    answers without the rescue: an answer that isn't a whole report is an error there, and a blank text stays blank. It
+    has to count those. The API passes no meter, and has the rescue, because a resident has to get the warning. So an
+    evaluation's numbers don't say how often a resident gets an error or fixed words.
+
     Every failure mode becomes a ReportError (A's app maps it to 503): bad input, SDK/API errors,
     timeouts, a refusal, an answer whose last text block is not a Report, or a
     body that fails the contract schema. Nothing else escapes. A wrapped exception's text never reaches the
     ReportError: it carries the class, or fixed text and an API status code, since a validation error echoes the
     model's output and an API or connection error can carry request details.
 
-    The exception is an emergency: once Claude has answered that it is one, whatever fails after that gives a report all
-    the same (_rescued). A log line then names the error's class."""
-    heard: list[dict[str, Any]] = []
+    The rescue, without a meter: once Claude's answer says that it is an emergency (_emergency_said), whatever fails after
+    that gives a report all the same (_rescued). A log line then names the error's class. A blank description of an
+    emergency gets the fixed words (_for_the_card), and outside San Francisco each of its texts is whole or fixed words
+    instead of an error over a contact (_emergency)."""
+    heard: list[dict[str, Any]] | None = [] if meter is None else None
     try:
         return _write_report(request, context, client, timeout, jurisdiction, meter, fallbacks, heard)
     except Exception as e:  # pydantic.ValidationError, KeyError, TypeError, anything unexpected
-        rescued = _rescued(heard, request, context, jurisdiction)
+        rescued = _rescued(heard[0], request, context, jurisdiction) if heard else None
         if rescued is None:
             if isinstance(e, ReportError):
                 raise
@@ -2394,12 +2390,33 @@ def answer_text(payload: dict[str, Any]) -> str | None:
     return texts[-1] if texts and isinstance(texts[-1], str) else None
 
 
+def _pairs(text: str) -> tuple[tuple[str, Any], ...]:
+    """The top-level fields of the JSON object that text is, as (name, value) pairs in the order Claude wrote them, so a
+    name that is there twice is in it twice. Empty unless text parses as a whole and is an object: a word before or after
+    it, or an object that breaks off, gives nothing, and only white space may stand around it. A bare line break inside a
+    string is allowed. An object inside becomes pairs too, as the value of its field, so its names are never at the top."""
+    with contextlib.suppress(ValueError, RecursionError):
+        read = json.loads(text, strict=False, object_pairs_hook=tuple)
+        if isinstance(read, tuple):
+            return read
+    return ()
+
+
+def _two_flags(pairs: tuple[tuple[str, Any], ...]) -> bool:
+    """Whether `emergency` is there more than once at the top level. Then nobody can tell which one Claude meant: a
+    quotation mark that it left unescaped can let the words of a sign become a field."""
+    return sum(name == "emergency" for name, _ in pairs) > 1
+
+
 def _read_report(payload: dict[str, Any]) -> Report:
     """The Report in answer_text(payload), or a ReportUnreadable with a fixed reason. It is raised after the validation
-    error is dropped, not from it, because that error repeats the text."""
+    error is dropped, not from it, because that error repeats the text. An answer with two `emergency` flags is refused,
+    whatever they say, although pydantic would take the last one."""
     text = answer_text(payload)
     if text is None:
         raise ReportUnreadable("no structured output (no text block)")
+    if _two_flags(_pairs(text)):
+        raise ReportUnreadable("no structured output (two emergency flags)")
     with contextlib.suppress(ValueError):
         return Report.model_validate_json(text)
     raise ReportUnreadable("no structured output (the last text block is not a report)")
@@ -2409,8 +2426,8 @@ def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | N
          heard: list | None = None):
     """(parsed Report, the reply's JSON). stop_reason is read before the output is validated: a
     refusal is a ReportRefused, and anything but end_turn is a ReportError. The model and its usage, None when
-    the answer has none, are metered before either. heard, when given, gets the reply's JSON as soon as it is there, so
-    write_report still has it when something fails after that."""
+    the answer has none, are metered before either. heard, which only a report for the API has (write_report), gets the
+    reply's JSON as soon as it is there, so it can still be rescued when something fails after that."""
     import anthropic
 
     try:
@@ -2443,14 +2460,13 @@ def _category(parsed) -> str:
 
 
 def _body(request: dict[str, Any], parsed, resp, agency: str) -> dict[str, Any]:
-    """The answer from Claude's fields. A title is cut at TITLE_MAX, except an emergency's, which _emergency reads whole."""
     category = _category(parsed)
     top1 = request["classification"]["top_k"][0]["label"]
     return {
         "category": category,
         "agrees_with_classifier": category == top1,
         "agency": agency,
-        "title": parsed.title if parsed.emergency else parsed.title[:TITLE_MAX],
+        "title": parsed.title[:80],
         "description": parsed.description,
         "title_en": parsed.title_en,
         "description_en": parsed.description_en,
@@ -2481,6 +2497,8 @@ def _draft_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdict
         parsed, resp = _ask(owned, messages, timeout, meter, fallbacks, heard)
     fields = v2_fields(jurisdiction, _category(parsed))
     out = _body(request, parsed, resp, (fields["request_type"] or {}).get("department") or "")
+    if heard is not None and out["emergency"]:
+        out["title"] = parsed.title
     out.update(fields)
     return _checked(out)
 
@@ -2495,8 +2513,8 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
             raise ReportUnavailable("the report writer is not yet available for this city")
         require_jurisdiction(j)
         out = _draft_v2(request, context, j, client, timeout, meter, fallbacks, heard)
-        if out["emergency"]:
-            return _emergency(out, request, context, j)[0]
+        if heard is not None and out["emergency"]:
+            return _emergency(_for_the_card(out), request, context, j)[0]
         address = sanitized_address(request)
         found = [contact_tokens(str(out.get(k) or ""), j, address) for k in TEXT_FIELDS]
         urls, phones = sum(len(f["urls"]) for f in found), sum(len(f["phones"]) for f in found)
@@ -2514,7 +2532,8 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
         parsed, resp = _ask(owned, build_messages(request, context), timeout, meter, fallbacks, heard)
     category = _category(parsed)
     out = _body(request, parsed, resp, AGENCY.get(category, "") if category != NOT_311 else "")
-    out = filter_sf_report({**out, "title": parsed.title}, request, context)
+    out = {**out, "title": parsed.title}
+    out = filter_sf_report(out if heard is None else _for_the_card(out), request, context)
     if j is not None:
         out.update(v2_fields(j, category))
     return _checked(out)
