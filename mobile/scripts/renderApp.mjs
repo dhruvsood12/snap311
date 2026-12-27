@@ -103,6 +103,7 @@ stubModule('react-native', {
   },
   Alert: { alert() {} },
   AppState: { currentState: 'active', ...quiet },
+  Keyboard: { isVisible: () => false },
   BackHandler: quiet,
   PanResponder: { create: () => ({ panHandlers: {} }) },
 });

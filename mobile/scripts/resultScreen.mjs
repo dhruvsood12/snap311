@@ -19,6 +19,7 @@ let appState = 'active';
 let looked = 0;
 let planned = null;
 let paused = false;
+export const keyboard = { visible: false, cursor: false, broken: null, asked: 0 };
 let dialler = async () => true;
 let leave = null;
 let stopped = null;
@@ -72,11 +73,12 @@ stubModule('react-native', {
     }
     return cloneElement(base.Pressable(props), { 'data-disabled': props.disabled || props.accessibilityState?.disabled ? 'true' : undefined });
   },
-  TextInput: function TextInput(props) {
+  TextInput: Object.assign(function TextInput(props) {
     useHost(props, () => ({ name: props.accessibilityLabel, focus() {} }));
     fields.set(props.accessibilityLabel, props.onChangeText);
     return base.Text({ ...props, children: props.value });
-  },
+  }, { State: { currentlyFocusedInput: () => (askPhone('cursor') ? {} : null) } }),
+  Keyboard: { isVisible: () => askPhone('visible') },
   Linking: {
     openURL: (url) => {
       opened.push(url);
@@ -103,9 +105,10 @@ stubModule('react-native', {
     },
     addEventListener: (name, watcher) => {
       assert.equal(name, 'change');
-      appWatchers.add(watcher);
+      const entry = { watcher };
+      appWatchers.add(entry);
       tellFalseActives('watched');
-      return { remove: () => appWatchers.delete(watcher) };
+      return { remove: () => appWatchers.delete(entry) };
     },
   },
   BackHandler: {
@@ -223,9 +226,21 @@ export function pausePhone() {
   paused = true;
 }
 
+function askPhone(part) {
+  keyboard.asked += 1;
+  if (keyboard.broken === part) {
+    throw new Error(`the phone cannot say: ${part}`);
+  }
+  return keyboard[part];
+}
+
+export function setKeyboard(state = {}) {
+  Object.assign(keyboard, { visible: false, cursor: false, broken: null, asked: 0, ...state });
+}
+
 export function tellApp(state) {
   appState = state;
-  for (const watcher of [...appWatchers]) {
+  for (const { watcher } of [...appWatchers]) {
     watcher(state);
   }
 }
@@ -297,6 +312,7 @@ export async function open(t, { where = SF, check = CHECKED, classify = () => js
     list.length = 0;
   }
   handlers.clear();
+  setKeyboard();
   answerCheck = typeof check === 'function' ? check : () => json(check);
   answerPhoto = classify;
   first = photo('one', where);

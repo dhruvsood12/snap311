@@ -66,11 +66,13 @@ V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, co
   Then `department_problem` checks that next_steps names the pack's department and no other known
   one; a mismatch is a ReportDepartmentMismatch. Both fail closed: the API answers 503 and nothing is
   stripped.
-- SF (v1) runs neither check and is not changed.
-- This module keeps no word of a request or an answer once the report is out (issue #328). The two functions that read
-  such text word by word, redact_contacts and contact_tokens, empty their caches when they end (_forgets). Report has
-  cache_strings=False, without which pydantic keeps each string under 64 characters that it reads, such as a title.
-  Report's docstring is part of what Claude is sent, so that note is here.
+- SF (v1) runs neither check and never refuses a contact. `filter_sf_report` cuts from its text what `contact_tokens`
+  finds, except San Francisco's own address, and leaves a note. It never cuts into an emergency: there a field is
+  whole or it is fixed words. The request to Claude is v1's, unchanged.
+- This module keeps no word of a request or an answer once the report is out (issue #328). The three functions that
+  read such text word by word, redact_contacts, contact_tokens and explained_sf_report, empty their caches when they end
+  (_forgets). Report has cache_strings=False, without which pydantic keeps each string under 64 characters that it
+  reads, such as a title. Report's docstring is part of what Claude is sent, so that note is here.
 - Packs are read on first use (`PACKS`), so a pack that cannot be read never breaks import or SF.
 """
 from __future__ import annotations
@@ -90,7 +92,7 @@ from enum import Enum
 from pathlib import Path
 from string import Template
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -124,6 +126,8 @@ JURISDICTION_KEYS = ("id", "kind", "name", "county", "near_boundary")
 JURISDICTION_KINDS = ("adapter_city", "ca_city", "ca_unincorporated", "outside_ca")
 TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
 SDK_LOGGERS = ("anthropic", "httpx", "httpx2")
+
+log = logging.getLogger("snap311")
 
 MODEL = os.environ.get("REPORT_MODEL", "claude-opus-5-5")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -163,6 +167,10 @@ class ReportDepartmentMismatch(ReportError):
 
 class ReportContactMismatch(ReportError):
     """The v2 report text carries something URL-like or phone-like. Contacts come from `filing` only."""
+
+
+class ReportFilterFailed(ReportError):
+    """The contact filter failed on a San Francisco report that isn't an emergency, so its text is not shown."""
 
 
 class ReportEffortRefused(ReportError):
@@ -1379,11 +1387,47 @@ def _spelled_spans(copy: str, text: str | None = None, index: list[int] | None =
     return spans
 
 
+PHONE_KINDS = ("digits", "vanity", "words")
+
+
+class Hit(NamedTuple):
+    """One piece the gate finds: its words on the detection copy, where it stands in the text itself, and what it is: a
+    "mark" of a web address, a "dot" between two words (then start is that dot), an address "spoken" in words, or one of
+    PHONE_KINDS, a number in digits, one like 1-800-FLOWERS, or one in words."""
+    piece: str
+    start: int
+    end: int
+    kind: str
+
+
+def _hits(text: str, names: tuple[str, ...] = (), address: str | None = None) -> list[Hit]:
+    """Every URL-like piece of text, then every phone-like one: the one detection behind contact_tokens, which refuses
+    another city's report, and filter_sf_report, which cuts a San Francisco one. The rules are contact_tokens'. A
+    character the detection copy drops counts as part of the piece before it."""
+    normal, index = _normal(text)
+    copy = _blanked(normal, names)
+    loose, loose_index = _normal(text, defang=False)
+    raw = _blanked(loose, names)
+    echoes = _address_runs(address, names) if address else frozenset()
+
+    def hit(source: str, places: list[int] | None, a: int, b: int, kind: str) -> Hit:
+        if places is None:
+            return Hit(source[a:b], a, b, kind)
+        end = places[b] if b < len(places) else len(text)
+        return Hit(source[a:b], places[a], max(end, places[b - 1] + 1), kind)
+
+    return ([hit(copy, index, a, b, "dot" if only_dot else "mark") for a, b, only_dot in _url_spans(copy)]
+            + [hit(raw, loose_index, a, b, "spoken") for a, b in _spoken_url_spans(raw, text, loose_index)]
+            + [hit(copy, index, a, b, "vanity" if vanity else "digits") for a, b, vanity in _phone_spans(copy) if copy[a:b] not in echoes]
+            + [hit(copy, index, a, b, "words") for a, b in _spelled_spans(copy, text, index)])
+
+
 @_forgets
 def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, address: str | None = None) -> dict[str, list[str]]:
     """{"urls": [...], "phones": [...]}: every URL-like and phone-like piece of text. Any hit in the
-    model's free text fails the report closed. The one gate for eval/city_report_eval.py and for the
-    v2 API path. Deny-all: nothing is looked up.
+    model's free text fails another city's report closed, and is cut from a San Francisco one
+    (filter_sf_report). The one gate for eval/city_report_eval.py and for the API. Deny-all: nothing is
+    looked up.
     - Detected on _normal's copy of the text.
     - URL-like: "://", "www.", word@word, a "." followed by two or more letters (_dot_is_url), an
       IPv4 address.
@@ -1400,16 +1444,9 @@ def contact_tokens(text: str, jurisdiction: dict[str, Any] | None = None, addres
       exactly one of the address's own runs that reads as an address (_address_runs, found once per
       call): "Apt 302, 1450 W Sunset Blvd". It exempts no vanity number, no phone-shaped run ("555-0199
       4"), nothing spelled out and nothing URL-like."""
-    names = tuple(pack_contacts(jurisdiction)["names"]) if jurisdiction else ()
-    normal, index = _normal(text)
-    copy = _blanked(normal, names)
-    loose, loose_index = _normal(text, defang=False)
-    raw = _blanked(loose, names)
-    echoes = _address_runs(address, names) if address else frozenset()
-    spoken = [raw[a:b] for a, b in _spoken_url_spans(raw, str(text), loose_index)]
-    return {"urls": [copy[a:b] for a, b, _ in _url_spans(copy)] + spoken,
-            "phones": [copy[a:b] for a, b, _ in _phone_spans(copy) if copy[a:b] not in echoes]
-            + [copy[a:b] for a, b in _spelled_spans(copy, str(text), index)]}
+    hits = _hits(str(text), tuple(pack_contacts(jurisdiction)["names"]) if jurisdiction else (), address)
+    return {"urls": [hit.piece for hit in hits if hit.kind not in PHONE_KINDS],
+            "phones": [hit.piece for hit in hits if hit.kind in PHONE_KINDS]}
 
 
 @functools.lru_cache(maxsize=1)
@@ -1642,6 +1679,426 @@ def report_text(body: dict[str, Any]) -> str:
     """Every text field in one string for the eval, joined by REPORT_TEXT_SEPARATOR, which joins no digits, words or
     web address (a "|" would join "pole 4521" in one field to "300 feet" in the next)."""
     return REPORT_TEXT_SEPARATOR.join(str(body.get(k) or "") for k in TEXT_FIELDS)
+
+
+# ----------------------------------------------------------------------------
+# San Francisco: contacts are cut from the answer, never refused
+# ----------------------------------------------------------------------------
+SF_WORDS = {
+    "en": {
+        "note": "[number or link removed]",
+        "gone": "[text removed]",
+        "advice": "Fixline removed part of this report, because it may have had a scam number or link in it. If the city needs "
+                  "something that's missing, such as what's broken or the number on a light pole, add it when you file.",
+        "title": "Emergency: call 911",
+        "description": "Stay away from the danger. The details of this report aren't shown.",
+        "steps": "Call 911 now. Do not file a 311 report first."},
+    "es": {
+        "note": "[número o enlace eliminado]",
+        "gone": "[texto eliminado]",
+        "advice": "Fixline quitó una parte de este reporte, porque podía tener un número o un enlace de una estafa. Si la ciudad "
+                  "necesita algo que falta, como qué está roto o el número de un poste de luz, agréguelo cuando presente el reporte.",
+        "title": "Emergencia: llame al 911",
+        "description": "Esto parece peligroso. Llame al 911 ahora mismo. Aléjese del peligro. Los detalles de este reporte no se "
+                       "muestran.",
+        "steps": "Llame al 911 ahora mismo. No presente primero un reporte al 311 de la ciudad."},
+    "zh-Hans": {
+        "note": "[号码或链接已删除]",
+        "gone": "[文字已删除]",
+        "advice": "Fixline 删除了本报告的一部分，因为其中可能有诈骗号码或链接。"
+                  "如果市政府需要缺少的内容，例如什么东西坏了，或灯杆上的编号，请在提交时补上。",
+        "title": "紧急情况：请拨打911",
+        "description": "这看起来很危险。请立即拨打911。请远离危险。本报告的详细内容没有显示。",
+        "steps": "请立即拨打911。不要先提交311报告。"},
+    "fil": {
+        "note": "[inalis ang numero o link]",
+        "gone": "[inalis ang text]",
+        "advice": "Inalis ng Fixline ang isang bahagi ng ulat na ito, dahil maaaring may numero o link ito ng scam. Kung may kulang na "
+                  "kailangan ng lungsod, gaya ng kung ano ang sira o ang numero sa poste ng ilaw, idagdag ito kapag isinumite mo ang ulat.",
+        "title": "Emergency: tumawag sa 911",
+        "description": "Mukhang mapanganib ito. Tumawag kaagad sa 911. Lumayo sa panganib. Hindi ipinapakita ang mga detalye ng "
+                       "ulat na ito.",
+        "steps": "Tumawag kaagad sa 911. Huwag munang mag-file ng ulat sa 311 ng lungsod."},
+    "vi": {
+        "note": "[đã xóa số hoặc liên kết]",
+        "gone": "[đã xóa văn bản]",
+        "advice": "Fixline đã xóa một phần của báo cáo này, vì phần đó có thể có số hoặc liên kết lừa đảo. Nếu thành phố cần điều gì "
+                  "còn thiếu, chẳng hạn cái gì bị hỏng hoặc con số trên cột đèn, hãy ghi thêm khi bạn nộp báo cáo.",
+        "title": "Khẩn cấp: hãy gọi 911",
+        "description": "Tình huống này có vẻ nguy hiểm. Hãy gọi 911 ngay lập tức. Hãy tránh xa nguy hiểm. Chi tiết của báo cáo này "
+                       "không được hiển thị.",
+        "steps": "Hãy gọi 911 ngay lập tức. Đừng gửi báo cáo 311 trước."},
+    "ru": {
+        "note": "[номер или ссылка удалены]",
+        "gone": "[текст удалён]",
+        "advice": "Fixline убрал часть этого отчёта, потому что в ней могли быть номер или ссылка мошенников. Если городу нужно то, чего "
+                  "не хватает, например что сломано или номер на фонарном столбе, впишите это при подаче.",
+        "title": "Экстренный случай: звоните 911",
+        "description": "Похоже, это опасно. Немедленно позвоните по номеру 911. Держитесь подальше от опасности. Подробности этого "
+                       "отчёта не показаны.",
+        "steps": "Немедленно позвоните по номеру 911. Не подавайте сначала заявку в службу 311 вашего города."},
+}
+SF_LANGUAGES = {"zh": "zh-Hans", "tl": "fil"}
+SF_ENGLISH_FIELDS = ("title_en", "description_en")
+SF_PAIRS = (("title", "title_en"), ("description", "description_en"), ("next_steps",))
+SF_ROUNDS = 8
+TITLE_MAX = 80
+CITY_CODES = ("311", "911")
+APART_RE = re.compile(r"[,;|:/\u3001\u3002]|\.\s")
+CODE_COMMA_RE = re.compile(r"(?<![\d,.])([39]11)[,\uff0c](?=\d)")
+OR_RE = re.compile(r"\s[oO]\s")
+GLUED_CODE_RE = re.compile(r"(?<!\d)(?<!\d[-. ])[39]11\.\d|\d\.[39]11(?!\d)(?![-. ]\d)")
+MONTH_DAY = r"(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\d|3[01])(?!\d)"
+DAY = r"(?:0?[1-9]|[12]\d|3[01])"
+DATES_RE = re.compile(MONTH_DAY + r"(?:\s?[-,;&]\s?" + MONTH_DAY + r")+(?:,?\s(?:\d{1,2}|20\d\d))?"
+                      + "|" + DAY + r"\s?-\s?" + DAY + r",?\s20\d\d"
+                      + "|" + DAY + r"\.(?:0?[1-9]|1[0-2])\s?-\s?" + DAY + r"\.(?:0?[1-9]|1[0-2])")
+AGENCY_RE = re.compile("|".join(re.escape(name).replace(r"\ \-\ ", r"\s{1,2}[-\u2010-\u2015]\s{1,2}").replace(r"\ ", r"\s{1,2}")
+                                for name in sorted(set(AGENCY.values()), key=len, reverse=True)))
+AGENCY_AFTER_STOP_RE = re.compile(r"(?<=\S)\.\s{1,3}(?P<agency>PW \(Public Works\)|" + AGENCY_RE.pattern + ")")
+PW_AFTER_STOP_RE = re.compile(r"(?:(?<=(?<![A-Za-z\d.@_-])311)|(?<=(?<![A-Za-z\d.@_-])(?i:sf311))|(?<=(?<![A-Za-z\d.@/_-])(?i:sf311\.org))|(?<=[" + CJK + r"])|(?<=(?<![A-Za-z\d.@_-])SF311 [Aa]pp)(?=\.))"
+                              r"(?:\.\s{1,3}(?=PW(?:\s?[(\uff08]|['\u2019]s\b))|[" + SENTENCE_STOPS + r"]\s{0,3}(?=PW(?:\s?[(\uff08" + CJK + r"]|['\u2019]s\b)))(?P<agency>PW)")
+NEXT_WORD_RE = re.compile(r"[^\W\d_][\w-]*(?![\w@/-]|:[\d/])")
+ENDING_RE = re.compile(r"[^\W\d_]+(?=\s\w)")
+SITE_ENDINGS = SPACED_TLDS | BARE_DOT_ENDINGS | {"app", "claims", "click", "help", "link", "pay", "support", "website"}
+SURE_ADDRESS_RE = re.compile(r"(?:[a-z\d]+|(?:https?://(?:www\.)?|www\.)[a-z\d-]+(?:\.[a-z\d-]+)*)\.(?:com|org|biz|xyz|io)/?",
+                             re.ASCII | re.IGNORECASE)
+GAP = r"[-. \u00a0\u2010\u2011]"
+ONE_NUMBER_RE = re.compile(r"\+?\d{7,15}|\+1" + GAP + r"\d{10}|(?![39]11)[2-9]\d{2}[-.\u2010\u2011]\d{4}"
+                           r"|(?:\+1" + GAP + r"?|1[-\u2010\u2011])?(?:(?!(?:[39]11|[01]\d{2})[ .\u00a0])\d{3}" + GAP + r"\d{3}" + GAP + r"\d{4}"
+                           r"|\(\d{3}\)" + GAP + r"?\d{3}" + GAP + r"?\d{4})")
+ABBREVIATED = frozenset(a.casefold() for listed in ABBREVIATIONS.values() for a in listed)
+
+
+def _sf_words(language: Any) -> dict[str, str]:
+    """The fixed words in the report's language; English for a language the app doesn't offer."""
+    tag = str(language or "")
+    base = tag.split("-")[0].lower()
+    return SF_WORDS.get(tag) or SF_WORDS.get(SF_LANGUAGES.get(base, base)) or SF_WORDS["en"]
+
+
+def _sf_own() -> tuple[tuple[str, ...], frozenset[str]]:
+    """(San Francisco's service names, its contacts), from contracts/jurisdictions/sf.json and nothing else. A web
+    address is allowed as the pack has it, with https, http or no scheme, with or without "www.", and with one closing
+    slash. A number is allowed only digit for digit. Both are empty when the pack can't be read: then every contact is
+    cut."""
+    try:
+        listed = pack_contacts({"id": SF_ID})
+    except Exception:
+        return (), frozenset()
+    hosts = {url.lower().partition("://")[2] for url in listed["urls"]}
+    urls = {scheme + www + host + slash for host in hosts for scheme in ("", "http://", "https://") for www in ("", "www.")
+            for slash in ("", "/")}
+    return tuple(listed["names"]), frozenset(urls | set(listed["phones"]))
+
+
+def _url_reach(text: str, stops: frozenset[int] = frozenset()) -> tuple[list[int], list[int]]:
+    """(for each place in text the start of the unbroken web address characters before it, the end of those after
+    it). A mark or an invisible character inside an address, and a dot look-alike, are part of it; a dot in stops ends
+    a sentence and is not."""
+    def joins(c: str) -> bool:
+        return _in_url(c) or CONTROL_RE.match(c) is not None or (
+            c > "\x7f" and (c in IGNORABLE or _dot_like(c) or unicodedata.category(c) in DROPPED))
+
+    back, ahead = list(range(len(text) + 1)), list(range(len(text) + 1))
+    for at, c in enumerate(text):
+        if at not in stops and joins(c):
+            back[at + 1] = back[at]
+    for at in range(len(text) - 1, -1, -1):
+        if back[at + 1] <= at:
+            ahead[at] = ahead[at + 1]
+    return back, ahead
+
+
+def _is_own(piece: str, own: frozenset[str]) -> bool:
+    """Whether piece is one of San Francisco's contacts, or its web address with "/SF311" behind it, where the slash means
+    "or" ("Copy this into sf311.org/SF311 app"). eval/sf_report_checks.py takes that one path too, and no other."""
+    host = piece.removesuffix("/SF311")
+    return piece.isascii() and host.lower() in own and (host == piece or not host.endswith("/"))
+
+
+def _one_number(piece: str) -> bool:
+    """Whether piece is exactly one phone number in digits, in a grouping that a phone number can have (ONE_NUMBER_RE). Not
+    when a short number can stand in front of it: 911, 311 or one that starts with 0 or 1 and a space or a full stop ("911
+    555-0199", "bus 101 555-0199"), or a 1 without "+" or a hyphen ("Lane 1 (415) 555-0199"). A number of seven digits in
+    two groups starts with 2 to 9 ("#101-1450 Market St" is an address)."""
+    return ONE_NUMBER_RE.fullmatch("".join(str(unicodedata.decimal(c, c)) for c in piece)) is not None
+
+
+def _plain_word(before: str) -> bool:
+    """Whether what stands right before a dot is an ordinary word and no name of a site: small letters only, a list
+    number, an abbreviation ("p.m"), or nothing, as after a bracket or CJK text."""
+    word = unicodedata.normalize("NFC", before.strip("*_~"))
+    return (not word or (word.isalpha() and word.islower()) or (word.isdigit() and len(word) <= 2)
+            or word.casefold() + "." in ABBREVIATED)
+
+
+def _new_sentence(text: str, dot: int, before: str, ends: set[int]) -> bool:
+    """Whether the dot at text[dot] surely ends a sentence and only lacks the space after it. ends has the later dots
+    that do. In doubt, no.
+    - "acera.Nunca lo toque", "SFMTA.If the car", "SF311。Public Works", "人行道上.请勿触碰": yes when the next word is no web ending
+      in any case, so no browser can open it. After a Chinese full stop, an agency's full name is such a word too, and so
+      is a bare PW before a bracket or Chinese text (PW_AFTER_STOP_RE).
+    - "chispas.No se acerque", "away.Call 911", "down.Do NOT touch": a web ending (.no, .call, .do) is a word only when it
+      is written like the first one of a sentence, more text follows, and a _plain_word stands before the dot. So
+      "acera.no lo", "Evil.No for help" and "PotholeFix.Me now" are in doubt.
+    - So is an ending in SITE_ENDINGS, or a look-alike of .com and the like: "evil.Com now", "scam.Help today"."""
+    if text[dot] not in JOIN_DOTS or any(c in before for c in "/:@"):
+        return False
+    if text[dot] in SENTENCE_STOPS and (AGENCY_RE.match(text, dot + 1) or PW_AFTER_STOP_RE.match(text, dot)):
+        return True
+    if _tld_after(text, dot + 1) == -1:
+        word = NEXT_WORD_RE.match(text, dot + 1)
+        return bool(UNSPACED_RE.match(text, dot + 1)) or word is not None and (
+            text[word.end():word.end() + 1] != "." or word.end() in ends or not text[word.end() + 1:word.end() + 2].isalnum())
+    word = ENDING_RE.match(text, dot + 1)
+    return (word is not None and word.group(0).istitle() and _plain_word(before)
+            and _tld_key(word.group(0)) not in SITE_ENDINGS and not _imitates(word.group(0)))
+
+
+def _sentence_dots(text: str, hits: list[Hit]) -> set[int]:
+    """Every dot among hits that _new_sentence says ends a sentence, read from the last to the first, so that a row of
+    short sentences without spaces is read as one ("roto.Aléjese.Nunca lo toque")."""
+    dots = [hit.start for hit in hits if hit.kind == "dot"]
+    back = _url_reach(text)[0] if dots else []
+    ends: set[int] = set()
+    for dot in reversed(dots):
+        if _new_sentence(text, dot, text[back[dot]:dot], ends):
+            ends.add(dot)
+    return ends
+
+
+def _plain_char(c: str) -> str:
+    """c as its plain digit, dash or full-width twin's ASCII character, always one character."""
+    form = "-" if c in DASHES else unicodedata.normalize("NFKD", c)
+    return str(unicodedata.digit(c, form if len(form) == 1 else c))
+
+
+def _numbers_in(run: str, case: str = "") -> list[tuple[int, int]]:
+    """Where the phone numbers in a phone-like run of digits start and end. Every code that stands apart is left out, that
+    is a whole 311 or 911, or case, the number of the open report that the server gave the writer: "911, 415-555-0199",
+    "311 o 415-701-2311", "101999000001, 22 m". So is what is no phone number without them ("911 911 911", "911.
+    1450"), and dates without a year (DATES_RE: "12/24-12/26, 7"). A code stands apart when a comma, semicolon, colon,
+    slash, bar, "o" or the end of a sentence comes between, or a space with a number of 10 digits or more on the other
+    side. In "911-555-0199" and "(911) 555-0199" it is part of the number. The whole run comes back when that can't be
+    told: an "o" that may be a word or a zero ("5 o 6 5550199"), or a full stop without a space between a code and a number
+    ("911.415-555-0199"). Two numbers in one run come back as one: whether that is one number, _one_number says."""
+    plain = "".join(_plain_char(c) for c in run)
+    if DATES_RE.fullmatch(plain):
+        return []
+    parts, at = [], 0
+    for m in [*OR_RE.finditer(plain), None]:
+        end = m.start() if m else len(plain)
+        parts.append((at, end))
+        at = m.end() if m else end
+    if GLUED_CODE_RE.search(plain) or (len(parts) > 1 and any(
+            plain[a:b] not in CITY_CODES and sum(c.isdigit() for c in plain[a:b]) < SPELLED_MIN for a, b in parts)):
+        return [(0, len(run))]
+    return [(a + start, a + end) for a, b in parts for start, end in _apart_from_codes(plain[a:b], case)]
+
+
+def _apart_from_codes(plain: str, case: str = "") -> list[tuple[int, int]]:
+    items: list[tuple[int, int, int, bool]] = []
+    for m in re.finditer(r"\d+", plain):
+        a, b, digits, code = m.start(), m.end(), len(m.group(0)), m.group(0) in (*CITY_CODES, case)
+        if items and not code and not items[-1][3]:
+            a, digits = items[-1][0], digits + items.pop()[2]
+        items.append((a, b, digits, code))
+    joined: list[tuple[int, int, int, bool]] = []
+    for item in items:
+        while joined:
+            before, gap = joined[-1], plain[joined[-1][1]:item[0]]
+            long = max(before[2], item[2]) >= LONG_NUMBER or (before[3] and item[3])
+            if (before[3] or item[3]) and (APART_RE.search(gap) or (long and re.search(r"\s", gap))):
+                break
+            joined.pop()
+            item = (before[0], item[1], before[2] + item[2], False)
+        joined.append(item)
+    return [(a if n else 0, b if n < len(joined) - 1 else len(plain)) for n, (a, b, digits, code) in enumerate(joined)
+            if not code and digits >= SPELLED_MIN]
+
+
+def _sf_edits(text: str, names: tuple[str, ...], own: frozenset[str], address: str | None,
+              case: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]], set[int]]:
+    """(the contacts, the places in doubt, the dots that only lack a space after them). Every hit of the gate is one of
+    the three, except an exact contact of San Francisco (own), the case number the server gave the writer, dates and bare
+    311 and 911 (_numbers_in), a dot between CJK words that ends no sentence and starts no web ending ("马丁·路德"), and
+    "app. PW - Street and Sewer Repair" or "SF311. PW (Obras Públicas)", where the gate reads the agency's PW as the web
+    ending .pw.
+    A contact is a piece that can hold nothing of the sentence around it:
+    - exactly one phone number in digits (_one_number), or
+    - one web address (SURE_ADDRESS_RE): one name in ASCII letters, or any after http://, https:// or www., with an ending
+      that is no word in a language of the app and nothing after it.
+    All else is in doubt, because a word or another number of the sentence could be in it: "evil.no", "toque.evil.com",
+    "NO-evil.com", "no@evil.com", "https://evil.com/no", "1-800-GOT-JUNK\u2014never", "4155550199. 3 feet", anything in words.
+    The gate gets a ";" for a comma right after 311 or 911, or it would read "911,555-0199" as an amount and find nothing."""
+    hits = _hits(CODE_COMMA_RE.sub(r"\1;", text), names, address)
+    ends = _sentence_dots(text, hits)
+    back, ahead = _url_reach(text, frozenset(ends)) if any(hit.kind not in PHONE_KINDS for hit in hits) else ([], [])
+    agencies = [m.span("agency") + (m.start(),) for form in (AGENCY_AFTER_STOP_RE, PW_AFTER_STOP_RE) for m in form.finditer(text)]
+    contacts, doubts, seen = [], [], set()
+    for hit in hits:
+        a, b = hit.start, hit.end
+        if hit.kind == "digits":
+            for start, end in _numbers_in(text[a:b], case):
+                x, y = a + start, a + end
+                if _is_own(text[x:y], own):
+                    continue
+                while text[x - 1:x] == "+" or (text[x - 1:x] == "(" and text.count(")", x, y) > text.count("(", x, y)):
+                    x -= 1
+                (contacts if _one_number(text[x:y]) else doubts).append((x, y))
+            continue
+        if hit.kind in ("vanity", "words") or (hit.kind == "spoken" and not any(a <= stop and start < b <= end for start, end, stop in agencies)):
+            doubts.append((a, b))
+            continue
+        if hit.kind == "spoken" or a in ends:
+            continue
+        if (hit.kind == "dot" and UNSPACED_RE.match(text, a + 1) and UNSPACED_RE.match(text[a - 1:a])
+                and _tld_after(text, a + 1) == -1):
+            continue
+        a, b = back[a], ahead[b]
+        if (a, b) in seen:
+            continue
+        seen.add((a, b))
+        while b > hit.end and text[b - 1] in ".:?![]*_\uff0e\uff61":
+            b -= 1
+        while a < hit.start and text[a] in "[*_":
+            a += 1
+        if not _is_own(text[a:b], own):
+            (contacts if SURE_ADDRESS_RE.fullmatch(text, a, b) else doubts).append((a, b))
+    return contacts, doubts, ends
+
+
+def _spaced(text: str, places: list[int]) -> str:
+    """text with one space put in at each place, and nothing else changed."""
+    starts = [0, *sorted(set(places))]
+    return " ".join(text[a:b] for a, b in zip(starts, [*starts[1:], len(text)]))
+
+
+def _whole(text: str, *gate: Any) -> str | None:
+    """text itself, with the spaces that are missing after full stops put in (_spaced, the only thing done to it here),
+    or None when anything in it is a contact or in doubt."""
+    for _ in range(SF_ROUNDS):
+        contacts, doubts, ends = _sf_edits(text, *gate)
+        if contacts or doubts:
+            return None
+        if not ends:
+            return text
+        text = _spaced(text, [dot + 1 for dot in ends])
+    return None
+
+
+def _cut(text: str, note: str, *gate: Any) -> tuple[str | None, bool]:
+    """(text with note in the place of each contact and the missing spaces put in, whether a contact was cut), or None
+    for the text when anything in it is in doubt: then nothing of it stays. It looks again until the gate has nothing
+    left, because a cut can take the label away from an ID later in a list. A text that still isn't clean after SF_ROUNDS
+    counts as in doubt."""
+    cut = False
+    for _ in range(SF_ROUNDS):
+        contacts, doubts, ends = _sf_edits(text, *gate)
+        if doubts:
+            return None, True
+        if not (contacts or ends):
+            return text, cut
+        cut, out, at = cut or bool(contacts), [], 0
+        for a, b, put in sorted([(a, b, note) for a, b in contacts] + [(dot + 1, dot + 1, " ") for dot in ends], key=lambda e: (e[0], -e[1])):
+            if a < at < b:
+                return None, True
+            if b > at or a == b == at:
+                out.append(text[at:a] + put)
+                at = b
+        text = "".join(out) + text[at:]
+    return None, True
+
+
+def filter_sf_report(report: dict[str, Any], request: dict[str, Any],
+                     context: dict[str, Any] | None = None) -> dict[str, Any]:
+    """A San Francisco report without web addresses and phone numbers in its TEXT_FIELDS, as a new dict. report is the
+    answer as Claude wrote it, with its whole title; request and context are what build_prompt got. This is the one
+    function the API and an evaluation call. A contact is never a reason to refuse, `emergency` never changes, and what
+    counts as a contact is what contact_tokens finds (_sf_edits has the exceptions).
+
+    - An emergency: nothing is ever cut out of a warning, because what is left could say the opposite. Each field is
+      whole, with at most a missing space put in after a full stop, or it is SF_WORDS' fixed words (_emergency).
+    - Any other report: a text field has three outcomes and no fourth. It is whole, with at most missing spaces put in; or
+      each contact in it is cut by itself and SF_WORDS' note stands there; or, when anything in it is in doubt, SF_WORDS'
+      "gone" takes the place of all of it. So no word is lost from a text that stays. A field and its English copy are
+      replaced together (SF_PAIRS), since the resident reads one and files the other. After any of this next_steps starts
+      with a sentence that says so, right under the marks it explains. It stands there because the app shows next_steps
+      and never copies it, so it isn't filed as part of the report.
+    - If the filter itself fails, an emergency gets the fixed words. Any other report is a ReportFilterFailed then, so the
+      API answers 503 and the app offers another try and the details to copy: unchecked text is never shown."""
+    return explained_sf_report(report, request, context)[0]
+
+
+@_forgets
+def explained_sf_report(report: dict[str, Any], request: dict[str, Any],
+                        context: dict[str, Any] | None = None) -> tuple[dict[str, Any], dict[str, str]]:
+    """(filter_sf_report's answer, why each text field that lost words did). In an emergency each of these fields has the
+    fixed words: "contact" for a contact or what could be one, "failed" when the filter raised, "long" for a title over
+    TITLE_MAX. In any other report "contact" is a contact cut by itself, and the field is replaced as a whole for "doubt",
+    for "long", a title that the note made longer than TITLE_MAX, and for "copy", when its copy in the other language was.
+    For an evaluation: the resident, the API and the contract see the answer only."""
+    if report["emergency"]:
+        return _emergency(report, request, context)
+    try:
+        return _cleaned(report, request, context)
+    except Exception as e:
+        raise ReportFilterFailed(type(e).__name__) from e
+
+
+def _sf_gate(request: dict[str, Any], context: dict[str, Any] | None) -> tuple[Any, ...]:
+    """What _sf_edits needs beside the text, the same for every field of one report."""
+    nearby = (context or {}).get("nearby_open") or [{}]
+    return (*_sf_own(), sanitized_address(request), str(nearby[0].get("service_request_id") or ""))
+
+
+def _emergency(report: dict[str, Any], request: dict[str, Any],
+               context: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, str]]:
+    """An emergency's report, and why a field got the fixed words. Each text field is _whole's answer, which only ever
+    adds spaces, or the fixed words: the last line is the only one that writes a field. A title over TITLE_MAX gets the
+    fixed words too, since cutting its end off could change a warning. The app shows only the description of an emergency,
+    so the fixed one says everything in the report's language. A log line says why fixed words were sent, and holds
+    nothing of the text."""
+    own, english = _sf_words(report.get("language")), SF_WORDS["en"]
+    fixed = {"title": own["title"], "description": own["description"], "next_steps": own["steps"],
+             "title_en": english["title"], "description_en": english["description"]}
+    try:
+        gate = _sf_gate(request, context)
+        whole = {field: _whole(str(report[field]), *gate) for field in TEXT_FIELDS}
+        why = {field: "contact" for field in TEXT_FIELDS if whole[field] is None}
+        if why:
+            log.warning("an emergency report was sent with fixed words because of a contact in: %s", ", ".join(why))
+        if len(whole["title"] or "") > TITLE_MAX:
+            why["title"] = "long"
+    except Exception as e:
+        whole, why = {}, dict.fromkeys(TEXT_FIELDS, "failed")
+        log.warning("the contact filter failed on an emergency report, which was sent with fixed words: %s", type(e).__name__)
+    return {**report, **{field: fixed[field] if field in why else whole[field] for field in TEXT_FIELDS}}, why
+
+
+def _cleaned(report: dict[str, Any], request: dict[str, Any],
+             context: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, str]]:
+    gate, words = _sf_gate(request, context), _sf_words(report.get("language"))
+    said = {field: SF_WORDS["en"] if field in SF_ENGLISH_FIELDS else words for field in TEXT_FIELDS}
+    out, why = dict(report), {}
+    for field in TEXT_FIELDS:
+        out[field], cut = _cut(str(report[field]), said[field]["note"], *gate)
+        if cut:
+            why[field] = "contact" if out[field] is not None else "doubt"
+    if len(out["title"] or "") > TITLE_MAX:
+        if "title" in why:
+            out["title"], why["title"] = None, "long"
+        else:
+            out["title"] = str(report["title"])[:TITLE_MAX]
+    for pair in SF_PAIRS:
+        if any(out[field] is None for field in pair):
+            for field in pair:
+                why[field] = why.get(field, "copy") if out[field] is None else "copy"
+                out[field] = said[field]["gone"]
+    if why:
+        out["next_steps"] = words["advice"] + "\n\n" + out["next_steps"]
+    return out, why
 
 
 # ----------------------------------------------------------------------------
@@ -1910,6 +2367,7 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
         parsed, resp = _ask(owned, build_messages(request, context), timeout, meter, fallbacks)
     category = _category(parsed)
     out = _body(request, parsed, resp, AGENCY.get(category, "") if category != NOT_311 else "")
+    out = filter_sf_report({**out, "title": parsed.title}, request, context)
     if j is not None:
         out.update(v2_fields(j, category))
     return _checked(out)
