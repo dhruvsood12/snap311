@@ -79,6 +79,44 @@ def test_no_word_of_a_note_an_address_or_an_answer_is_held_afterwards(api, synth
     assert holders(words) == []
 
 
+def ask_for_a_san_francisco_report(api, made, words, emergency, fails):
+    """The words stand where filter_sf_report reads them one by one: after a full stop without a space, in the address and
+    beside a number that is cut. With fails the filter breaks after it has read all of them."""
+    noted, after_a_dot, street, unit, step, near, *rare = words
+    made.answer = report(next_steps=f"Copy this into sf311.org.{step.title()} {rare[2]}", emergency=emergency)
+    made.answer.description = f"Paint near {near}{rare[3]}.{after_a_dot} saw it."
+    made.answer.title = f"Call 415-555-0199 {rare[1]}"
+    lat, lng = at("sf")
+    r = api.post("/report", json=body(lat, lng, user_note=f"The {noted} lamp broke. {rare[0]}",
+                                      location={"lat": lat, "lng": lng, "address": f"12 {street} St.{unit} {rare[1]}"}))
+    made.answer = None
+    if fails:
+        assert r.status_code == (200 if emergency else 503) and not any(w in r.text for w in words), r.text
+    else:
+        assert r.status_code == 200 and f"{rare[3]}. {after_a_dot} saw it." in r.json()["description"], r.text
+        assert "415" not in r.json()["title"] and (rare[1] in r.json()["title"]) is not emergency, r.text
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["the filter works", "the filter fails"])
+@pytest.mark.parametrize("emergency", [False, True], ids=["an ordinary report", "an emergency"])
+def test_no_word_of_a_san_francisco_report_is_held_afterwards(api, synthetic, made, monkeypatch, emergency, fails):
+    """filter_sf_report reads the answer and the address word by word, and a report in San Francisco passes it only (#252)."""
+    words, read, sentence_dots = unusual_words(), [], R._sentence_dots
+
+    def breaks_at_last(text, hits):
+        dots = sentence_dots(text, hits)
+        read.append(R._label_key.cache_info().currsize)
+        if len(read) == len(R.TEXT_FIELDS):
+            raise RuntimeError("made up")
+        return dots
+
+    if fails:
+        monkeypatch.setattr(R, "_sentence_dots", breaks_at_last)
+    ask_for_a_san_francisco_report(api, made, words, emergency, fails)
+    assert not fails or len(read) == len(R.TEXT_FIELDS) and read[-1], "the filter read words before it broke"
+    assert holders(words) == []
+
+
 def test_holders_sees_a_word_wherever_it_could_be_kept():
     words = unusual_words()
 

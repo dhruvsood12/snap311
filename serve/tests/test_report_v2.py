@@ -651,11 +651,12 @@ def test_v2_output_with_a_contact_outside_the_pack_fails_closed(monkeypatch, fie
     assert R.write_report(request(), client=StubClient(fine), jurisdiction=LA)["next_steps"].endswith("911.")
 
 
-def test_the_contact_gate_does_not_touch_sf(monkeypatch):
+def test_the_contact_gate_never_refuses_an_sf_report(monkeypatch):
     monkeypatch.setenv(R.V2_FLAG, "la")
-    steps = "Copie este reporte en sf311.org o llame al 415-701-2311."
+    steps = "Copie este reporte en sf311.org o llame al {}."
     for kwargs in ({}, {"jurisdiction": SF}):
-        assert R.write_report(request(), client=StubClient(report("pavement_defect", steps)), **kwargs)["next_steps"] == steps
+        body = R.write_report(request(), client=StubClient(report("pavement_defect", steps.format("415-701-2311"))), **kwargs)
+        assert body["next_steps"].endswith("\n\n" + steps.format(R.SF_WORDS["es"]["note"]))
 
 
 @pytest.mark.parametrize("j", [{"id": "sf"}, dict(SF, kind="city"), dict(SF, near_boundary="no"), dict(SF, name=None),
