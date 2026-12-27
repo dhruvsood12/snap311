@@ -1,6 +1,7 @@
 """A lone surrogate, half of a character that UTF-8 can't encode, in Claude's reply or in a request. The API can't put one
-in an answer, so POST /report gives its usual 503 and never a 500 (issue #302). The real SDK runs over a mock transport
-that sends the reply as a server would, with the surrogate as a JSON escape."""
+in an answer, so POST /report gives its usual 503 and never a 500 (issue #302). No answer here is an emergency: one of
+those arrives all the same (issue #339, test_report_emergency.py). The real SDK runs over a mock transport that sends the
+reply as a server would, with the surrogate as a JSON escape."""
 import json
 
 import pytest
