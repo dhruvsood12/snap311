@@ -634,7 +634,7 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **A found report** is shown, with its date and a line that says that only the city's 2026 records were checked, that newer reports may be missing and that this one may already be closed.
   - **Nothing found** is "Duplicate check incomplete", because a report from January would be missing from those records. The app never says "None" there. It can't tell "nothing found" from "the city didn't answer", so the card has no *Retry check*. That was accepted. A failure where the server doesn't know its newest record keeps the old card, with the button.
   - **When the old records count:** their newest case has to be from December 31. The rule for every other day, under a day old, can't be met in January. The new rule shows that the records ran to the end of the year. It doesn't show that the city still updates them (`docs/STATUS.md`, Known limitations).
-  - **Nothing new goes to the city:** the same address and the same query as in December. From January 31 no query goes out.
+  - **Nothing new goes to the city:** the same address and the same query as in December. From January 31 no check goes out. The hourly look for the newest case and the daily fix times go on, and neither carries a location.
   - **The contract hasn't changed.** The app sees the state from the year of `data_as_of` (`lastYearChecked` and `missingYear` in `mobile/src/cityService.ts`). With a report in the answer it compares that with the server's own clock, which is `requested_at` plus `days_open`. Without one it uses the phone's clock, in Los Angeles time.
 
 ## Open

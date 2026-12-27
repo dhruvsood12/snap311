@@ -7,7 +7,7 @@ year's. The year comes from the clock and the pack, never from the data.
 A year without its own dataset, as from January 1 until the city publishes the new one and the pack names it: while
 the NEARBY_DAYS window still reaches into last year (Jan 1 to Jan 30), the open check reads last year's dataset
 alone. An open case found there is shown. An empty answer is unchecked, never none, because a case of this year would
-be missing from it. From Jan 31 nothing is asked and every open check is unchecked. The app tells this state by
+be missing from it. From Jan 31 the open check asks nothing and is unchecked. The app tells this state by
 data_as_of, which is then in last year, while requested_at plus days_open is the server's clock.
 
 Open check: a lat/lng box on the geolocation columns (the point column is empty, so never within_circle), then

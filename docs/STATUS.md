@@ -34,7 +34,7 @@ The iPhone Simulator has shown the rest of the 911 checks, all but the alert ove
 
 **One date:** from January 1, 2027 the Los Angeles check for existing reports covers less, until the city publishes its 2027 dataset and Fixline is updated to read it. On December 23, 2026 the city's catalog didn't have it ([the search](evidence/la-2027-catalogue-2026-12-23.md), #240). The 2026 one was added on January 13, 2026. If the city does the same again, that is about two weeks. What happens until then:
 - **January 1 to 30:** the server looks in the 2026 records alone. An open report found there is shown with its date, and the app says that only those records were checked. If none is found, the app says "Duplicate check incomplete", never that there are none.
-- **From January 31:** nothing filed in 2026 is within the 30 days the check looks back. No request goes to the city, and the app always says that the check is incomplete.
+- **From January 31:** nothing filed in 2026 is within the 30 days the check looks back. The server no longer sends the city a check, and the app always says that the check is incomplete.
 - **Once the 2027 id is in the pack,** everything works as before, without a code change (`serve/tests/test_la_adapter.py`).
 
 **Another date:** the live map's 7 demo reports disappear around January 22, 2027, by the 90-day limit (#343, in Later).
