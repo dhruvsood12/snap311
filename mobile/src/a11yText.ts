@@ -131,17 +131,21 @@ export function duplicateChoiceText() {
   return 'Choose Same issue or Different.';
 }
 
-export function duplicateCheckText(count: number, capped: boolean, radius: number, canReport = true) {
+export function lastYearText(year: number) {
+  return `Only the city's ${year} records were checked. Newer reports may be missing, and one listed as open may already be closed.`;
+}
+
+export function duplicateCheckText(count: number, capped: boolean, radius: number, canReport = true, note: string | null = null) {
   if (count === 0) {
     return `No open reports of this kind within ${radius} m.`;
   }
-  const found = openReportsText(count, capped, radius);
+  const found = [openReportsText(count, capped, radius), note].filter(Boolean).join(' ');
   return canReport ? `${found} ${duplicateChoiceText()}` : found;
 }
 
 export type CheckOutcome =
   | { state: 'loading' }
-  | { state: 'ready'; count: number; capped: boolean }
+  | { state: 'ready'; count: number; capped: boolean; note?: string | null }
   | { state: 'none'; line: string }
   | { state: 'error' };
 
@@ -157,7 +161,7 @@ export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean,
     if (retry) {
       return { focus: 'duplicate', speech: noReport ? [noReport] : outcome.count > 0 ? [duplicateChoiceText()] : [] };
     }
-    return { focus: null, speech: withLine(duplicateCheckText(outcome.count, outcome.capped, radius, canReport)) };
+    return { focus: null, speech: withLine(duplicateCheckText(outcome.count, outcome.capped, radius, canReport, outcome.note)) };
   }
   if (outcome.state === 'none') {
     return retry ? { focus: 'noCheck', speech: noReport ? [noReport] : [] } : { focus: null, speech: withLine(outcome.line) };
@@ -165,9 +169,10 @@ export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean,
   return { focus: retry ? 'retry' : null, speech: [duplicateCheckFailedText(noReport)] };
 }
 
-export function duplicateRowLabel(count: number, capped: boolean | undefined, radius: number, detail: string | null) {
+export function duplicateRowLabel(count: number, capped: boolean | undefined, radius: number, detail: string | null, note: string | null = null) {
   const text = openReportsText(count, capped, radius);
-  return detail ? `${text} ${detail}` : text;
+  const row = detail ? `${text} ${detail}` : text;
+  return note ? `${row}. ${note}` : row;
 }
 
 export function pipelineStepLabel(step: { label: string; state: string; ms?: number | null; note?: string }) {

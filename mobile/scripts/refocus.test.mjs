@@ -8,7 +8,7 @@ import * as texts from '../src/a11yText.ts';
 import { validRegion } from '../src/mapLayout.ts';
 import { appModule } from './appModules.mjs';
 
-const { contextFits, noCheckLine, noLiveCheck, noReportText, offersReport } = await appModule('cityService.ts');
+const { contextFits, lastYearLine, noCheckLine, noLiveCheck, noReportText, offersReport } = await appModule('cityService.ts');
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -214,6 +214,7 @@ function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, sav
     selected: 'potholes',
     location,
     contextFits,
+    lastYearLine,
     noLiveCheck,
     noCheckLine,
     noReportText,

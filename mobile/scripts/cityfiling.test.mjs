@@ -731,6 +731,7 @@ function checkCard(state, context, location, extra = {}) {
       nearby: context?.nearby_open ?? [],
       nearest: null,
       newest: undefined,
+      lastYear: null,
       days: (n) => `${n} days`,
       sentence: (text) => text,
       hasDuplicate: (context?.nearby_open ?? []).length > 0,

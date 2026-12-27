@@ -1,5 +1,5 @@
-import type { Filing, Jurisdiction, RequestType } from './api/types';
-import { outsideCaliforniaText, retryOrCopyText, writerOffText } from './a11yText';
+import type { Filing, Jurisdiction, NearbyReport, RequestType } from './api/types';
+import { lastYearText, outsideCaliforniaText, retryOrCopyText, writerOffText } from './a11yText';
 import { agencyTitle } from './categories';
 import { type FilingPlan, filingPlan, routeDetailText, routeWhyText, safeUrl } from './filing';
 import { type CityId, PLACE_CITIES, type Point, cityAt } from './place';
@@ -152,6 +152,26 @@ export function noLiveCheck(context: { nearby_checked: boolean; request_type?: R
     Object.prototype.hasOwnProperty.call(context, 'request_type') &&
     (context.request_type === null || context.request_type?.live_check === false)
   );
+}
+
+const DAY_MS = 86_400_000;
+const AGE_ROUNDING_DAYS = 0.005;
+
+type CheckAnswer = { jurisdiction?: Jurisdiction | null; nearby_open: readonly NearbyReport[]; data_as_of: string };
+
+export function lastYearChecked(context: CheckAnswer): number | null {
+  const [newest] = context.nearby_open;
+  if (context.jurisdiction?.id !== 'la' || !newest) {
+    return null;
+  }
+  const lastRecord = Number(context.data_as_of.slice(0, 4));
+  const checkedAt = new Date(Date.parse(`${newest.requested_at}Z`) + (newest.days_open + AGE_ROUNDING_DAYS) * DAY_MS);
+  return lastRecord < checkedAt.getUTCFullYear() ? lastRecord : null;
+}
+
+export function lastYearLine(context: CheckAnswer) {
+  const year = lastYearChecked(context);
+  return year ? lastYearText(year) : null;
 }
 
 export function noCheckText(plan: FilingPlan | null, jurisdictionId: string | null | undefined) {

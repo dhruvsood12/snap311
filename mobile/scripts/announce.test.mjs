@@ -145,6 +145,7 @@ test('no announcement text uses an em dash or the old product name', () => {
     plusOneRetryLabel: ['The map is busy.'],
     optionLabel: [{ label: 'A', source: 'B', confidence: 'C' }],
     duplicateRowLabel: [1, false, 75, 'Nearest 40 m'],
+    lastYearText: [2026],
     pipelineStepLabel: [{ label: 'Photo prepared', state: 'done', ms: 1200 }],
     noteLimitText: [500],
     noteFullText: [500],
@@ -384,7 +385,7 @@ test('the duplicate row is named with the count it shows, singular for one', () 
 
 test('source guard: the duplicate row is named by duplicateRowLabel', () => {
   const code = readFileSync(join(SRC, 'components', 'ResultParts.tsx'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(code, /<View ref=\{rowRef\} style=\{styles\.dupRow\} accessible accessibilityLabel=\{duplicateRowLabel\(count, capped, radius, detail\)\}>/);
+  assert.match(code, /<View ref=\{rowRef\} style=\{styles\.dupRow\} accessible accessibilityLabel=\{duplicateRowLabel\(count, capped, radius, detail, note\)\}>/);
 });
 
 test('a pipeline step is named with its state, then its note or its final time', () => {
@@ -432,7 +433,7 @@ test('source guard: the duplicate check announces its result where it arrives, n
   const effect = code.slice(start, code.indexOf('}, [selected, contextAttempt]);', start));
   assert.match(
     effect,
-    /setContextState\('ready'\); tell\( checkNews\( \{ state: 'ready', count: result\.nearby_open\.length, capped: result\.nearby_open\.length >= NEARBY_MAX \}, NEARBY_RADIUS_M, retry, unavailable\(false\), \), \);/,
+    /setContextState\('ready'\); tell\( checkNews\( \{ state: 'ready', count: result\.nearby_open\.length, capped: result\.nearby_open\.length >= NEARBY_MAX, note: lastYearLine\(result\) \}, NEARBY_RADIUS_M, retry, unavailable\(false\), \), \);/,
     'a ready check must announce its count right after the state changes',
   );
   const errors = effect.split("setContextState('error');").length - 1;

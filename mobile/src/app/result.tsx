@@ -65,7 +65,7 @@ import {
   stamp,
   useElapsed,
 } from '../components/ResultParts';
-import { clock } from '../elapsed';
+import { clock, monthDay } from '../elapsed';
 import {
   Card,
   DestructiveButton,
@@ -89,6 +89,7 @@ import {
 import {
   cityServiceOf,
   contextFits,
+  lastYearLine,
   noCheckLine,
   noLiveCheck,
   noReportText,
@@ -651,7 +652,7 @@ function Result({ input }: { input: IdentifyRequest }) {
             setContextState('ready');
             tell(
               checkNews(
-                { state: 'ready', count: result.nearby_open.length, capped: result.nearby_open.length >= NEARBY_MAX },
+                { state: 'ready', count: result.nearby_open.length, capped: result.nearby_open.length >= NEARBY_MAX, note: lastYearLine(result) },
                 NEARBY_RADIUS_M,
                 retry,
                 unavailable(false),
@@ -1106,6 +1107,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const nearest = closest(nearby);
   const newest = nearby[0];
   const hasDuplicate = nearby.length > 0;
+  const lastYear = context ? lastYearLine(context) : null;
   const contextSettled = !location || contextState === 'ready' || contextState === 'none' || contextState === 'skipped';
   const canWrite = contextSettled && (!hasDuplicate || duplicate !== null);
   const canReport = offersReport(context, location);
@@ -1248,9 +1250,10 @@ function Result({ input }: { input: IdentifyRequest }) {
               radius={NEARBY_RADIUS_M}
               detail={
                 nearest && newest
-                  ? `${nearby.length >= NEARBY_MAX ? `Closest of the ${NEARBY_MAX} newest` : 'Nearest'} ${Math.round(nearest.distance_m)} m, newest filed ${days(newest.days_open)} ago, last 30 days`
+                  ? `${nearby.length >= NEARBY_MAX ? `Closest of the ${NEARBY_MAX} newest` : 'Nearest'} ${Math.round(nearest.distance_m)} m, newest filed ${lastYear ? monthDay(newest.requested_at) : `${days(newest.days_open)} ago, last 30 days`}`
                   : 'Same kind, last 30 days'
               }
+              note={lastYear}
             />
           ) : null}
           {contextState === 'none' ? (

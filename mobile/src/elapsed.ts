@@ -62,6 +62,13 @@ function daysBefore(day: string, now: number) {
   return Number.isFinite(then) ? Math.max(0, Math.round((today - then) / DAY_MS)) : null;
 }
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+export function monthDay(stamp: string) {
+  const [, month, day] = stamp.slice(0, 10).split('-').map(Number);
+  return `${MONTHS[month - 1]} ${day}`;
+}
+
 export function dayAgo(day: string, now = Date.now()) {
   const days = daysBefore(day, now);
   return days === null ? null : days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} d ago`;

@@ -471,7 +471,7 @@ test('the elapsed clock shows whole seconds and ticks twice a second, so no seco
   assert.match(elapsed, /setInterval\(\(\) => setNow\(Date\.now\(\)\), 500\)/);
   assert.doesNotMatch(parts, /export function clock\(/);
   assert.match(parts, /const time = stepTime\(step\);/);
-  assert.match(normalized(source('app/result.tsx')), /import \{ clock \} from '\.\.\/elapsed';/);
+  assert.match(normalized(source('app/result.tsx')), /import \{ clock, monthDay \} from '\.\.\/elapsed';/);
 });
 
 function localFunction(text, name) {
