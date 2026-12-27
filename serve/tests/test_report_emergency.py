@@ -377,6 +377,8 @@ UNSAFE = {
     "yes": said(emergency="yes", agency=HALF), "a list": said(emergency=[True]), "an object": said(emergency={"emergency": True}),
     "True with a capital": said(agency=HALF).replace("true", "True"), "a longer word": said(agency=HALF).replace("true", "truely"),
     "a word behind it": said(agency=HALF).replace("true", "true indeed"), "a comment behind it": said(agency=HALF).replace("true", "true // sure"),
+    **{f"last, with {name} behind it": without("language").replace("true}", f"true{behind}") for name, behind in (
+        ("a longer word", "ly}"), ("a word", " indeed}"), ("a word and no brace", " indeed"), ("a comment", " // sure}"), ("a bracket", "]"), ("a colon", ": 1}"))},
     "twice, then false": said(agency=HALF)[:-1] + ', "emergency": false}', "twice, first false": said(agency=HALF, **OFF)[:-1] + f", {SIGN}}}",
     "twice, both true": said(agency=HALF)[:-1] + f", {SIGN}}}", "three times": said(agency=HALF)[:-1] + f", {SIGN}, {SIGN}}}",
     "twice, one escaped": said(agency=HALF, **OFF)[:-1] + ', "\\u0065mergency": true}',
