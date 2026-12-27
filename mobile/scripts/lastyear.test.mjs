@@ -41,7 +41,7 @@ function answer(now, cases, more = {}) {
   };
 }
 
-const CARD = "Duplicate check incomplete Fixline doesn't have the city's 2027 records yet, so it can't fully check for open reports nearby. Neighbors may already have reported this.";
+const CARD = "Duplicate check incomplete Fixline doesn't have the city's 2027 records yet, so it can't tell if there are open reports nearby. Neighbors may already have reported this.";
 const RETRY = 'Retry the check above, or copy the details and file them with MyLA311.';
 const TODAYS_CARD = "Duplicate check failed Retry check Couldn't check for open reports nearby. Neighbors may already have reported this.";
 const NONE = /\bNone\b|No open reports|open reports? within|Retry|failed/;

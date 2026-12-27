@@ -211,7 +211,7 @@ export function duplicateCheckIncompleteText(noReport: string | null = null) {
 }
 
 export function missingRecordsText(year: number) {
-  return `Fixline doesn't have the city's ${year} records yet, so it can't fully check for open reports nearby. Neighbors may already have reported this.`;
+  return `Fixline doesn't have the city's ${year} records yet, so it can't tell if there are open reports nearby. Neighbors may already have reported this.`;
 }
 
 export function addressSearchText(query: string) {

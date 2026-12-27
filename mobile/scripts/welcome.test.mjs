@@ -486,7 +486,7 @@ test('coverage rows for the enabled cities say what Fixline does in each, with n
   const { PLACE_CITIES } = await import('../src/place.ts');
   assert.deepEqual(coverageRows(PLACE_CITIES.map((city) => city.id)), [
     'San Francisco: Fixline suggests the problem, checks for open city reports nearby, writes the report and links to SF311. Photo accuracy is measured in this city.',
-    'Los Angeles: Fixline suggests the problem, checks for open city reports nearby for most problems and links to MyLA311. Photo accuracy is not measured in this city.',
+    "Los Angeles: Fixline suggests the problem, checks for open city reports nearby for most problems and links to MyLA311. From January 1 each year, the check is limited or off until Fixline has the city's new records. Photo accuracy is not measured in this city.",
     'San Diego: Fixline suggests the problem, checks for open city reports nearby for most problems and links to Get It Done. Photo accuracy is not measured in this city.',
   ], 'design round 7 L4: no written-report claim for a city whose writer the server controls');
   const { appModule } = await import('./appModules.mjs');
@@ -1010,7 +1010,7 @@ test('release polish S2: Welcome and About promise a written report only where F
   const { coverageRows } = await import('./appModules.mjs').then(({ appModule }) => appModule('coverage.ts'));
   const [sf, la, sd] = coverageRows(['sf', 'la', 'sd']);
   assert.equal(sf, 'San Francisco: Fixline suggests the problem, checks for open city reports nearby, writes the report and links to SF311. Photo accuracy is measured in this city.', 'the SF row is unchanged');
-  assert.equal(la, 'Los Angeles: Fixline suggests the problem, checks for open city reports nearby for most problems and links to MyLA311. Photo accuracy is not measured in this city.');
+  assert.equal(la, "Los Angeles: Fixline suggests the problem, checks for open city reports nearby for most problems and links to MyLA311. From January 1 each year, the check is limited or off until Fixline has the city's new records. Photo accuracy is not measured in this city.");
   assert.equal(sd, 'San Diego: Fixline suggests the problem, checks for open city reports nearby for most problems and links to Get It Done. Photo accuracy is not measured in this city.');
   for (const text of [WELCOME_CARDS[0].body, WELCOME_CARDS[1].body, does, doesNot, la, sd]) {
     assert.doesNotMatch(text, /then writes a report in your language|which city department usually handles it|\bRead it, then copy it\b|'Claude writes the report in your language|'Checks for open city reports/, text.slice(0, 60));
