@@ -22,6 +22,7 @@ from serve.cities import la
 from serve.tests.netguard import subprocesses_allowed
 
 REAL_SOQL = la._soql
+REAL_NOW = la._now
 FIX = json.loads((Path(__file__).parent / "fixtures" / "la" / "rows.json").read_text(encoding="utf-8"))
 EXAMPLES = Path(__file__).resolve().parents[2] / "contracts" / "examples"
 LAT, LNG = 34.0, -118.0
@@ -264,11 +265,13 @@ def test_a_day_without_a_new_record_is_stale_and_logged(monkeypatch, caplog):
 ROLLOVER_NEWEST = "2026-12-31T23:58:00"
 
 
-@pytest.mark.parametrize("now", ["2027-01-01T00:05:00", "2027-01-02T09:00:00", "2027-01-04T09:00:00",
-                                 "2027-06-01T09:00:00"])
-def test_year_rollover_is_unchecked_and_logged(monkeypatch, caplog, now):
+@pytest.mark.parametrize("now, asked", [
+    ("2027-01-01T00:05:00", ["2cy6-i7zn"]), ("2027-01-02T09:00:00", ["2cy6-i7zn"]),
+    ("2027-01-30T23:59:59", ["2cy6-i7zn"]), ("2027-01-31T00:00:00", []), ("2027-06-01T09:00:00", []),
+])
+def test_year_rollover_without_a_match_is_unchecked_and_logged(monkeypatch, caplog, now, asked):
     calls = []
-    monkeypatch.setattr(la, "_soql", fake(calls))
+    monkeypatch.setattr(la, "_soql", fake(calls, rows=[]))
     at(monkeypatch, now)
     computed = la._iso(la.datetime.fromisoformat(now) - la.timedelta(minutes=10))
     write_cache({la.META_KEY: {"computed": computed, "newest": ROLLOVER_NEWEST}})
@@ -276,7 +279,7 @@ def test_year_rollover_is_unchecked_and_logged(monkeypatch, caplog, now):
         body = la.ADAPTER.context("graffiti", LAT, LNG)
     assert body["nearby_checked"] is False and body["nearby_open"] == []
     assert body["data_as_of"] == ROLLOVER_NEWEST
-    assert calls == []
+    assert open_checks(calls) == asked
     messages = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert any("2cy6-i7zn" in m and "2026" in m and "2027" in m for m in messages), messages
 
@@ -903,7 +906,7 @@ def test_a_future_dated_record_never_defeats_the_rollover(monkeypatch, spawned):
         run()
     body = la.ADAPTER.context("graffiti", LAT, LNG)
     assert body["nearby_checked"] is False and body["data_as_of"] == ROLLOVER_NEWEST
-    assert open_checks(calls) == []
+    assert open_checks(calls) == ["2cy6-i7zn"]
 
 
 def test_a_cached_newest_record_in_the_future_never_vouches_or_dates_the_body(monkeypatch, spawned):
@@ -1393,3 +1396,182 @@ def test_a_proxy_that_drips_its_connect_reply_ends_at_the_budget(via_proxy):
     took = time.monotonic() - t0
     assert took < 2, f"a proxy dripping its CONNECT reply held the lookup for {took:.2f}s"
     assert proxy.connect_request.startswith(b"CONNECT data.lacity.org:443 "), proxy.connect_request[:40]
+
+
+LAST_NEWEST = "2026-12-31T12:59:54"
+DECEMBER = [case("SYN-DEC-NEW", "2026-12-30T10:00:00.000"), case("SYN-DEC-OLD", "2026-12-12T10:00:00.000")]
+
+
+def last_year(monkeypatch, now, rows, newest=LAST_NEWEST, dataset="2cy6-i7zn"):
+    """The context body at `now` with last year's newest record cached and `rows` as every dataset's open cases."""
+    calls = []
+    at(monkeypatch, now)
+    write_cache({la.META_KEY: {"computed": now, "newest": newest, "dataset": dataset}})
+    monkeypatch.setattr(la, "_soql", by_dataset(calls, {"2cy6-i7zn": rows, NEXT: rows}))
+    return la.ADAPTER.context("graffiti", LAT, LNG), open_checks(calls)
+
+
+@pytest.mark.parametrize("now, match, asked, checked", [
+    ("2026-12-31T23:59:00", True, 1, True), ("2026-12-31T23:59:00", False, 1, True),
+    ("2027-01-01T00:01:00", True, 1, True), ("2027-01-01T00:01:00", False, 1, False),
+    ("2027-01-13T09:00:00", True, 1, True), ("2027-01-13T09:00:00", False, 1, False),
+    ("2027-01-30T23:59:59", True, 1, True), ("2027-01-30T23:59:59", False, 1, False),
+    ("2027-01-31T00:00:00", True, 0, False), ("2027-01-31T00:00:00", False, 0, False),
+    ("2027-07-01T09:00:00", True, 0, False), ("2028-01-05T09:00:00", True, 0, False),
+])
+def test_without_this_years_dataset_a_match_in_last_years_is_shown_and_none_is_never_said(monkeypatch, now, match,
+                                                                                         asked, checked):
+    body, datasets = last_year(monkeypatch, now, DECEMBER if match else [])
+    assert datasets == ["2cy6-i7zn"] * asked
+    assert body["nearby_checked"] is checked
+    ids = [i["service_request_id"] for i in body["nearby_open"]]
+    assert ids == (["SYN-DEC-NEW", "SYN-DEC-OLD"] if match and checked else [])
+    assert body["data_as_of"] == LAST_NEWEST
+    assert body["nearby_open"] or not checked or now < "2027"
+
+
+def test_a_match_from_last_year_keeps_its_date_and_its_age(monkeypatch):
+    body, _ = last_year(monkeypatch, "2027-01-05T10:00:00", DECEMBER)
+    assert [(i["requested_at"], i["days_open"]) for i in body["nearby_open"]] == [
+        ("2026-12-30T10:00:00", 6.0), ("2026-12-12T10:00:00", 24.0)]
+
+
+@pytest.mark.parametrize("newest, alive", [
+    ("2026-12-30T23:59:59", False), ("2026-12-31T00:00:00", True), ("2026-12-31T23:59:59", True),
+    ("2027-01-01T00:00:00", False), ("2026-11-20T09:00:00", False),
+])
+def test_last_years_dataset_counts_only_when_its_newest_record_is_from_december_31(monkeypatch, caplog, newest, alive):
+    with caplog.at_level(logging.WARNING, logger="snap311"):
+        body, datasets = last_year(monkeypatch, "2027-01-05T09:00:00", DECEMBER, newest=newest)
+    assert body["nearby_checked"] is alive and bool(datasets) is alive
+    assert any(newest in r.getMessage() for r in caplog.records) is not alive
+
+
+def test_last_years_dataset_is_not_asked_before_its_newest_record_is_known(monkeypatch):
+    calls = []
+    at(monkeypatch, "2027-01-05T09:00:00")
+    write_cache({})
+    monkeypatch.setattr(la, "_soql", by_dataset(calls, {"2cy6-i7zn": DECEMBER}))
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["nearby_checked"] is False and calls == []
+
+
+def test_a_failing_last_years_dataset_is_unchecked(monkeypatch):
+    body, datasets = last_year(monkeypatch, "2027-01-05T09:00:00", TimeoutError("down"))
+    assert datasets == ["2cy6-i7zn"]
+    assert body["nearby_checked"] is False and body["nearby_open"] == []
+
+
+@pytest.mark.parametrize("match", [True, False])
+def test_the_2027_id_in_the_pack_brings_the_normal_check_back(monkeypatch, match):
+    rows = DECEMBER if match else []
+    body, datasets = last_year(monkeypatch, JAN, rows)
+    assert datasets == ["2cy6-i7zn"] and body["nearby_checked"] is match
+    with_next(monkeypatch)
+    body, datasets = last_year(monkeypatch, JAN, rows, newest="2027-01-12T08:40:00", dataset=NEXT)
+    assert datasets == [NEXT, "2cy6-i7zn"]
+    assert body["nearby_checked"] is True and len(body["nearby_open"]) == len(rows)
+    assert body["data_as_of"] == "2027-01-12T08:40:00"
+    body, datasets = last_year(monkeypatch, "2027-02-10T09:00:00", rows, newest="2027-02-10T08:40:00", dataset=NEXT)
+    assert datasets == [NEXT] and body["nearby_checked"] is True
+
+
+def test_in_january_2028_last_years_dataset_is_the_2027_one(monkeypatch):
+    with_next(monkeypatch)
+    body, datasets = last_year(monkeypatch, "2028-01-05T09:00:00", [case("SYN-DEC", "2027-12-28T10:00:00.000")],
+                               newest="2027-12-31T12:00:00", dataset=NEXT)
+    assert datasets == [NEXT] and body["nearby_checked"] is True and body["data_as_of"] == "2027-12-31T12:00:00"
+
+
+def test_a_newer_pack_dates_and_checks_january_by_its_own_dataset_not_by_its_history(monkeypatch):
+    monkeypatch.setattr(la, "_LIVE", {**la._LIVE, "dataset": NEXT, "dataset_year": 2027})
+    now = la.datetime.fromisoformat("2028-01-05T09:00:00")
+    assert la._LIVE["history_dataset"] == "2cy6-i7zn"
+    assert la._meta_dataset(now) == NEXT and la._open_check_datasets(now) == [NEXT]
+
+
+def test_an_empty_answer_that_lands_after_midnight_is_unchecked(monkeypatch):
+    """The year turns while the city answers: the check began on Dec 31 and its empty answer is read on Jan 1."""
+    clock = ["2026-12-31T23:59:59"]
+    monkeypatch.setattr(la, "_now", lambda: la.datetime.fromisoformat(clock[0]))
+    write_cache({la.META_KEY: {"computed": "2026-12-31T23:59:00", "newest": LAST_NEWEST}})
+    rows = []
+
+    def soql(dataset, params, timeout):
+        clock[0] = "2027-01-01T00:00:01"
+        return rows
+
+    monkeypatch.setattr(la, "_soql", soql)
+    assert la.ADAPTER.context("graffiti", LAT, LNG)["nearby_checked"] is False
+    clock[0] = "2026-12-31T23:59:59"
+    rows.append(DECEMBER[0])
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    assert body["nearby_checked"] is True and len(body["nearby_open"]) == 1
+
+
+@pytest.mark.parametrize("utc, asked_since, empty_is_checked", [
+    ("2027-01-01T07:59:00+00:00", "2026-12-01T23:59:00", True),
+    ("2027-01-01T08:01:00+00:00", "2026-12-02T00:01:00", False),
+    ("2027-01-31T07:59:00+00:00", "2026-12-31T23:59:00", False),
+    ("2027-01-31T08:01:00+00:00", None, False),
+])
+def test_the_year_turns_at_midnight_in_los_angeles_not_in_utc(monkeypatch, utc, asked_since, empty_is_checked):
+    instant = la.datetime.fromisoformat(utc)
+
+    class Clock(la.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            assert tz is not None
+            return instant.astimezone(tz)
+
+    monkeypatch.setattr(la, "_now", REAL_NOW)
+    monkeypatch.setattr(la, "datetime", Clock)
+    write_cache({la.META_KEY: {"computed": LAST_NEWEST, "newest": LAST_NEWEST}})
+    calls = []
+    monkeypatch.setattr(la, "_soql", by_dataset(calls, {"2cy6-i7zn": []}))
+    body = la.ADAPTER.context("graffiti", LAT, LNG)
+    since = [re.search(r"createddate >= '([^']+)'", p["$where"]).group(1) for _, p, _ in calls]
+    assert since == ([asked_since] if asked_since else [])
+    assert body["nearby_checked"] is empty_is_checked and body["nearby_open"] == []
+
+
+def test_january_sends_the_city_what_december_sends_it(monkeypatch, real_soql, spawned):
+    """Every request of one check and its refreshes, on Dec 31 and in January: the same address, headers, fields and
+    values. Only the times in them follow the clock."""
+    seen, replies = real_soql
+
+    def sent(now):
+        at(monkeypatch, now)
+        write_cache({la.META_KEY: {"computed": LAST_NEWEST, "newest": LAST_NEWEST}})
+        seen.clear()
+        spawned.clear()
+        la._inflight.clear()
+        replies[:] = [b"[]"] * 3
+        la.ADAPTER.context("graffiti", LAT, LNG)
+        for run in list(spawned):
+            run()
+        requests = [r for r, _ in (s for s in seen if isinstance(s, tuple))]
+        return [(r.get_method(), r.data, r.header_items(),
+                 re.sub(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d", "<time>", urllib.parse.unquote_plus(r.full_url)))
+                for r in requests]
+
+    december = sent("2026-12-31T23:59:00")
+    assert len(december) == 3 and all(url.startswith("https://data.lacity.org/resource/2cy6-i7zn.json?")
+                                      for *_, url in december)
+    for now in ("2027-01-01T00:01:00", "2027-01-13T09:00:00", "2027-01-30T23:59:59"):
+        assert sent(now) == december
+    assert len(sent("2027-01-31T00:00:00")) == 2
+
+
+def test_january_keeps_the_limit_on_checks_in_flight(monkeypatch):
+    hung = Hung()
+    at(monkeypatch, "2027-01-05T09:00:00")
+    write_cache({la.META_KEY: {"computed": "2027-01-05T08:50:00", "newest": LAST_NEWEST}})
+    monkeypatch.setattr(la, "_soql", hung)
+    monkeypatch.setattr(la, "LIVE_JOIN_S", 0.1)
+    try:
+        bodies = [la.ADAPTER.context("graffiti", LAT, LNG) for _ in range(la.LIVE_SLOTS + 2)]
+    finally:
+        hung.release()
+    assert len(hung.entered) == la.LIVE_SLOTS == 3
+    assert all(b["nearby_checked"] is False and b["nearby_open"] == [] for b in bodies)
