@@ -650,7 +650,7 @@ function serverBody(where, label, nearbyChecked) {
   const data = pack(where.id);
   const entry = data.types?.[label];
   const request_type = entry ? { name: entry.request_type[0], department: entry.department[0] ?? null, authority_group: 'streets', live_check: entry.live_check } : null;
-  return { ...V1_BODY, label, report_writer_on: where.id === 'sf', nearby_open: [], nearby_checked: nearbyChecked, fix_time: null, jurisdiction: where, request_type, filing: filingFor(where.id, data.not_handled?.[label]?.redirect, label), pack_version: data.pack_version };
+  return { ...V1_BODY, data_as_of: new Date().toISOString().slice(0, 19), label, report_writer_on: where.id === 'sf', nearby_open: [], nearby_checked: nearbyChecked, fix_time: null, jurisdiction: where, request_type, filing: filingFor(where.id, data.not_handled?.[label]?.redirect, label), pack_version: data.pack_version };
 }
 
 function contextEffect() {

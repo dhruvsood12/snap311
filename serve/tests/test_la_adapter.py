@@ -1447,6 +1447,17 @@ def test_last_years_dataset_counts_only_when_its_newest_record_is_from_december_
     assert any(newest in r.getMessage() for r in caplog.records) is not alive
 
 
+def test_the_missing_dataset_is_logged_once_a_year_and_after_the_window_no_check_starts(monkeypatch, caplog):
+    newest = la.datetime.fromisoformat(LAST_NEWEST)
+    with caplog.at_level(logging.WARNING, logger="snap311"):
+        for now, may_check in [("2027-01-01T00:01:00", True), ("2027-01-30T23:59:59", True),
+                               ("2027-01-31T00:00:00", False), ("2027-07-01T09:00:00", False)]:
+            at(monkeypatch, now)
+            assert la._live_data_ok(None, newest) is may_check, now
+    messages = [r.getMessage() for r in caplog.records]
+    assert len(messages) == 1 and "for 2027" in messages[0], messages
+
+
 def test_last_years_dataset_is_not_asked_before_its_newest_record_is_known(monkeypatch):
     calls = []
     at(monkeypatch, "2027-01-05T09:00:00")
