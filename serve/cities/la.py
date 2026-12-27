@@ -640,11 +640,10 @@ def _refresh_label(label: str) -> None:
 
 
 def _newest_bound(dataset: str) -> datetime:
-    """The latest createddate that may date dataset: now, or the last second of last year when it is last year's
-    dataset in a year the pack has none for. One record dated in January would otherwise date the whole body in this
-    year, and hide last year's open cases."""
+    """The latest createddate that may date dataset: now, or the last second of last year for last year's dataset. One
+    record in it dated in January would otherwise date the whole body in this year, and hide last year's open cases."""
     now = _now()
-    if not _year_dataset(now) and dataset == _dataset_of(now.year - 1):
+    if dataset == _dataset_of(now.year - 1):
         return datetime(now.year, 1, 1) - timedelta(seconds=1)
     return now
 

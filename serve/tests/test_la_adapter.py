@@ -1520,7 +1520,8 @@ def test_a_cached_record_of_this_year_never_dates_last_years_dataset(monkeypatch
 
 @pytest.mark.parametrize("now, dataset, newest", [
     ("2026-12-31T23:59:59", "2cy6-i7zn", "2026-12-31T23:59:59"), ("2027-01-12T09:00:00", NEXT, "2027-01-12T09:00:00"),
-    ("2028-01-05T09:00:00", NEXT, "2027-12-31T23:59:59"),
+    ("2028-01-05T09:00:00", NEXT, "2027-12-31T23:59:59"), ("2027-01-01T00:00:00", "2cy6-i7zn", "2026-12-31T23:59:59"),
+    ("2028-01-05T09:00:00", "2cy6-i7zn", "2028-01-05T09:00:00"),
 ])
 def test_only_last_years_dataset_is_bounded_by_the_end_of_its_year(monkeypatch, now, dataset, newest):
     if dataset == NEXT:
