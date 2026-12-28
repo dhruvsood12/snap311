@@ -45,10 +45,12 @@
   city (issue #339): write_report's one catch around all of it sends a report all the same (_rescued). A text that can't
   be shown gives way to the fixed words (_emergency). That is for the API only. An evaluation measures Claude's answers
   without it (write_report).
-- What stays an error: a refusal, any stop_reason but end_turn, a call that failed, and an answer that doesn't say it in
+- What isn't rescued: a refusal, any stop_reason but end_turn, a call that failed, and an answer that doesn't say it in
   one whole JSON object with a single `emergency`, the value true, beside at least one text (_emergency_said). So an
   answer that breaks off although it stopped with end_turn, or has words after its JSON, loses the warning. That is on
   purpose: a reader that forgives broken JSON can't tell it from the text on a sign.
+- A valid report needs no rescue and isn't held to that. pydantic reads "true", "yes" and 1 as true, so each of them
+  gives the card, as before.
 - An answer with two `emergency` flags at the top level is an error in every city, whatever they say.
 - The contract, RESPONSE_SCHEMA, is read once, when this module is imported. A missing or broken file stops the start.
 
