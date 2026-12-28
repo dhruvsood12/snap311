@@ -129,6 +129,18 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 were open.
   - **#361:** if another finger is resting on the screen, a tap on a button can be lost. Before the repository goes public or the app is hosted, it has to be repaired, or Dhruv has decided on it.
   - **#362:** with very large text and the phone sideways, the late 911 alert on an iPhone can hide its *Close* button.
 - **Next look for Los Angeles's 2027 dataset:** December 31, then weekly (#240).
+- **Opened on Dec 28, 8 issues:** #367, #369 to #374 and #376 (`gh issue list`, Dec 28 at 12:58 UTC: 73 open, 63 in Later and 10 in no milestone). Five of them, #370 to #374, come from an outside audit of `main` at `ed16090`, which made six findings that day. Each was checked by command before anything was filed:
+  - **Finding 1, the image that is small on the wire and huge in memory:** confirmed and fixed by the pull request that brings these lines (Known limitations, security, below; `docs/DECISIONS.md`, 2026-12-28). What the fix leaves open is #374: 30 big uploads from one caller can make the others wait, and a PNG of tiny text chunks takes about a second to open.
+  - **#370:** `/classify` answers 200 to a location that isn't on the globe, such as `lat=999` or `lat=nan`. Confirmed. It does no harm while the model doesn't use the location.
+  - **#371:** the API never closes a stalled connection, and nothing limits how many there are. Confirmed with 400 local connections held for 20 s, with one correction to the audit: on a route with a limit, all but the caller's limit get a 429 at once. The issue says what a Cloudflare tunnel covers, and that nothing was run through one.
+  - **#331, a comment, no new issue:** `npm audit --omit=dev` in `mobile/` reports 3 high, all from `domutils`. Confirmed. No upgrade inside the allowed versions fixes it.
+  - **#372:** 27 of the 29 files in `mobile/scripts/*.test.mjs` read source files as text: 1,390 pattern checks against 61 renders. Confirmed. The issue proposes which to replace first, starting with `a11y.test.mjs`.
+  - **#373:** the repo has no ESLint, ruff or mypy. Confirmed. The issue proposes ruff first, then ESLint, then mypy on `serve/`.
+  - **Not from the audit:**
+    - **#367:** on the iPhone, the map draws pins and rings 8 to 11 points to the right of and below their place. v2.0.1 has it.
+    - **#369,** in no milestone: a server test failed once on GitHub, when the API was stopped right after its start.
+    - **#376:** right at the line of San Francisco, Los Angeles or San Diego, nobody is told that the city could be wrong.
+  - **Closed on Dec 28:** #332, at 11:53:34 UTC.
 
 ### Release
 - v2.0 was tagged on Dec 21 on `a23cfc7`, after the release-candidate device pass (`docs/evidence/v2/rc-pass/README.md`) and the polish PR (#260). It covers three cities: San Francisco, Los Angeles and San Diego. The server's statewide filing fallback exists, but the app doesn't use it yet.
@@ -910,6 +922,8 @@ Left open:
 - **Server:** Gate important 1, a report saved twice, is fixed in the app (#117). Since Dec 24 the map also counts a repeat of the same save once (#251). It still takes a second, separate save of the same report.
 
 ## Known limitations, security (below the review bar)
+- **v2.0 and v2.0.1 have this flaw, and the fix came after them:** a small made-up picture can push the photo server's memory up by hundreds of MB. A 13000 x 13000 gray PNG of 193,875 bytes took the real-model server to a 1,568 MB peak, and a 600 x 1 JPEG of 780 bytes added 348 MB (`docs/DECISIONS.md`, 2026-12-28). On `main`, `/classify` now refuses an image of more than 25 megapixels, or one whose long side is more than 20 times its short side, before decoding it, and decodes one upload at a time. Nobody hosts the API, so this matters before hosting.
+  - What is left: #374 (above), stalled connections (#371), and a location off the globe on `/classify` (#370).
 - Fixed by #122 (`56311cd`): the body-size guard used to check only the `Content-Length` header, so a chunked upload skipped it, and `/classify` read the whole upload before its 10 MB check (Done, #122).
   - What is left: parsed JSON can take much more memory than its 11 MB body (`serve/README.md`). That is a memory denial-of-service risk only, the kind `/security-review` leaves out, and the API listens on 127.0.0.1.
 - Dependabot's first scan, on Dec 17, opened 11 alerts, all in npm lockfiles and all transitive (`gh api 'repos/dhruvsood12/snap311/dependabot/alerts?state=open'`). #153 fixes three, at Dhruv's "Fix vite and ws": alert 2 (`vite`, critical) and alerts 1 and 5 (`ws`, high). The 8 medium are fixed too: `terser` in #198, `semver` in #199, and `css-what` and `minimatch` in #287, the last of them. So all 11 are fixed.
