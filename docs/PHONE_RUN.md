@@ -95,7 +95,7 @@ Take screenshots on the phone as you go. Note the phone model and OS version.
     - **Where focus lands** (#108, #110, #111, #118, #119). After each of these, note where focus goes and anything cut off:
       - choosing a report language: the "Report in" row;
       - the location Change: the address field;
-      - taking or choosing a photo: "Finding the location…", then the location line, or the warning's heading ("Outside San Francisco" or "No location yet");
+      - taking or choosing a photo: "Finding the location…", then the location line, or the warning's heading ("Outside California" or "No location yet");
       - *Something else*: the first new category. *Use this category*: the result's heading;
       - a written report: its title;
       - closing a place card opened from the list: that row;
@@ -103,7 +103,7 @@ Take screenshots on the phone as you go. Note the phone model and OS version.
 
       Since #123 and #129 every focus move goes through one helper, `moveFocus`. #123's own TalkBack check, of the moves on the welcome, the Map, the place card, Add to map and the brand bar, was stopped by host load (#123's description), so listen to those.
     - **Retry check:** if the duplicate check fails during the run, double-tap *Retry check*. Focus should go to "Checking open city reports", then to the result row (in San Francisco, "Choose Same issue or Different." when there are reports), or back to *Retry check* if it fails again (#119). This hasn't been heard on TalkBack or VoiceOver.
-    - **The location warning, iPhone:** with the phone outside San Francisco, choose a photo. The warning should be heard once, not twice (#118, #124).
+    - **The location warning, iPhone:** with the phone outside California, choose a photo. The warning should be heard once, not twice (#118, #124).
     - **TalkBack's actions menu (#133):** on the Report tab, focus the *Change* button next to the language and open TalkBack's actions menu. It should offer Expand, and choosing it should open the list; Collapse should close it. Note the menu's wording, which no device has confirmed.
     - **Report it too:** on the card of a place that isn't a demo, double-tap *Report it too*. Focus should land on the Report screen's "Fixline" heading (#119).
     - **Ring zoom:** on the Map, zoom out until pins merge into a ring, then double-tap the ring. Focus should go to "San Francisco", then "Zoomed in on N places." is spoken (#119). No device has checked this: no ring formed on the emulator's live map.

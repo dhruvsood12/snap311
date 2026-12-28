@@ -13,7 +13,8 @@
   once. Otherwise a bbox prefilter, then even-odd ray casting over each feature's edges, bucketed by latitude
   band. Line searches clamp cos(lat) from below, so no point on the map makes a search large.
 - **near_boundary.** True when a city line (the edge of an incorporated place, LA's enclaves included) is within
-  NEAR_BOUNDARY_M, measured point to segment.
+  NEAR_BOUNDARY_M, measured point to segment. For a ca_generic answer a county line counts too, the state line
+  included, since outside every city the next county may be the right one.
 - **Coast.** A point outside every county but within COASTAL_BUFFER_M of one resolves to that county, unless
   the nearest California line is a land border (`snap311.land_border` in the file), so a point just inside
   Nevada, Oregon, Arizona or Mexico stays outside California.
@@ -24,9 +25,10 @@
 - **Simplification.** The file's lines were simplified with a 15 m tolerance, so a point near a line can land
   on the wrong side: the build manifest has 99.958% of original vertices within 15 m and a maximum deviation of
   57.58 m. A California point within ADAPTER_SNAP_M of an adapter city's line answers as that city, with
-  near_boundary true, so a resident at the line keeps the city's live data and filing link and is still told
-  to check which city. A 10 m sweep of each adapter city's original boundary leaves 1 SF, 0 LA and 2 SD
-  residual misses, all near_boundary true. Figures: docs/evidence/v2/boundary_line_check.json.
+  near_boundary true, so a resident at the line keeps the city's live data and filing link. The app shows
+  near_boundary only outside the three cities, so nobody within ADAPTER_SNAP_M is told to check which city
+  it is. A 10 m sweep of each adapter city's original boundary leaves 1 SF, 0 LA and 2 SD residual misses,
+  all near_boundary true. Figures: docs/evidence/v2/boundary_line_check.json.
 """
 from __future__ import annotations
 
@@ -216,6 +218,8 @@ class Boundaries:
         if place is not None and county is None:
             county = self.counties_by_geoid.get(place.county_fips or "")
         near = snapped or self._nearest_line(x, y, NEAR_BOUNDARY_M, self.cells, kind="place")[1] is not None
+        if not near and county is not None and (place is None or place.geoid not in ADAPTER_PLACES):
+            near = self._nearest_line(x, y, NEAR_BOUNDARY_M, self.cells, kind="county")[1] is not None
         county_name = county.name if county is not None else None
         county_fips = county.geoid if county is not None else None
         if place is not None:

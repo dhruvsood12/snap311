@@ -7,7 +7,8 @@
 Every value is copied from a pack; nothing here writes a name, link or phone number of its own. A ca_generic
 city is looked up by name among the pack's cities and an unincorporated point by its county. A place that is
 not listed, or is listed without a link, gets its name only, with url None: a city resident is never sent to
-the county's page, and a county is never matched to a city of the same name.
+the county's page, and a county is never matched to a city of the same name. A link goes out with takes, the kinds
+of problem its page named, only when someone read that page; the app opens no other.
 """
 from __future__ import annotations
 
@@ -40,7 +41,8 @@ def _name_only(name: str) -> dict:
 def _from_place(place: dict | None, name: str) -> dict:
     if place is None or not place.get("web"):
         return _name_only(name)
-    return {"name": name, "url": place["web"], "phone": place.get("phone"), "app": place.get("app"),
+    takes = {"takes": list(place["takes"])} if place.get("takes") else {}
+    return {"name": name, "url": place["web"], **takes, "phone": place.get("phone"), "app": place.get("app"),
             "verified_on": place.get("verified_on")}
 
 

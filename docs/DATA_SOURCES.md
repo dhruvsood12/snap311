@@ -15,7 +15,7 @@ The licence facts below were read from each city's own dataset page or catalog r
 | San Diego | Get It Done reports | Open Data Commons PDDL | Yes |
 | Elsewhere | None | Not applicable | No city service is asked |
 
-The app accepts locations in San Francisco, Los Angeles and San Diego: `PLACE_CITIES` in `mobile/src/place.ts` lists `sf`, `la` and `sd`, and `geocodeAddress` in `mobile/src/location.ts` keeps only results inside one of them. The server picks each point's city from the boundary file (`adapter_for` in `serve/context.py`). Checked on 2026-12-21 against `main` at `0d35287`, after PR #210.
+The app accepts locations in California: `placeFix` in `mobile/src/place.ts` takes a point in one of the three cities of `PLACE_CITIES` or inside its outline of the state, and `geocodeAddress` in `mobile/src/location.ts` keeps no result outside it. The server picks each point's city or county from the boundary file (`adapter_for` in `serve/context.py`), which was built from the Census Bureau's TIGER/Line places and counties (`scripts/build_boundaries.py`). Outside the three cities it asks no city.
 
 Neither PDDL nor CC0 requires attribution. Fixline credits each city anyway, so people know where the data comes from. The About screen says "Data: DataSF 311 Cases, MyLA311 Cases and San Diego's Get It Done requests."
 
@@ -68,7 +68,13 @@ These are links the app can open. Nothing is sent to them. Their names appear on
 | San Francisco | SF311, https://sf311.org | Yes (`OpenSf311` in `mobile/src/app/result.tsx`) |
 | Los Angeles | MyLA311, https://myla311.lacity.gov | Yes (`OpenFiling` in `mobile/src/app/result.tsx`, `CITY_SERVICES` in `mobile/src/cityService.ts`) |
 | San Diego | Get It Done, https://www.sandiego.gov/get-it-done | Yes (`OpenFiling` in `mobile/src/app/result.tsx`, `CITY_SERVICES` in `mobile/src/cityService.ts`) |
+| San Jose, Oakland, Rancho Cucamonga, Modesto, Moreno Valley, Ontario, Roseville, Hayward, Corona, Berkeley, and unincorporated San Joaquin and Sacramento counties | Each place's own report page, listed with `takes` in `contracts/jurisdictions/ca_generic.json` | Yes (`openReportPageLabel` in `mobile/src/filing.ts`) |
+| Any other California city or county | None: the app shows the place's name | No |
 | State highways | Caltrans Customer Service Request, https://csr.dot.ca.gov | No |
+
+**The rule for a link outside the three cities:** someone opened the page, and the page itself names at least two kinds of street problem and offers a way to report online. The pack keeps the address the page ended on (`web`), the day it was read (`verified_on`) and which of four kinds it named (`takes`: pothole, streetlight, graffiti, dumping). A page may still turn down a kind it doesn't name, so the app never promises that it takes the resident's problem. When the category the resident picked isn't a kind the page named, the app asks them to check the page first (`pageNames` in `mobile/src/filing.ts`). `serve/tests/test_jurisdictions.py` fails for a new link or phone number without its record.
+
+**To recheck:** pages move. Read these again before each release, and read Garden Grove's after January 4, 2027: its page said on December 23, 2026 that the reporting system was off for the holidays, with offices back that day. Riverside's reporting address is http and refused to open that day, so it has no link until an https address works.
 
 ## Notes for the lawyer's review
 

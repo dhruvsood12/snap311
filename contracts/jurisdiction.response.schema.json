@@ -17,7 +17,7 @@
         "kind": {"enum": ["adapter_city", "ca_city", "ca_unincorporated", "outside_ca"]},
         "name": {"type": "string", "description": "City name, or the county name for an unincorporated point"},
         "county": {"type": ["string", "null"]},
-        "near_boundary": {"type": "boolean", "description": "True within about 150 m of a city line"},
+        "near_boundary": {"type": "boolean", "description": "True within about 150 m of a city line, or, outside San Francisco, Los Angeles and San Diego, of a county line"},
         "boundaries_version": {"type": "string", "description": "Version of the boundary file that answered (its release tag)"}
       }
     },
