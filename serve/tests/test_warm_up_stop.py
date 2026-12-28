@@ -5,9 +5,16 @@ of #369, not a proven one.
 - When the app has shut down, the warm-up's thread is over, also when the stop came in the middle of a city, and no
   further city is asked. The same holds for the thread Los Angeles's warm-up starts for itself.
 - A city that doesn't answer never holds the stop up for longer than WARM_STOP_S, and the log then says so.
-- A second start warms the cities again."""
+- A second start warms the cities again.
+- San Francisco's warm-up asks for no further label after the stop, and its threads are ones that Python doesn't wait
+  for at exit. A real API whose DataSF never answers shows it: it used to say "Application shutdown complete" and then
+  stay for minutes."""
 import importlib.util
+import json
 import logging
+import socket
+import subprocess
+import sys
 import threading
 import time
 
@@ -16,7 +23,10 @@ from fastapi.testclient import TestClient
 
 import serve.app as appmod
 import serve.cities
+from serve import citydata, warmup
 from serve.cities import la
+from serve.tests import api_harness
+from serve.tests.test_api_harness import free_port
 
 WAIT_S = 10
 LET_GO_S = 0.3
@@ -154,3 +164,83 @@ def test_los_angeles_asks_for_no_further_label_after_the_stop_and_its_thread_is_
     first.thread.join(WAIT_S)
     assert over, "Los Angeles's warm-up was still running when the app had shut down"
     assert len(labels) == 1 and first.thread.daemon
+
+
+def test_san_francisco_saves_every_label_in_order_and_asks_a_few_at_a_time(monkeypatch):
+    lock, running, most, labels = threading.Lock(), [], [], [f"label {i}" for i in range(9)]
+
+    def fix_times(label):
+        with lock:
+            running.append(label)
+            most.append(len(running))
+        time.sleep(0.05)
+        with lock:
+            running.remove(label)
+        return {"of": label}
+
+    monkeypatch.setattr(citydata, "compute_fix_times", fix_times)
+    out = citydata.warm_cache(labels)
+    assert list(out.items()) == [(label, {"of": label}) for label in labels] and max(most) == 4
+    assert list(json.loads(citydata.CACHE_PATH.read_text()).items()) == list(out.items())
+
+
+def test_a_failed_label_fails_san_franciscos_warm_up_and_ends_it(monkeypatch):
+    asked = []
+
+    def fix_times(label):
+        asked.append(label)
+        raise TimeoutError(label)
+
+    monkeypatch.setattr(citydata, "compute_fix_times", fix_times)
+    with pytest.raises(TimeoutError, match="label 0"):
+        citydata.warm_cache([f"label {i}" for i in range(40)], workers=2)
+    assert len(asked) <= 2 and not citydata.CACHE_PATH.exists()
+
+
+def test_san_francisco_asks_for_no_further_label_after_the_stop_and_saves_nothing(let_go, monkeypatch):
+    asked, busy, before = [], threading.Event(), set(threading.enumerate())
+
+    def fix_times(label):
+        asked.append(label)
+        if len(asked) == 4:
+            busy.set()
+        let_go.wait(60)
+        return {}
+
+    monkeypatch.setattr(citydata, "compute_fix_times", fix_times)
+    out = []
+    warming = threading.Thread(target=lambda: out.append(citydata.warm_cache()), daemon=True)
+    warming.start()
+    assert busy.wait(WAIT_S)
+    workers = [t for t in threading.enumerate() if t not in before and t is not warming]
+    warmup.stop.set()
+    let_go.set()
+    warming.join(WAIT_S)
+    assert not warming.is_alive() and not [t for t in workers if t.is_alive()]
+    assert len(workers) == 4 and all(t.daemon and t.name == "sf-warm-up" for t in workers)
+    assert len(asked) == 4 and out == [{}] and not citydata.CACHE_PATH.exists()
+
+
+def test_an_api_whose_datasf_never_answers_still_stops_within_seconds(tmp_path, allow_subprocess):
+    allow_subprocess([sys.executable])
+    log = tmp_path / "api.log"
+    with socket.create_server(("127.0.0.1", 0), backlog=16) as silent:
+        silent.settimeout(60)
+        url = f"https://127.0.0.1:{silent.getsockname()[1]}/x"
+        process = api_harness.api_process(free_port(), tmp_path, SNAP311_SF_API_URL=url)
+        with open(log, "w", encoding="utf-8") as sink:
+            proc = subprocess.Popen(**process, stdout=sink, stderr=subprocess.STDOUT)
+        try:
+            held, _ = silent.accept()
+            with held:
+                asked_to_stop = time.monotonic()
+                proc.terminate()
+                proc.wait(30)
+                took = time.monotonic() - asked_to_stop
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+    said = log.read_text(encoding="utf-8")
+    assert proc.returncode == 0 and appmod.WARM_STOP_S <= took < 30
+    assert "the city warm-up was still running 3 s after the stop" in said

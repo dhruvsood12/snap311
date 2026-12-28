@@ -38,18 +38,18 @@ import json
 import logging
 import math
 import os
+import queue
 import socket
 import sys
 import threading
 import time
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from serve import overrides
+from serve import overrides, warmup
 
 ROOT = Path(__file__).resolve().parent.parent
 OFFICIAL_API = "https://data.sf.gov/resource/vw6y-z8j6.json"
@@ -610,9 +610,41 @@ def fix_time(label: str, district: str | None = None, allow_network: bool = Fals
 
 
 def warm_cache(labels: list[str] | None = None, workers: int = 4) -> dict[str, Any]:
+    """Every label's fix times, workers at a time, saved together. A label that fails fails the whole warm-up. After it,
+    or once warmup.stop is set, no further label is asked, and nothing is saved.
+
+    The threads are plain daemons and not a ThreadPoolExecutor's, because Python waits at exit for every thread of a
+    pool, and for every label still in its queue. With a DataSF that didn't answer, a server that had been told to stop
+    stayed for minutes, up to TIMEOUT_STATS_S for each label (issue #369)."""
     labels = labels or list(FILTER)
-    with ThreadPoolExecutor(workers) as ex:
-        results = dict(zip(labels, ex.map(lambda l: compute_fix_times(l), labels)))
+    stop = warmup.stop
+    waiting: queue.SimpleQueue[str] = queue.SimpleQueue()
+    for label in labels:
+        waiting.put(label)
+    done: dict[str, dict[str, Any]] = {}
+    failed: dict[str, Exception] = {}
+
+    def work() -> None:
+        while not failed and not stop.is_set():
+            try:
+                label = waiting.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                done[label] = compute_fix_times(label)
+            except Exception as e:
+                failed[label] = e
+
+    threads = [threading.Thread(target=work, name="sf-warm-up", daemon=True) for _ in range(workers)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    if failed:
+        raise next(failed[label] for label in labels if label in failed)
+    if stop.is_set():
+        return {}
+    results = {label: done[label] for label in labels}
     with _lock:
         cache = _load_cache()
         cache.update(results)
