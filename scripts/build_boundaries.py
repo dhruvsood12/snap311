@@ -24,9 +24,10 @@ Outputs in --cache:
 This is a build tool. It needs pyshp and shapely (the geo venv); the runtime
 resolver does not.
 
+Without --run it says what it would do and sends nothing. With --run it needs --cache.
+
 Run, where <cache-dir> is a directory outside the repo that holds the geo venv and the downloads:
-  <cache-dir>/geo-venv/bin/python -I scripts/build_boundaries.py \
-      --cache <cache-dir>
+  <cache-dir>/geo-venv/bin/python -I scripts/build_boundaries.py --cache <cache-dir> --run
 """
 import argparse
 import collections
@@ -281,11 +282,20 @@ def pct(values, q):
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--cache", required=True, type=Path)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 allow_abbrev=False)
+    ap.add_argument("--run", action="store_true", help="download and build; without it nothing is sent")
+    ap.add_argument("--cache", type=Path, help="the folder for the downloads and the outputs; --run needs it")
     ap.add_argument("--year", type=int, default=2026)
     ap.add_argument("--tolerance-m", type=float, default=15.0)
     args = ap.parse_args()
+    if args.run and args.cache is None:
+        ap.error("--run needs --cache, the folder for the downloads and the outputs")
+    if not args.run:
+        print(f"Nothing was sent. With --run, this downloads {' and '.join(tiger_urls(args.year).values())}, unless "
+              f"the copies from an earlier run are still current. It writes {OUT_NAME}, {OUT_NAME}.sha256 and "
+              f"ca_boundaries.v1.build.json to {args.cache or 'the folder named with --cache'}.")
+        return 0
 
     cache = args.cache.resolve()
     tiger_dir = cache / "tiger"

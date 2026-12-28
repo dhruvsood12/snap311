@@ -1,3 +1,15 @@
+"""Check that every web address in the V2 drafts (docs/evidence/v2/drafts) still answers.
+
+Each address gets a HEAD request through curl, and a GET as well where HEAD gets no 2xx or 3xx status.
+
+Without --run it says what it would do and sends nothing. With --run it needs --out, the file to write the result to.
+The committed result is docs/evidence/v2/filing_links_check.json, and it changes only if --out names it.
+
+Run from the repo root:
+  python3 scripts/check_filing_links.py
+  python3 scripts/check_filing_links.py --run --out <file>
+"""
+import argparse
 import concurrent.futures as cf
 import datetime
 import json
@@ -6,7 +18,6 @@ import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DRAFTS = ROOT / "docs" / "evidence" / "v2" / "drafts"
-OUT = ROOT / "docs" / "evidence" / "v2" / "filing_links_check.json"
 URL_KEYS = ("web_url", "found_on", "tried_url", "app_url", "csr_url", "chp_url")
 
 
@@ -48,16 +59,29 @@ def check(url):
 
 
 def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 allow_abbrev=False)
+    ap.add_argument("--run", action="store_true", help="send the requests; without it nothing is sent")
+    ap.add_argument("--out", type=pathlib.Path, help="the JSON file to write the result to; --run needs it")
+    args = ap.parse_args()
+    if args.run and (args.out is None or args.out.is_dir()):
+        ap.error("--run needs --out, the file to write the result to")
     acc = {}
     for f in sorted(DRAFTS.glob("*.json")):
         collect(json.loads(f.read_text()), f.name, acc)
     urls = sorted(acc)
+    if not args.run:
+        print(f"Nothing was sent. With --run, this sends a HEAD request to each of the {len(urls)} addresses in "
+              f"{DRAFTS}, and a GET as well where HEAD fails. It writes the result to "
+              f"{args.out or 'the file named with --out'}.")
+        return
     with cf.ThreadPoolExecutor(6) as ex:
         results = list(ex.map(check, urls))
     for r in results:
         r["used_in"] = acc[r["url"]][:3]
         r["ok"] = 200 <= r["final_status"] < 400
-    OUT.write_text(json.dumps({
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps({
         "checked_on": datetime.date.today().isoformat(),
         "user_agent": "snap311-v2-research",
         "total": len(results),

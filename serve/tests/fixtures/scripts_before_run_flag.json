@@ -1,0 +1,103 @@
+{
+ "check_filing_links": {
+  "asked": [
+   ["pool", 6],
+   ["curl", ["curl", "-sI", "-L", "--max-time", "15", "-A", "snap311-v2-research", "-o", "/dev/null", "-w", "%{http_code} %{url_effective}", "https://a.example/page"], 30],
+   ["curl", ["curl", "-sI", "-L", "--max-time", "15", "-A", "snap311-v2-research", "-o", "/dev/null", "-w", "%{http_code} %{url_effective}", "https://b.example/report"], 30],
+   ["curl", ["curl", "-s", "-L", "--max-time", "15", "-A", "snap311-v2-research", "-o", "/dev/null", "-w", "%{http_code} %{url_effective}", "https://b.example/report"], 30],
+   ["curl", ["curl", "-sI", "-L", "--max-time", "15", "-A", "snap311-v2-research", "-o", "/dev/null", "-w", "%{http_code} %{url_effective}", "https://c.example/gone"], 30],
+   ["curl", ["curl", "-s", "-L", "--max-time", "15", "-A", "snap311-v2-research", "-o", "/dev/null", "-w", "%{http_code} %{url_effective}", "https://c.example/gone"], 30],
+   ["curl", ["curl", "-sI", "-L", "--max-time", "15", "-A", "snap311-v2-research", "-o", "/dev/null", "-w", "%{http_code} %{url_effective}", "https://d.example/slow"], 30],
+   ["curl", ["curl", "-s", "-L", "--max-time", "15", "-A", "snap311-v2-research", "-o", "/dev/null", "-w", "%{http_code} %{url_effective}", "https://d.example/slow"], 30]
+  ],
+  "printed": [
+   "4 urls, 2 ok"
+  ]
+ },
+ "build_boundaries": {
+  "asked": [
+   ["GET", "https://www2.census.gov/geo/tiger/TIGER2026/PLACE/tl_2026_06_place.zip", {"User-agent": "snap311-v2-research"}, 600],
+   ["GET", "https://www2.census.gov/geo/tiger/TIGER2026/COUNTY/tl_2026_us_county.zip", {"If-modified-since": "Mon", "If-none-match": "\"tiger\"", "User-agent": "snap311-v2-research"}, 600],
+   ["geometry"]
+  ],
+  "printed": [
+   "place: HTTP 200 5 bytes, Last-Modified Wed, https://www2.census.gov/geo/tiger/TIGER2026/PLACE/tl_2026_06_place.zip",
+   "county: HTTP 304 6 bytes, Last-Modified Mon, https://www2.census.gov/geo/tiger/TIGER2026/COUNTY/tl_2026_us_county.zip"
+  ]
+ },
+ "city_check_la": {
+  "asked": [
+   ["GET", "https://data.lacity.org/api/views/2cy6-i7zn.json", {"User-agent": "snap311-v2-research"}, 60],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=min%28createddate%29+as+oldest%2Cmax%28createddate%29+as+newest%2Ccount%28%2A%29+as+n", {"User-agent": "snap311-v2-research"}, 90],
+   ["wait", 3],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=min%28createddate%29+as+oldest%2Cmax%28createddate%29+as+newest%2Ccount%28%2A%29+as+n", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/api/views/73a2-6ar5.json", {"User-agent": "snap311-v2-research"}, 60],
+   ["GET", "https://data.lacity.org/resource/73a2-6ar5.json?%24select=min%28createddate%29+as+oldest%2Cmax%28createddate%29+as+newest%2Ccount%28%2A%29+as+n", {"User-agent": "snap311-v2-research"}, 90],
+   ["wait", 3],
+   ["GET", "https://data.lacity.org/resource/73a2-6ar5.json?%24select=min%28createddate%29+as+oldest%2Cmax%28createddate%29+as+newest%2Ccount%28%2A%29+as+n", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=location+IS+NOT+NULL", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=type%2Ccount%28%2A%29+as+n&%24where=createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=type&%24order=n+DESC&%24limit=500", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=500", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=100", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/73a2-6ar5.json?%24select=status%2Ccount%28%2A%29+as+n&%24group=status&%24order=n+DESC&%24limit=100", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+createddate+%3E%3D+%272025-12-28T12%3A00%3A00%27", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+createddate+%3E%3D+%272025-12-28T12%3A00%3A00%27", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+createddate+%3E%3D+%272026-11-28T12%3A00%3A00%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+createddate+%3E%3D+%272026-11-28T12%3A00%3A00%27", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-28T12%3A00%3A00%27&%24group=days&%24limit=5000", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-28T12%3A00%3A00%27&%24group=days&%24limit=5000", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+createddate+%3E%3D+%272025-12-28T12%3A00%3A00%27", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+createddate+%3E%3D+%272025-12-28T12%3A00%3A00%27", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+createddate+%3E%3D+%272026-11-28T12%3A00%3A00%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+createddate+%3E%3D+%272026-11-28T12%3A00%3A00%27", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-28T12%3A00%3A00%27&%24group=days&%24limit=5000", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-28T12%3A00%3A00%27&%24group=days&%24limit=5000", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Graffiti+Removal%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Graffiti+Removal%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-28T12%3A00%3A00%27&%24group=days&%24limit=5000", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=department_name__c%2Ccount%28%2A%29+as+n&%24where=type%3D%27Street+Pavement+Issues%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=department_name__c&%24order=n+DESC&%24limit=8", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Street+Pavement+Issues%27+AND+createddate+%3E%3D+%272025-12-28T12%3A00%3A00%27", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/73a2-6ar5.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Street+Pavement+Issues%27+AND+createddate+%3E%3D+%272025-12-28T12%3A00%3A00%27", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Street+Pavement+Issues%27+AND+createddate+%3E%3D+%272026-11-28T12%3A00%3A00%27+AND+geolocation__latitude__s+IS+NOT+NULL+AND+geolocation__latitude__s+%21%3D+0", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=count%28%2A%29+as+n&%24where=type%3D%27Street+Pavement+Issues%27+AND+createddate+%3E%3D+%272026-11-28T12%3A00%3A00%27", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Street+Pavement+Issues%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-28T12%3A00%3A00%27&%24group=days&%24limit=5000", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/73a2-6ar5.json?%24select=date_diff_d%28closeddate%2C+createddate%29+as+days%2Ccount%28%2A%29+as+n&%24where=type%3D%27Street+Pavement+Issues%27+AND+status%3D%27Closed%27+AND+closeddate+IS+NOT+NULL+AND+createddate+%3E%3D+%272025-12-28T12%3A00%3A00%27&%24group=days&%24limit=5000", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=status%2Ccount%28%2A%29+as+n%2Ccount%28closeddate%29+as+with_closeddate&%24where=type%3D%27Street+Pavement+Issues%27+AND+createddate+%3E%3D+%272026-01-01T00%3A00%3A00%27&%24group=status&%24order=n+DESC&%24limit=50", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=casenumber%2Ccreateddate%2Cstatus%2Ctype%2Cdepartment_name__c%2Clocator_gis_returned_address%2Cgeolocation__latitude__s%2Cgeolocation__longitude__s&%24where=type%3D%27Graffiti+Removal%27+AND+status+in+%28%27New%27%2C+%27Reported%27%2C+%27Workorder+Created%27%2C+%27In+Progress%27%29+AND+createddate+%3E%3D+%272026-11-28T12%3A00%3A00%27+AND+geolocation__latitude__s+between+34.052800+and+34.054600+AND+geolocation__longitude__s+between+-118.243886+and+-118.241714&%24order=createddate+DESC&%24limit=200", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=casenumber%2Ccreateddate%2Cstatus%2Ctype%2Cdepartment_name__c%2Clocator_gis_returned_address%2Cgeolocation__latitude__s%2Cgeolocation__longitude__s&%24where=type%3D%27Illegal+Dumping+Item+Pickup%27+AND+status+in+%28%27New%27%2C+%27Reported%27%2C+%27Workorder+Created%27%2C+%27In+Progress%27%29+AND+createddate+%3E%3D+%272026-11-28T12%3A00%3A00%27+AND+geolocation__latitude__s+between+34.052800+and+34.054600+AND+geolocation__longitude__s+between+-118.243886+and+-118.241714&%24order=createddate+DESC&%24limit=200", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=casenumber%2Ccreateddate%2Cstatus%2Ctype%2Cdepartment_name__c%2Clocator_gis_returned_address%2Cgeolocation__latitude__s%2Cgeolocation__longitude__s&%24where=type%3D%27Street+Pavement+Issues%27+AND+status+in+%28%27New%27%2C+%27Reported%27%2C+%27Workorder+Created%27%2C+%27In+Progress%27%29+AND+createddate+%3E%3D+%272026-11-28T12%3A00%3A00%27+AND+geolocation__latitude__s+between+34.052800+and+34.054600+AND+geolocation__longitude__s+between+-118.243886+and+-118.241714&%24order=createddate+DESC&%24limit=200", {"User-agent": "snap311-v2-research"}, 90],
+   ["GET", "https://data.lacity.org/resource/2cy6-i7zn.json?%24select=locator_gis_returned_address%2Cgeolocation__latitude__s%2Cgeolocation__longitude__s&%24where=locator_gis_returned_address+IS+NOT+NULL+AND+geolocation__latitude__s+between+34.053340+and+34.054060+AND+geolocation__longitude__s+between+-118.243250+and+-118.242350&%24order=createddate+DESC&%24limit=100", {"User-agent": "snap311-v2-research"}, 90]
+  ],
+  "printed": [
+   "2cy6-i7zn Cases newest 2026-12-27T00:00:00 rows 9",
+   "  columns: type",
+   "73a2-6ar5 Cases newest 2026-12-27T00:00:00 rows 9",
+   "  columns: type",
+   "type_counts_2026 [('x', '7')]",
+   "department_counts_2026 [('x', '7')]",
+   "status_counts_2026 [('x', '7')]",
+   "abandoned_vehicle null",
+   "garbage_debris 14 7 {'fields': 'date_diff_d(closeddate, createddate), whole days (floored)', 'status_filter': \"status='Closed'\", 'n': 6, 'median_days': 2.0, 'p75_days': 2.0}",
+   "graffiti 14 7 {'fields': 'date_diff_d(closeddate, createddate), whole days (floored)', 'status_filter': \"status='Closed'\", 'n': 0, 'median_days': None, 'p75_days': None, 'no_closed_status_note': 'No case of this type has status Closed; all sit in Reported with closeddate set at referral, so closeddate is not a resolution time.', 'referral_closeddate_days': {'n': 3, 'median_days': 2.0, 'p75_days': 2.0}}",
+   "pavement_defect 14 7 {'fields': 'date_diff_d(closeddate, createddate), whole days (floored)', 'status_filter': \"status='Closed'\", 'n': 6, 'median_days': 2.0, 'p75_days': 2.0}",
+   "sample graffiti 0 0",
+   "sample garbage_debris 2 1",
+   "sample pavement_defect 0 0",
+   "nearest address found {'found': True, 'distance_m': 9.2}",
+   "wrote OUT queries 38"
+  ]
+ },
+ "city_check_sd": {
+  "asked": [
+   ["wait", 60],
+   ["GET", "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_open_datasd.csv", {"User-agent": "snap311-v2-research"}, 120],
+   ["GET", "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_closed_2025_datasd.csv", {"If-modified-since": "Tue", "If-none-match": "\"sd\"", "User-agent": "snap311-v2-research"}, 120],
+   ["GET", "https://seshat.datasd.org/get_it_done_reports/get_it_done_requests_closed_2026_datasd.csv", {"User-agent": "snap311-v2-research"}, 120]
+  ],
+  "printed": [
+   "wrote OUT"
+  ]
+ }
+}

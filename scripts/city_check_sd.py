@@ -1,3 +1,16 @@
+"""V2 city spike: what does San Diego's public Get It Done data support for the 17 Snap311 labels?
+
+It downloads the city's open file and two closed files into serve/cache/sd (gitignored), or into the folder that
+SNAP311_SD_CACHE names, unless the copies there are still current. It waits while the machine is busy.
+
+Without --run it says what it would do and sends nothing. With --run it needs --out, the file to write the result to.
+The committed result is docs/evidence/v2/sd_mapping_check.json, and it changes only if --out names it.
+
+Run from the repo root:
+  .venv/bin/python scripts/city_check_sd.py
+  .venv/bin/python scripts/city_check_sd.py --run --out <file>
+"""
+import argparse
 import csv
 import json
 import math
@@ -14,7 +27,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = Path(os.environ.get("SNAP311_SD_CACHE") or ROOT / "serve" / "cache" / "sd").resolve()
-OUT = ROOT / "docs" / "evidence" / "v2" / "sd_mapping_check.json"
 CATEGORIES = ROOT / "contracts" / "categories.json"
 BASE = "https://seshat.datasd.org/get_it_done_reports/"
 UA = "snap311-v2-research"
@@ -158,6 +170,18 @@ def label_of(rule_map, svc, det):
 
 
 def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 allow_abbrev=False)
+    ap.add_argument("--run", action="store_true", help="send the requests; without it nothing is sent")
+    ap.add_argument("--out", type=Path, help="the JSON file to write the result to; --run needs it")
+    args = ap.parse_args()
+    if args.run and (args.out is None or args.out.is_dir()):
+        ap.error("--run needs --out, the file to write the result to")
+    if not args.run:
+        print(f"Nothing was sent. With --run, this downloads {len(FILES)} files from {BASE} into {CACHE}, unless the "
+              f"copies there are still current: {', '.join(FILES)}. It writes the result to "
+              f"{args.out or 'the file named with --out'}.")
+        return
     CACHE.mkdir(parents=True, exist_ok=True)
     result = {"generated_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "today_assumed": TODAY.date().isoformat(), "window_days": WINDOW_DAYS}
@@ -261,9 +285,9 @@ def main():
     result["per_label"] = per_label
     result["lookup"] = lookup_test(open_rows, allnewest)
     result["peak_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1048576, 1)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(result, indent=1, default=str) + "\n")
-    print("wrote", OUT)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(result, indent=1, default=str) + "\n")
+    print("wrote", args.out)
 
 
 def cell(lat, lng):
