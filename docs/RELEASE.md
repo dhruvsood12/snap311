@@ -246,7 +246,7 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then the live map's pull request (#340), which contains #323, and after it #342, with the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. What came after #342 changes only documentation, pictures, the script that draws the README's charts, the version number that About shows, and two fixes in the app, both of the late 911 alert: it could come up twice on Android, and a finger that was typing could press its buttons. All of it is what v2.0.1 has on top of v2.0. The date, the commit and the notes of each version are on the [releases page](https://github.com/dhruvsood12/snap311/releases).
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then the live map's pull request (#340), which contains #323, and after it #342, with the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. What came after #342 changes only documentation, pictures, the script that draws the README's charts, the version number that About shows, and two fixes in the app, both of the late 911 alert: it could come up twice on Android, and a finger that was typing could press its buttons. The one exception is the server's new check of San Francisco reports for web addresses and phone numbers (#252). All of it is what v2.0.1 has on top of v2.0. The date, the commit and the notes of each version are on the [releases page](https://github.com/dhruvsood12/snap311/releases).
 
 **What v2.0.1's tag waits for** ([STATUS](STATUS.md), under "Now", has the details):
 1. the live map, with a look at the Map tab in the iPhone Simulator: passed;
@@ -274,7 +274,9 @@ The commit that gets the tag also has to pass one CI run on `main`, started by h
   - **With a card open, the notice that the map isn't updating can now be seen** (#335). Only the app's tests show that.
   - **Still open:** a place's own pin is usually hidden behind its card (#336).
 - **Report and Result.** #330: Back closes an open category list and keeps the written report. Screen readers now hear why a report failed. Long language names no longer break inside a word.
-- **San Francisco's reports.** #295: the prompt no longer tells Claude to turn down problems on private property. No evaluation has tested that on Claude Opus 5.5.
+- **San Francisco's reports.**
+  - #252: web addresses and phone numbers that Fixline recognizes are cut before you read the report, except sf311.org, 311 and 911. Where it can't tell a contact from a word, a note replaces the whole title, description or next steps. If an emergency report has a number or link in it, fixed safety words replace the whole description. Some contacts still get through ([SECURITY.md](../SECURITY.md#not-protected-yet)). The filter is in the server, so the app doesn't change.
+  - #295: the prompt no longer tells Claude to turn down problems on private property. No evaluation has tested that on Claude Opus 5.5.
 - **The privacy policy.**
   - #289: it says how long Anthropic usually keeps what a report sends it.
   - #312: it no longer says that our server keeps nothing. The server keeps IP addresses in memory for about a day, and longer on a quiet server.
@@ -308,6 +310,7 @@ The commit that gets the tag also has to pass one CI run on `main`, started by h
   - #303: with `TRUST_CF_CONNECTING_IP=1`, that limit counts callers by Cloudflare's header, as the report budget already did (#276). Each endpoint keeps its own store of callers.
 - **`/context`.** #294: it also says whether reports are on for that place (`report_writer_on`). Against an older server, the app offers no report outside San Francisco.
 - **Claude's settings and answers.**
+  - #252: if the check of a San Francisco report for web addresses and phone numbers fails, `/report` answers 503 (`ReportFilterFailed`). An emergency gets the fixed words instead.
   - #291: `REPORT_EFFORT` sets Claude's effort. With a value it doesn't know, `/report` answers 503 and `/health` says `report_ready: false`. An answer that stopped early is refused, even if it reads like a whole report.
   - #300: the report is read from the last text block of Claude's answer, so an unfinished block before it no longer loses the report.
   - The server fixes: a malformed model name in Claude's answer gives the usual 503, not a 500 (#302).
