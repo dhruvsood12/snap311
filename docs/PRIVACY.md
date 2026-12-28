@@ -8,7 +8,7 @@ In this policy, "we" means Dhruv Sood, who runs Fixline. It explains what Fixlin
 
 Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and where to report it, and it can draft a report for you. You decide whether to file the report with your city. Fixline never files anything for you.
 
-This policy covers the Fixline app and its server. It doesn't cover your city's website or app, which have their own policies.
+This policy covers the Fixline app and its server. It doesn't cover the websites and apps where you file a report, which have their own policies.
 
 ## The short version
 
@@ -45,7 +45,7 @@ This is everything that leaves your phone, and who receives it.
 - A tunnel service, such as Cloudflare, may carry traffic between the app and our server. If one is used, it can see that traffic and your IP address.
 - Expo: for now, Fixline runs inside Expo Go, an app made by Expo. Expo Go loads Fixline's code from a development server that we run. Fixline's own code sends nothing to Expo. Expo's policy covers Expo Go itself.
 
-Nothing goes to your city's 311 service unless you file the report yourself. Fixline can open the city's website for you. Once you file, the city's own policy applies.
+Nothing goes to your city's 311 service unless you file the report yourself. Fixline can open the city's or county's page for reporting problems for you. Some of these pages are run by another company. Once you file, the policy of the page you use applies.
 
 ## The live map
 
@@ -197,6 +197,7 @@ To contact us, open an issue in the snap311 project on GitHub, where Fixline's c
 | Hidden after 90 days, deleted within about a day after that | `git show 213eaa4:convex/functions/reports.ts` (`newestMapped` reads only entries newer than `RETENTION_MS`, 90 days; `expireOld` deletes older ones when `RETENTION_ENABLED` is `true`); `convex/functions/crons.ts` runs `expireOld` daily at 11:00 UTC |
 | Encampment reports are not offered for the map, and the map service refuses them | `mobile/src/mapSave.ts` (`NOT_MAPPED`, `onMap`), used for `mapped` in `mobile/src/app/result.tsx`; `git show 213eaa4:convex/functions/reports.ts` (`saveReport` throws `encampment_not_mapped`; `hidden` and `newestMapped` skip categories outside `MAPPED`) |
 | Geocoding by Apple or the phone's service | `mobile/src/location.ts` (`reverseGeocodeAsync`, `geocodeAsync`; `cityTries` and `cityTry` send typed text again with the full name of a city it names, `lookUpFallback` looks up a city's name by itself, or a county's for a point in no city, and `placeOf` asks for the address of a point the first lookup returned); `mobile/src/components/AddressEntry.tsx` searches as you type |
+| Fixline can open the city's or county's page for reporting problems, some of these pages are run by another company, and the policy of the page you use applies. The opening says the same: this policy doesn't cover the websites and apps where you file a report | `mobile/src/app/result.tsx` (`OpenSf311`, `OpenFiling` with `Linking.openURL`), and the 12 places with `takes` in `contracts/jurisdictions/ca_generic.json`. 2 of the 12 are counties, Sacramento and San Joaquin, so "your city's website" was too narrow. 3 of the 12 pages are on a company's site by their `web` address, those of Rancho Cucamonga (`survey123.arcgis.com`), Hayward (`app.govoutreach.com`) and San Joaquin County (`sjcdpw.public.311service.com`), so "the city's own policy applies" was wrong for them. Dhruv approved the words on 2026-12-28 (`docs/DECISIONS.md`) |
 | Map tiles from Apple Maps or Google Maps | `mobile/src/app/(tabs)/map.tsx` (`MapView` with no `provider`) |
 | Photo copies deleted when the flow ends, or at the next cleanup | `mobile/src/photo.ts` (`endFlow`, `discardPhoto`, `sweepPhotoCache`, journal `picked-photos.json`), `mobile/src/app/result.tsx` (`holdPhoto`, `endFlow`), `mobile/src/app/_layout.tsx` (sweep at start), from PR #194. `discardPhoto` swallows a failed delete. `sweepPhotoCache` runs at start and after each pick, and a journal entry stays until its delete succeeds |
 | One copy kept after an error or a back-out, until the next pick or start | PR #194: only the resized copy is deleted then; the picker copy is swept at the next pick or cold start |

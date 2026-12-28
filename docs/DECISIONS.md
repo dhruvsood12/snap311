@@ -664,7 +664,7 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **The filter is in v2.0.1.** Earlier releases don't have it. The coordinator decided on 2026-12-26 that it goes in before the tag. Until then it was planned for after v2.0.1.
 
 ## 2026-12-28
-- **APPROVED (2026-12-28): three wordings for the rest of California, so that change goes in with its links to 12 report pages, right after v2.0.1 is tagged.** Dhruv answered all three at 10:57 UTC, in the side chat: "a - yes b - yes c - yes". The coordinator relayed it.
+- **APPROVED (2026-12-28): four wordings for the rest of California, so that change goes in with its links to 12 report pages, right after v2.0.1 is tagged.** Dhruv answered (a), (b) and (c) at 10:57 UTC, in the side chat: "a - yes b - yes c - yes". Then he answered (d) at 11:16 UTC, in the coordinator's session: "Yes, both". The coordinator relayed both.
   - **(a) The Terms may say that Fixline links to some places' pages.** The links made two sentences untrue that Dhruv had approved for this change on 2026-12-23:
     - "Elsewhere it only names the city or county and, for some, links to its page for reporting problems." Before, the sentence ended after "county".
     - "It gives you text to copy and, for some places, a link to the city's or county's page for reporting problems." Before, it promised "a link to the city's own website", in the three cities.
@@ -672,6 +672,10 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
     - **What it means:** the links stay. Without this yes, the change would have gone in without them. The 12 places are those with `takes` in `contracts/jurisdictions/ca_generic.json`, and what a page needs to get a link is in `docs/DATA_SOURCES.md`.
   - **(b) The Privacy Policy may say "or county's".** To check a typed address, the app may look up "a city's or county's name by itself". Outside every city, that is the county's name (`lookUpFallback` in `mobile/src/location.ts`).
   - **(c) Both introductions may say "where to report it".** In the Privacy Policy and the Terms this replaces "who usually handles it". Outside the three cities Fixline only names the city or county, so the old words promised too much.
+  - **(d) The Privacy Policy may say whose policy applies on the page where you file.** With the links, two sentences about "your city's website" no longer held for every page:
+    - "It doesn't cover the websites and apps where you file a report, which have their own policies." Before, it named "your city's website or app".
+    - "Fixline can open the city's or county's page for reporting problems for you. Some of these pages are run by another company. Once you file, the policy of the page you use applies." Before, it said "the city's website" and "the city's own policy applies".
+    - **Why:** 2 of the 12 places are counties (Sacramento and San Joaquin), and 3 of the 12 pages are on a company's site, as (a) says.
   - **The other new sentences in both texts** for the rest of California had their yes on 2026-12-23: "OK as written". Both texts now carry the date December 28, 2026.
 
 ## Open

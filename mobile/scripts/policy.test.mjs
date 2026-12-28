@@ -206,6 +206,19 @@ test('the privacy policy has every required section, in order, with the facts ea
     assert.ok(recipients.includes(who), `who receives what names ${who}`);
   }
   assert.match(recipients, /only when you tap Write my report/);
+  assert.equal(
+    PRIVACY.sections.find((item) => item.id === 'recipients').body.at(-1),
+    "Nothing goes to your city's 311 service unless you file the report yourself. Fixline can open the city's or county's page for reporting problems for you. Some of these pages are run by another company. Once you file, the policy of the page you use applies.",
+    'whose page Fixline opens, and whose policy applies there',
+  );
+  assert.equal(
+    PRIVACY.intro.at(-1),
+    "This policy covers the Fixline app and its server. It doesn't cover the websites and apps where you file a report, which have their own policies.",
+    'the policy leaves out every page and app where a report is filed, not only a city\'s own',
+  );
+  for (const [name, text] of [['the policy', allText(PRIVACY).join('\n')], ['docs/PRIVACY.md', doc('PRIVACY.md').split('\n---\n')[0]]]) {
+    assert.doesNotMatch(text, /city's website|city's own policy/, `${name}: some pages are a county's or a company's`);
+  }
   const anthropic = PRIVACY.sections.find((item) => item.id === 'recipients').body[1].bullets.filter((item) => item.startsWith('Anthropic,'));
   assert.equal(anthropic.length, 1, 'who receives what has one Anthropic bullet');
   assert.ok(anthropic[0].endsWith('so it does not get your IP address. For how long Anthropic keeps what we send, see How long we keep it.'), 'the Anthropic bullet ends by pointing to the retention section');

@@ -58,7 +58,7 @@ export const PRIVACY: PolicyDocument = {
   intro: [
     'In this policy, "we" means Dhruv Sood, who runs Fixline. It explains what Fixline collects, who receives it, how long it is kept and what you can do about it.',
     'Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and where to report it, and it can draft a report for you. You decide whether to file the report with your city. Fixline never files anything for you.',
-    "This policy covers the Fixline app and its server. It doesn't cover your city's website or app, which have their own policies.",
+    "This policy covers the Fixline app and its server. It doesn't cover the websites and apps where you file a report, which have their own policies.",
   ],
   sections: [
     {
@@ -113,7 +113,7 @@ export const PRIVACY: PolicyDocument = {
             "Expo: for now, Fixline runs inside Expo Go, an app made by Expo. Expo Go loads Fixline's code from a development server that we run. Fixline's own code sends nothing to Expo. Expo's policy covers Expo Go itself.",
           ],
         },
-        "Nothing goes to your city's 311 service unless you file the report yourself. Fixline can open the city's website for you. Once you file, the city's own policy applies.",
+        "Nothing goes to your city's 311 service unless you file the report yourself. Fixline can open the city's or county's page for reporting problems for you. Some of these pages are run by another company. Once you file, the policy of the page you use applies.",
       ],
     },
     DEPLOY_DEPENDENT_MAP_SECTION,
