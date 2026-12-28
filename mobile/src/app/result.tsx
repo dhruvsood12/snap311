@@ -45,6 +45,7 @@ import {
   placeLostTitle,
   reportFailedText,
   reportWrittenText,
+  shownMeters,
   writerOffText,
   writingReportText,
 } from '../a11yText';
@@ -923,7 +924,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const accuracy = input.accuracy ?? null;
   const where = input.address || (location ? placeText(undefined, location) : null);
   const placeLine = where
-    ? `${where}${accuracy ? `, ±${accuracy} m` : ''}, ${SOURCE_LABEL[source]}`
+    ? `${where}${accuracy ? `, ±${shownMeters(accuracy)}` : ''}, ${SOURCE_LABEL[source]}`
     : 'No location';
   const failedAfter = timing.failed ? timing.failed - timing.started : 0;
   const timedOut = timing.timedOut;
@@ -947,7 +948,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   );
 
   const locationStep: Step = location
-    ? { label: `Location: ${SOURCE_LABEL[source]}${accuracy ? `, ±${accuracy} m` : ''}`, state: 'done' }
+    ? { label: `Location: ${SOURCE_LABEL[source]}${accuracy ? `, ±${shownMeters(accuracy)}` : ''}`, state: 'done' }
     : { label: 'Location: typed address, no map point', state: 'done' };
 
   if (classifying || error) {
@@ -970,7 +971,7 @@ function Result({ input }: { input: IdentifyRequest }) {
       },
       placeKnown(null, location)
         ? {
-            label: `Open city reports within ${NEARBY_RADIUS_M} m`,
+            label: `Open city reports within ${shownMeters(NEARBY_RADIUS_M)}`,
             state: location ? after : 'skipped',
             note: location ? undefined : 'no map point',
           }
@@ -1213,7 +1214,7 @@ function Result({ input }: { input: IdentifyRequest }) {
       ? {
           key: 'Location',
           value: LOCATION_SOURCE_NAME[source],
-          detail: accuracy ? `±${accuracy} m` : (input.address ?? ''),
+          detail: accuracy ? `±${shownMeters(accuracy)}` : (input.address ?? ''),
           mark: '✓',
         }
       : { key: 'Location', value: 'Text only', detail: 'no map point', mark: '–' },
@@ -1277,7 +1278,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         <GroupedList style={styles.check}>
           <View style={styles.dupLoading}>
             <ActivityIndicator color={colors.textMuted} />
-            <Text ref={checkingText} style={type.bodyMuted}>Checking open city reports within {NEARBY_RADIUS_M} m…</Text>
+            <Text ref={checkingText} style={type.bodyMuted}>Checking open city reports within {shownMeters(NEARBY_RADIUS_M)}…</Text>
           </View>
         </GroupedList>
       ) : null}
@@ -1292,7 +1293,7 @@ function Result({ input }: { input: IdentifyRequest }) {
               radius={NEARBY_RADIUS_M}
               detail={
                 nearest && newest
-                  ? `${nearby.length >= NEARBY_MAX ? `Closest of the ${NEARBY_MAX} newest` : 'Nearest'} ${Math.round(nearest.distance_m)} m, newest filed ${lastYear ? monthDay(newest.requested_at) : `${days(newest.days_open)} ago, last 30 days`}`
+                  ? `${nearby.length >= NEARBY_MAX ? `Closest of the ${NEARBY_MAX} newest` : 'Nearest'} ${shownMeters(Math.round(nearest.distance_m))}, newest filed ${lastYear ? monthDay(newest.requested_at) : `${days(newest.days_open)} ago, last 30 days`}`
                   : 'Same kind, last 30 days'
               }
               note={lastYear}

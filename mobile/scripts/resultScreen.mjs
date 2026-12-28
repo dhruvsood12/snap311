@@ -13,6 +13,7 @@ const handlers = new Map();
 const fields = new Map();
 export const hardware = [];
 export const alerts = [];
+export const copied = [];
 export const showing = () => alerts.filter((alert) => alert.up);
 const appWatchers = new Set();
 let appState = 'active';
@@ -126,7 +127,7 @@ stubModule('react-native', {
   },
 });
 stubModule('react-native-safe-area-context', { SafeAreaView: (props) => createElement('div', {}, props.children) });
-stubModule('expo-clipboard', { setStringAsync: async () => {} });
+stubModule('expo-clipboard', { setStringAsync: async (text) => copied.push(text) });
 stubModule('expo-file-system', {
   File: class extends Blob {
     constructor(uri) {
@@ -293,7 +294,7 @@ globalThis.fetch = async (url, init = {}) => {
   assert.equal(path, '/report');
   return new Promise((resolve, reject) => {
     init.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
-    reports.push({ label: JSON.parse(init.body).chosen_label, answer: (body, status) => resolve(json(body, status)), fail: () => reject(new TypeError('Network request failed')) });
+    reports.push({ label: JSON.parse(init.body).chosen_label, sent: init.body, answer: (body, status) => resolve(json(body, status)), fail: () => reject(new TypeError('Network request failed')) });
   });
 };
 
@@ -308,7 +309,7 @@ const photo = (key, where = SF) => handOff({ uri: `file:///${key}.jpg`, key, lan
 
 export async function open(t, { where = SF, check = CHECKED, classify = () => json(CLASSIFIED), os = 'ios' } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
-  for (const list of [log, opened, asked, reports, hardware, alerts]) {
+  for (const list of [log, opened, asked, reports, hardware, alerts, copied]) {
     list.length = 0;
   }
   handlers.clear();

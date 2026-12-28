@@ -153,6 +153,8 @@ test('no announcement text uses an em dash or the old product name', () => {
     addressLimitText: [200],
     addressFullText: [200],
     aboutStepLabel: [1, 'Reads your photo.'],
+    saidText: ['Within 75\u00A0m'],
+    shownMeters: [75],
     inScreenOrder: ['Among its top 3.', 'Detail', '91%'],
     mapLoadedText: [[{ count: 2 }]],
     placeLostBody: ['The server returned 500'],
