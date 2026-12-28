@@ -8,11 +8,15 @@ const FIRST_CLASS: readonly { id: CityId; name: string; does: string }[] = [
 
 const MEASURED_ID: CityId = 'sf';
 
+const ELSEWHERE =
+  "The rest of California: Fixline suggests the problem and names the city or county to report it to. It doesn't check for open reports or write a report there. Photo accuracy is not measured there.";
+
 export function coverageRows(liveIds: readonly CityId[]) {
-  return FIRST_CLASS.map((city) => {
+  const cities = FIRST_CLASS.map((city) => {
     const status = liveIds.includes(city.id) ? city.does : 'not available in this version.';
     const accuracy =
       city.id === MEASURED_ID ? 'Photo accuracy is measured in this city.' : 'Photo accuracy is not measured in this city.';
     return `${city.name}: ${status} ${accuracy}`;
   });
+  return [...cities, ELSEWHERE];
 }

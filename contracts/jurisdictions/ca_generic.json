@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "id": "ca_generic",
   "name": "California",
   "kind": "generic",
-  "scope": "Filing links for California cities and counties without their own adapter. A place that is not listed, or has no link, is shown by name only.",
+  "scope": "Filing links for California cities and counties without their own adapter. A place that is not listed, or has no link, is shown by name only. The app opens a link only when the place has takes: someone opened the page on verified_on, and the page itself names at least two kinds of street problem and offers a way to report online. takes says which of four kinds it named (pothole, streetlight, graffiti, dumping), and web is the address it ended on. A link without takes, and any phone number, is shown to nobody.",
   "channels": {
     "web": null,
     "app_ios": null,
@@ -26,11 +26,17 @@
       "kind": "city",
       "fips": null,
       "web": "https://311.sanjoseca.gov/",
-      "phone": "408-535-3500",
+      "phone": null,
       "app": null,
-      "verified_on": "2026-12-17",
-      "verification": "curl_ok",
-      "note": "homepage loaded in browser pane (curl and WebFetch get 403); phone is the homepage tel link, not confirmed as a 311 line"
+      "verified_on": "2026-12-23",
+      "verification": "page_read",
+      "note": null,
+      "takes": [
+        "pothole",
+        "streetlight",
+        "graffiti",
+        "dumping"
+      ]
     },
     {
       "name": "Fresno",
@@ -72,9 +78,14 @@
       "web": "https://www.oaklandca.gov/My-Household/Report-an-Issue-OAK-311",
       "phone": null,
       "app": "OAK311",
-      "verified_on": "2026-12-17",
-      "verification": "read_from_official_page",
-      "note": "page found via WebFetch; no phone on page"
+      "verified_on": "2026-12-23",
+      "verification": "page_read",
+      "note": null,
+      "takes": [
+        "pothole",
+        "graffiti",
+        "dumping"
+      ]
     },
     {
       "name": "Bakersfield",
@@ -191,11 +202,15 @@
       "kind": "city",
       "fips": null,
       "web": "https://www.modestogov.com/1954/Make-a-Request-GoModesto",
-      "phone": "209-577-5200",
+      "phone": null,
       "app": "GoModesto!",
-      "verified_on": "2026-12-17",
-      "verification": "curl_ok",
-      "note": ""
+      "verified_on": "2026-12-23",
+      "verification": "page_read",
+      "note": null,
+      "takes": [
+        "graffiti",
+        "dumping"
+      ]
     },
     {
       "name": "Fontana",
@@ -213,11 +228,17 @@
       "kind": "city",
       "fips": null,
       "web": "https://moval.org/moval247/",
-      "phone": "951-247-8700",
+      "phone": null,
       "app": "Moval 24/7",
-      "verified_on": "2026-12-17",
-      "verification": "curl_ok",
-      "note": "phone listed on the page"
+      "verified_on": "2026-12-23",
+      "verification": "page_read",
+      "note": null,
+      "takes": [
+        "pothole",
+        "streetlight",
+        "graffiti",
+        "dumping"
+      ]
     },
     {
       "name": "Oxnard",
@@ -268,11 +289,17 @@
       "kind": "city",
       "fips": null,
       "web": "https://report.ontarioca.gov/",
-      "phone": "(909) 395-2000",
+      "phone": null,
       "app": null,
-      "verified_on": "2026-12-17",
-      "verification": "curl_ok",
-      "note": "phone is the homepage main number"
+      "verified_on": "2026-12-23",
+      "verification": "page_read",
+      "note": null,
+      "takes": [
+        "pothole",
+        "streetlight",
+        "graffiti",
+        "dumping"
+      ]
     },
     {
       "name": "Santa Rosa",
@@ -300,12 +327,17 @@
       "name": "Rancho Cucamonga",
       "kind": "city",
       "fips": null,
-      "web": "https://www.cityofrc.us/RC2GO",
+      "web": "https://survey123.arcgis.com/share/2761edc4257f415397de4034dd3fd698",
       "phone": null,
       "app": "RC2GO",
-      "verified_on": "2026-12-17",
-      "verification": "curl_ok",
-      "note": "found via WebFetch; no phone on page"
+      "verified_on": "2026-12-23",
+      "verification": "page_read",
+      "note": null,
+      "takes": [
+        "pothole",
+        "graffiti",
+        "dumping"
+      ]
     },
     {
       "name": "Oceanside",
@@ -347,9 +379,15 @@
       "web": "https://www.roseville.ca.gov/myrsvl/index.php",
       "phone": null,
       "app": "myRSVL",
-      "verified_on": "2026-12-17",
-      "verification": "curl_ok",
-      "note": ""
+      "verified_on": "2026-12-23",
+      "verification": "page_read",
+      "note": null,
+      "takes": [
+        "pothole",
+        "streetlight",
+        "graffiti",
+        "dumping"
+      ]
     },
     {
       "name": "Sunnyvale",
@@ -366,12 +404,16 @@
       "name": "Hayward",
       "kind": "city",
       "fips": null,
-      "web": "https://user.govoutreach.com/hayward/support.php?caseType=Problem",
-      "phone": "510-583-4000",
+      "web": "https://app.govoutreach.com/hayward/public/crm/topics",
+      "phone": null,
       "app": "Access Hayward",
-      "verified_on": "2026-12-17",
-      "verification": "curl_ok",
-      "note": "phone is the homepage main number; link is where the official http link redirects"
+      "verified_on": "2026-12-23",
+      "verification": "page_read",
+      "note": null,
+      "takes": [
+        "streetlight",
+        "dumping"
+      ]
     },
     {
       "name": "Salinas",
@@ -391,9 +433,14 @@
       "web": "https://www.coronaca.gov/i-want-to/service-requests",
       "phone": null,
       "app": "SeeClickFix",
-      "verified_on": "2026-12-17",
-      "verification": "curl_ok",
-      "note": ""
+      "verified_on": "2026-12-23",
+      "verification": "page_read",
+      "note": null,
+      "takes": [
+        "streetlight",
+        "graffiti",
+        "dumping"
+      ]
     },
     {
       "name": "Pomona",
@@ -510,11 +557,17 @@
       "kind": "city",
       "fips": null,
       "web": "https://berkeleyca.gov/city-services/report-pay",
-      "phone": "(510) 981-2489",
+      "phone": null,
       "app": null,
-      "verified_on": "2026-12-17",
-      "verification": "curl_ok",
-      "note": "page lists three numbers; 981-2489 chosen as the service number, confirm"
+      "verified_on": "2026-12-23",
+      "verification": "page_read",
+      "note": null,
+      "takes": [
+        "pothole",
+        "streetlight",
+        "graffiti",
+        "dumping"
+      ]
     },
     {
       "name": "Simi Valley",
@@ -908,9 +961,14 @@
       "web": "https://sacdot.saccounty.gov/us/en/roadway-maintenance.html",
       "phone": null,
       "app": null,
-      "verified_on": "2026-12-17",
-      "verification": "curl_ok",
-      "note": null
+      "verified_on": "2026-12-23",
+      "verification": "page_read",
+      "note": "The page has no form of its own. It links to the county's 311 site.",
+      "takes": [
+        "pothole",
+        "streetlight",
+        "graffiti"
+      ]
     },
     {
       "name": "San Benito",
@@ -960,12 +1018,17 @@
       "name": "San Joaquin",
       "kind": "county",
       "fips": "06077",
-      "web": "https://www.sjgov.org/department/pwk/request",
+      "web": "https://sjcdpw.public.311service.com/",
       "phone": null,
       "app": null,
-      "verified_on": "2026-12-17",
-      "verification": "curl_ok",
-      "note": null
+      "verified_on": "2026-12-23",
+      "verification": "page_read",
+      "note": null,
+      "takes": [
+        "pothole",
+        "streetlight",
+        "dumping"
+      ]
     },
     {
       "name": "San Luis Obispo",

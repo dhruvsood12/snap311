@@ -25,18 +25,19 @@ const MARKER = 32;
 
 const DOES = [
   `Reads your photo and names the problem, one of ${CATEGORY_COUNT} categories, with a confidence score. When it isn't sure, it says so and shows its best guesses.`,
-  "Names the agency that usually handles that kind of problem in San Francisco, from the city's own 311 history. In Los Angeles and San Diego, it names the category to pick in the city's own 311 service.",
+  "Names the agency that usually handles that kind of problem in San Francisco, from the city's own 311 history. In Los Angeles and San Diego, it names the category to pick in the city's own 311 service. Elsewhere in California, it names the city or county.",
   "Where the city's data allows, checks for open city reports of the same kind within 75 m, and how long similar problems usually take to fix.",
   "Where Fixline can, Claude writes the report in your language, with an English copy for the city, and flags anything dangerous. Where it can't yet, it says so.",
   `Adds it to the live map if you choose. Pins are colored by kind of work, ${PIN_MARKS.length} groups, each with its own symbol: ${PIN_GROUPS}.`,
 ];
 
 const DOES_NOT = [
-  "It never files for you. Copy the report or the details into your city's 311 service: SF311, MyLA311 or Get It Done.",
+  "It never files for you. Copy the report or the details into your city's 311 service, such as SF311, MyLA311 or Get It Done.",
   'It is not a City service. Agencies decide what gets fixed and when.',
   'It is not for emergencies. Call 911 if someone is in danger.',
   'Routing can be wrong. Every result lists the signals behind it.',
-  "It doesn't save your photo. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI. Your phone's map service, Apple or Google, finds the address. Fixline's server then checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles. In San Diego it searches its own daily copy of the city's Get It Done data, so no location goes to the city for that check. The live map never stores the photo. It keeps the category, agency and location, rounded to about 100 meters, and how the location was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added, how many times people said they saw it too and, if one was found, the name of the area near the location. Fixline doesn't send the address or the report's text to the live map. Reports on the map are hidden after 90 days and deleted within about a day after that.",
+  "It doesn't tell state highways and freeways apart from local streets. Caltrans usually looks after those.",
+  "It doesn't save your photo. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI. Your phone's map service, Apple or Google, finds the address. Fixline's server then checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles. In San Diego it searches its own daily copy of the city's Get It Done data, so no location goes to the city for that check. Elsewhere in California, no city is asked. The live map never stores the photo. It keeps the category, agency and location, rounded to about 100 meters, and how the location was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added, how many times people said they saw it too and, if one was found, the name of the area near the location. Fixline doesn't send the address or the report's text to the live map. Reports on the map are hidden after 90 days and deleted within about a day after that.",
 ];
 
 function Row({ marker, text, muted, first }: { marker: string | null; text: string; muted?: boolean; first?: boolean }) {
@@ -87,7 +88,7 @@ function Measured({ accuracy }: { accuracy: Accuracy }) {
       <StatRow value={percent(accuracy.coverage)} label="Photos it answers on its own." />
       <StatRow value={percent(accuracy.selective_accuracy)} label="Matches the filed category when it answers on its own." />
       <Note
-        text={`Measured once on ${count(accuracy.n_test)} San Francisco 311 photos kept out of training and tuning, ${perClass} of each category. Filed categories are sometimes wrong, so these compare it with what was filed, not with a perfect answer. Read from ${accuracy.source} (${accuracy.model_version}, ${accuracy.run_on}). It hasn't been measured in Los Angeles or San Diego.`}
+        text={`Measured once on ${count(accuracy.n_test)} San Francisco 311 photos kept out of training and tuning, ${perClass} of each category. Filed categories are sometimes wrong, so these compare it with what was filed, not with a perfect answer. Read from ${accuracy.source} (${accuracy.model_version}, ${accuracy.run_on}). Accuracy hasn't been measured outside San Francisco.`}
       />
     </GroupedList>
   );
