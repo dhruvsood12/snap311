@@ -5,10 +5,13 @@ of #369, not a proven one.
 - When the app has shut down, the warm-up's thread is over, also when the stop came in the middle of a city, and no
   further city is asked. The same holds for the thread Los Angeles's warm-up starts for itself.
 - A city that doesn't answer never holds the stop up for longer than WARM_STOP_S, and the log then says so.
-- A second start warms the cities again.
+- A second start warms the cities again. A start waits for no city, and San Diego doesn't wait for Los Angeles.
+- A thread that was left behind writes nothing any more, whatever its city still answers: no log line of any city and
+  no traceback. A thread that logs while Python shuts down is the best-known way to an abort like the one in #369.
 - San Francisco's warm-up asks for no further label after the stop, and its threads are ones that Python doesn't wait
   for at exit. A real API whose DataSF never answers shows it: it used to say "Application shutdown complete" and then
   stay for minutes."""
+import ast
 import importlib.util
 import json
 import logging
@@ -17,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,7 +28,7 @@ from fastapi.testclient import TestClient
 import serve.app as appmod
 import serve.cities
 from serve import citydata, warmup
-from serve.cities import la
+from serve.cities import la, sd, sf
 from serve.tests import api_harness
 from serve.tests.test_api_harness import free_port
 
@@ -85,6 +89,34 @@ def test_a_stop_while_the_boundary_file_loads_asks_no_city(cities, let_go, monke
     over = not loading.thread.is_alive()
     loading.thread.join(WAIT_S)
     assert over and not city.asked.is_set()
+
+
+def test_the_start_does_not_wait_for_the_warm_up(cities, let_go):
+    """A start that waited would come back only once the timer has let the city go."""
+    city, timer = City(let_go), threading.Timer(3, let_go.set)
+    cities(sf=city)
+    timer.start()
+    with TestClient(appmod.app) as client:
+        healthy = client.get("/health").status_code == 200
+        still_waiting = city.asked.wait(WAIT_S) and city.thread.is_alive() and not let_go.is_set()
+        timer.cancel()
+        let_go.set()
+    assert healthy and still_waiting, "the start waited for the warm-up"
+
+
+def test_san_diego_does_not_wait_for_los_angeles(cities, let_go, monkeypatch, la_with_its_threads):
+    """If it did, it would be asked only once the timer has let Los Angeles go."""
+    los_angeles, san_diego, timer = City(let_go), City(), threading.Timer(3, let_go.set)
+    monkeypatch.setattr(la, "_meta_entry", lambda dataset: los_angeles.warm())
+    monkeypatch.setattr(la, "compute_fix_time", lambda label: None)
+    cities(la=la.LAAdapter(), sd=san_diego)
+    timer.start()
+    with TestClient(appmod.app):
+        assert los_angeles.asked.wait(WAIT_S) and san_diego.asked.wait(WAIT_S)
+        waited = let_go.is_set()
+        timer.cancel()
+        let_go.set()
+    assert not waited, "San Diego was asked only after Los Angeles had answered"
 
 
 def test_without_a_stop_every_city_is_warmed_and_each_start_does_it_again(cities, caplog):
@@ -172,6 +204,74 @@ def test_los_angeles_asks_for_no_further_label_after_the_stop_and_its_thread_is_
     first.thread.join(WAIT_S)
     assert over, "Los Angeles's warm-up was still running when the app had shut down"
     assert len(labels) == 1 and first.thread.daemon
+
+
+@pytest.mark.parametrize("city", ["sf", "la", "sd"])
+def test_a_request_that_fails_after_the_stop_writes_no_line(city, cities, let_go, monkeypatch, tmp_path, caplog, capfd,
+                                                            la_with_its_threads):
+    """The city's own code runs, down to the request. That waits until the app has shut down, writes a line, as a
+    refused redirect does, and then fails."""
+    waiting, module = City(let_go), {"sf": citydata, "la": la, "sd": sd}[city]
+
+    def request(*args, **kwargs):
+        waiting.warm()
+        module.log.warning("a line from inside the request")
+        raise ConnectionResetError("the city hung up")
+
+    monkeypatch.setattr(appmod, "WARM_STOP_S", 0.2)
+    monkeypatch.setattr(citydata, "_soql", request)
+    monkeypatch.setattr(la, "_soql", request)
+    monkeypatch.setattr(sd, "_download", request)
+    adapter = {"sf": sf.SFAdapter, "la": la.LAAdapter, "sd": lambda: sd.SDAdapter(cache_dir=tmp_path)}[city]()
+    before = set(threading.enumerate())
+    cities(**{city: adapter})
+    caplog.set_level(logging.DEBUG)
+    caplog.set_level(logging.DEBUG, logger="snap311")
+    with TestClient(appmod.app):
+        assert waiting.asked.wait(WAIT_S)
+    left = [t for t in threading.enumerate() if t not in before and t.is_alive()]
+    said, _ = len(caplog.records), capfd.readouterr()
+    let_go.set()
+    for thread in left:
+        thread.join(WAIT_S)
+    written = capfd.readouterr()
+    assert waiting.thread in left and not waiting.thread.is_alive()
+    assert [r.getMessage() for r in caplog.records[said:]] == []
+    assert written.out + written.err == ""
+
+
+def test_a_part_of_the_warm_up_writes_no_traceback_after_the_stop_and_everything_before_it(monkeypatch, caplog):
+    raised = []
+    monkeypatch.setattr(threading, "excepthook", lambda args: raised.append(args.exc_type))
+
+    def breaks():
+        logging.getLogger("snap311").warning("a line")
+        raise RuntimeError("nobody expected this")
+
+    part = warmup.part(breaks)
+    for stopped, lines, errors in ((False, 1, [RuntimeError]), (True, 1, [RuntimeError])):
+        if stopped:
+            warmup.stop.set()
+        thread = threading.Thread(target=part)
+        thread.start()
+        thread.join(WAIT_S)
+        assert [r.getMessage() for r in caplog.records].count("a line") == lines and raised == errors
+    warmup.part(lambda: None)()
+    logging.getLogger("snap311").warning("a line")
+    assert [r.getMessage() for r in caplog.records].count("a line") == 2, "a thread that isn't part of it fell silent"
+
+
+def test_every_logger_the_warm_up_could_write_to_is_one_that_falls_silent():
+    """A logger is named in the source. One with a new name has to be added to warmup.LOGGERS."""
+    root, names = Path(appmod.__file__).resolve().parent, set()
+    for path in [*root.glob("*.py"), *root.glob("cities/*.py"), *root.glob("geo/*.py")]:
+        module = ".".join(("serve", *path.relative_to(root).with_suffix("").parts))
+        for node in ast.parse(path.read_text(encoding="utf-8")).body:
+            call = getattr(node, "value", None)
+            if isinstance(call, ast.Call) and ast.unparse(call.func) == "logging.getLogger":
+                names.add(module if ast.unparse(call.args[0]) == "__name__" else ast.literal_eval(call.args[0]))
+    assert names == set(warmup.LOGGERS) == {"snap311", "serve.cities.sd"}
+    assert all(warmup._heard in logging.getLogger(name).filters for name in names)
 
 
 def test_san_francisco_saves_every_label_in_order_and_asks_a_few_at_a_time(monkeypatch):

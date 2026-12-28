@@ -844,7 +844,7 @@ class LAAdapter:
 
     def warm(self) -> threading.Thread:
         """Starts warm_cache on a thread of its own, so San Diego doesn't wait for it, and returns the thread."""
-        return _spawn(warm_cache)
+        return _spawn(warmup.part(warm_cache))
 
 
 ADAPTER = LAAdapter()

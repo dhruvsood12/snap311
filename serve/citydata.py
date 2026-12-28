@@ -635,7 +635,7 @@ def warm_cache(labels: list[str] | None = None, workers: int = 4) -> dict[str, A
             except Exception as e:
                 failed[label] = e
 
-    threads = [threading.Thread(target=work, name="sf-warm-up", daemon=True) for _ in range(workers)]
+    threads = [threading.Thread(target=warmup.part(work), name="sf-warm-up", daemon=True) for _ in range(workers)]
     for t in threads:
         t.start()
     for t in threads:

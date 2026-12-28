@@ -339,6 +339,8 @@ LOG_LINE_MAX = 200
 LOG_VALUE_MIN = 6
 LOG_CUTS = ((re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://\S+"), "<address>"),
             (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"), "<address>"),
+            (re.compile(r"(?<![\w:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])"), "<address>"),
+            (re.compile(r"-?\b\d{1,3}\.\d{3,}\b"), "<number>"),
             (re.compile(r"\b(?:[\w-]+\.)+(?:com|org|net|gov|us|cloud|site|dev)\b"), "<address>"),
             (re.compile(r"(?:<\w+>)?/(?:[^\s/\"':;,()<>]+/)+"), ""),
             (re.compile(r"\bsk-[\w-]+|\b(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{24,}\b"), "<cut>"))
@@ -351,8 +353,13 @@ def log_end(path, env) -> str:
     what the network guard refused, and, when the child crashes, a traceback, a library's last words and
     faulthandler's list of threads, whose text nobody can know beforehand. So every line is cut by shape: a value of
     env of at least LOG_VALUE_MIN characters becomes its variable's name, a web address, an IP address and a host name
-    become <address>, a path keeps only its last part, anything that looks like a key becomes <cut>, and a line ends
-    after LOG_LINE_MAX characters."""
+    become <address>, a number with three decimals or more, such as a point on the map, becomes <number>, a path keeps
+    only its last part, anything that looks like a key becomes <cut>, and a line ends after LOG_LINE_MAX characters.
+
+    The cut doesn't catch a street address, a person's name, the last folder of a path (/Users/name), the part of an
+    e-mail address before the @, or a key of only letters or only digits. Nothing private of that kind can be in the
+    harness's own log today: the test asks only for /health, the environment is an allowlist and the access log is
+    off."""
     text = Path(path).read_text(encoding="utf-8", errors="replace")
     values = sorted(((v, k) for k, v in env.items() if len(v) >= LOG_VALUE_MIN), key=lambda pair: -len(pair[0]))
     lines = []

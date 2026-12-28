@@ -7,7 +7,7 @@ new byte, never the time of the whole upload.
 - An upload that keeps moving is read to its end, however long it takes. A client that goes away is not a stall.
 - The limit counts only while the body isn't complete, so neither a report that takes long to write nor a wait for the
   client to go away is a stall. Nor is a server that is busy itself while the bytes are already there.
-- BODY_STALL_S is longer than every time limit in the app, read from its files, so the server never gives up first.
+- BODY_STALL_S is longer than every time limit in the app, read from its files, so an app that is open gives up first.
 
 No test waits for real. ClockLoop is an event loop whose clock stands still while there is something to do, and then
 jumps to the next timer. The last tests run a real uvicorn and a real socket on it."""

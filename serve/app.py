@@ -301,6 +301,7 @@ def _report_request_problem(body):
 
 load_env()
 logfilter.attach()
+warmup.attach()
 app = FastAPI(title="Snap311 API", openapi_url="/openapi.json" if os.environ.get("API_DOCS") == "1" else None)
 
 
@@ -355,9 +356,10 @@ class BodySizeLimit:
 
     The stall limit is about people on bad connections, who may be sending a photo of something dangerous. It is the
     time without any new byte, so an upload that keeps moving is never cut, however long it takes. It is longer than
-    every time limit in the app (45 s for a report is the longest, mobile/src/api/http.ts), so the app has given up by
-    itself before the server does. And it counts only until the body is complete: a report that takes long to write,
-    or a wait for the client to go away, goes through the same receive() and is no stall."""
+    every time limit in the app (45 s for a report is the longest, mobile/src/api/http.ts), so an app that is open has
+    given up by itself before the server does; one in the background can still meet the 408. And it counts only until
+    the body is complete: a report that takes long to write, or a wait for the client to go away, goes through the same
+    receive() and is no stall."""
 
     def __init__(self, app, limit=MAX_BODY_BYTES, stall=BODY_STALL_S):
         self.app = app
@@ -635,8 +637,7 @@ def _warm_city_cache():
             continue
         try:
             started.append(adapter.warm())
-            if not stop.is_set():
-                log.info("%s city cache warmed", pack_id)
+            log.info("%s city cache warmed", pack_id)
         except Exception as e:
             log.warning("%s city cache warm-up skipped: %s", pack_id, logfilter.error_classes(e))
     for thread in started:
@@ -655,7 +656,7 @@ def _startup():
         log.warning(STUB_LINE)
     log.warning("%s", mapwrite.area_cities_line())
     warmup.stop = threading.Event()
-    _warm_up = threading.Thread(target=_warm_city_cache, name="city-warm-up", daemon=True)
+    _warm_up = threading.Thread(target=warmup.part(_warm_city_cache), name="city-warm-up", daemon=True)
     _warm_up.start()
 
 
@@ -664,7 +665,10 @@ def _shutdown():
     """Ends the warm-up, so that it isn't still running and logging while Python shuts down. That is the likely cause of
     issue #369, not a proven one. The stop never waits for a slow city: after WARM_STOP_S the warm-up is left behind,
     with a line in the log. WARM_STOP_S is long enough for the boundary file, which nothing can interrupt and which
-    took 1.1 s to load on the Mac."""
+    took 1.1 s to load on the Mac.
+
+    So if a city doesn't answer, threads are left behind after WARM_STOP_S, and with them the abort stays possible. They
+    write nothing any more (serve/warmup.py), because writing while Python shuts down is the best-known way to it."""
     warmup.stop.set()
     if _warm_up is None:
         return
