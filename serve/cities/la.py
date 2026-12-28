@@ -10,6 +10,10 @@ alone. An open case found there is shown. An empty answer is unchecked, never no
 be missing from it. From Jan 31 the open check asks nothing and is unchecked. The app tells this state by
 data_as_of, which is then in last year, while requested_at plus days_open is the server's clock.
 
+Put the new id into the pack only once that dataset's newest record is less than STALE_DATA_DAYS old. From then on
+last year's dataset no longer answers alone, so an empty or older new one turns every open check off, and last year's
+open cases disappear.
+
 Open check: a lat/lng box on the geolocation columns (the point column is empty, so never within_circle), then
 haversine within RADIUS_M, last NEARBY_DAYS days, the pack's open statuses. "Reported" counts as open only while
 closeddate is null: the city sets closeddate on a case it refers on. It reads this year's dataset, and also
