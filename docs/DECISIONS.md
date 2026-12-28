@@ -696,13 +696,13 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **What the words mean here:** a warning is one dangerous answer that arrives after the person has left that report's page. The alert is the phone's own window with *Close* and *Call 911*. An answer is a press that counts. A held press isn't one: the alert only comes again.
   - **Two sentences stand above everything:**
     1. No warning is lost: each one stays open until somebody has answered an alert that stood for it.
-    2. Somebody who wants to call is never held back, except while a keyboard is up. A test says so in its name.
+    2. Somebody who wants to call is never held back, except once, in the first 2.1 seconds after an alert has shown them a warning for the first time while a keyboard was up. The time is set when the alert shows the warning; a keyboard that goes away doesn't end it. A test says so in its name.
   - **Answers:**
     - An answer counts only for the warnings that its alert stood for when it came up. A warning that comes later gets its own alert after the answer. It doesn't matter how long before the press it arrived, because the app can't tell that apart.
     - Several warnings that are still open after an answer share one alert.
     - A press on an older alert that was left over answers only what that alert stood for.
     - An alert that goes away without an answer comes back.
-    - *Call 911* makes the call on every alert. The one exception is the first early press while somebody types.
+    - *Call 911* makes the call on every alert. The one exception is the press that sentence 2 holds. The app asks the phone for the call before it does anything that could fail, so nothing in it can stop the call.
   - **What is held for 2.1 seconds:**
     - **While somebody types,** *Close* and the first *Call 911*, on an alert that shows a warning for the first time. That also goes for a warning that came while the app was away, if the cursor is still in a field on return, because a key could otherwise start a call.
     - **Otherwise only *Close*:** on an alert that shows a warning for the first time within 2.1 seconds after a press, and on an alert that follows a call, whether the call failed or not.
@@ -723,14 +723,14 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
     - **Android:** if an alert was dropped before anybody saw it (screen rebuilt, or another alert of the app in its place), an early *Call 911* on the next one answers a warning that was new to the person. They are calling 911 at that moment.
     - **Android:** a warning lands in the instant somebody leaves the app while typing, and its alert is dropped unseen. When it comes up on return more than 2.1 seconds later, it isn't held for typing. A key can then open the phone app with 911 in it, or close the warning unread. v2.0.1 has that too.
     - **Android:** *Call 911* in the instant the screen is rebuilt looks like coming back from the call. The next alert comes up, and the second tap of the same finger can ask for the dialler again.
-    - **Android:** coming back to the app, *Close* on the old alert and a new warning landing, all in the same instant, plus a double tap: the second tap closes the new alert.
+    - **Android:** a new warning lands while the person is away, at any time. They come back, and a double tap falls into the very moment of coming back: the first tap closes the old alert, the second one the new alert.
     - **iPhone:** if a first call reports only after more than ten seconds that it couldn't start, and the person has just asked for a second one, the alert for the first warning can come up before the second call shows. The alert doesn't stop that call, and it has *Call 911* on it too.
-    - **iPhone:** an alert asked for in the instant the app goes to the background gets no place on the screen, and the app hears nothing of it (#359). v2.0.1 has that too.
+    - **iPhone:** an alert asked for in the instant the app goes to the background gets no place on the screen, and the app hears nothing of it. Every later warning stays silent too, until the app is started again. v2.0.1 and v2.0.2 have that as well. It's #359, which comes directly after this change.
     - A short trip to the background while the phone is still opening the call can't be told from the call itself.
     - If the app is closed for good, everything that waits is gone, as before.
   - **Not part of it:** calls from the red card on Result and from the link *In danger? Call 911*. The late alert doesn't hear of them (#383).
-  - **Evidence:** `mobile/scripts/latewarning.test.mjs` has 309 tests, counting the steps inside a test. 152 of them fail on the code before the change (`65cbab1`). Ten of them go through every order of four or five steps and hold each moment against this rule. The whole mobile suite passed at `309ae33`: 1,564 tests, none skipped.
-  - **What the model found in that code, on December 28, 2026:** no fault in 46 situations with one or two warnings, all searched to the end, and none in 5 bigger ones. Three more big ones were stopped after 1,500,000 states. They had shown no fault by then, but that proves nothing. The model also shows what ten seconds can't do: if a phone opens the call only after 12 seconds, the next alert can come up before it. The model isn't in the repo.
+  - **Evidence:** `mobile/scripts/latewarning.test.mjs` has 333 tests, counting the steps inside a test. 162 of them fail on the code before the change (`65cbab1`). Ten of them go through every order of four or five steps and hold each moment against this rule. The whole mobile suite passed on December 28, 2026: 1,588 tests, none skipped.
+  - **What the model found, on the same day:** no fault in 46 situations with one or two warnings, all searched to the end. The bigger ones were tried on the code of `309ae33`: none in 5 of them, and three more were stopped after 1,500,000 states. They had shown no fault by then, but that proves nothing. Since then only the order inside the two buttons has changed, so that the call goes out first. The model also shows what ten seconds can't do: if a phone opens the call only after 12 seconds, the next alert can come up before it. The model isn't in the repo.
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.

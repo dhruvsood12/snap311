@@ -4,7 +4,7 @@ import test from 'node:test';
 import { appModule, freshModule, stubModule } from './appModules.mjs';
 import { liveApp, shownText } from './renderApp.mjs';
 import { clock, passTime as pass } from './phoneClock.mjs';
-import { alerts, asked, closeAlerts, dialWith, drawAlerts, example, falseActiveWhen, keyboard, log, looks, open, opened, pausePhone, phoneIs, pressAlert, rebuildScreen, reports, rest, setKeyboard, settle, showing, takeDown, tellApp, turnApp, type, watching } from './resultScreen.mjs';
+import { alerts, asked, breakAppState, closeAlerts, dialWith, drawAlerts, example, falseActiveWhen, keyboard, log, looks, open, opened, pausePhone, phoneIs, pressAlert, rebuildScreen, reports, rest, setKeyboard, settle, showing, takeDown, tellApp, turnApp, type, watching } from './resultScreen.mjs';
 
 const HERE = { lat: 37.7614, lng: -122.4313, address: '200 Main St', accuracy: 12, source: 'gps' };
 stubModule('../../location', { ...(await appModule('location.ts')), photoLocation: async () => null, locateHere: async () => HERE });
@@ -34,6 +34,7 @@ const CALL = 'Call 911';
 const HOLD = 2100;
 const SECONDS = `${HOLD / 1000} seconds`;
 const WAIT = 10000;
+const AWAY = { ios: ['inactive', 'background'], android: ['background'] };
 const noCall = () => Promise.reject(new Error('Unable to open URL: tel:911'));
 
 async function writing(t, os = 'ios') {
@@ -893,8 +894,6 @@ for (const os of ['ios', 'android']) {
 }
 
 for (const os of ['ios', 'android']) {
-  const AWAY = os === 'ios' ? ['inactive', 'background'] : ['background'];
-
   test(`${os}, a warning comes while someone types: it is up at once, and Close counts only when the newest warning on it has been up for ${SECONDS}, so a finger that types on cannot close one unread`, async (t) => {
     const warnAway = await phone(t, os);
     warnAway();
@@ -1077,7 +1076,7 @@ for (const os of ['ios', 'android']) {
     called('called');
   });
 
-  for (const state of AWAY) {
+  for (const state of AWAY[os]) {
     for (const [name, field] of [['the cursor still in a field', { cursor: true }], ['the keyboard up again', TYPING]]) {
       test(`${os}, the app is ${state} when the warning comes, with ${name} on return: Close and the first Call 911 are held, because no key may start a call`, async (t) => {
         const warnAway = await phone(t, os, field);
@@ -1704,7 +1703,7 @@ const CALLING_ON_ANDROID = {
 };
 
 for (const os of ['ios', 'android']) {
-  test(`${os}, somebody who wants to call is never held back, except while a keyboard is up: Call 911 calls at the first press, in the first moment of every alert (#379, points 2, 7 and 9)`, async (t) => {
+  test(`${os}, somebody who wants to call is never held back, except once, in the first ${SECONDS} after an alert has shown them a warning for the first time while a keyboard was up: otherwise Call 911 calls at the first press, in the first moment of every alert (#379, points 2, 7 and 9)`, async (t) => {
     for (const [name, arrange] of Object.entries({ ...CALLING, ...(os === 'android' ? CALLING_ON_ANDROID : {}) })) {
       await t.test(name, async (one) => {
         const warnAway = await phone(one, os, NOBODY);
@@ -1715,6 +1714,100 @@ for (const os of ['ios', 'android']) {
       });
     }
   });
+
+  for (const ms of [0, 700, HOLD - 1, HOLD]) {
+    test(`${os}, a keyboard was up when the alert came, and it goes away behind the alert: the first Call 911 after ${ms} ms ${ms < HOLD ? 'is held all the same, and the second one calls' : 'calls'} (#379, sentence 2)`, async (t) => {
+      const warnAway = await phone(t, os);
+      warnAway();
+      setKeyboard();
+      pass(ms);
+      if (ms < HOLD) {
+        tap(CALL);
+        held(2, 'the time was set when the alert came up');
+      }
+      tap(CALL);
+      assert.deepEqual(opened, ['tel:911']);
+      called('called');
+    });
+  }
+
+  for (const [button, promise] of [
+    [CLOSE, `Close is held on it for ${SECONDS}`],
+    [CALL, 'Call 911 is not held on it again'],
+  ]) {
+    test(`${os}, somebody types, an early Call 911 is held, and they leave; a second warning lands, and they come back later with the cursor in the field: ${promise} (#379, points 8 and 12)`, async (t) => {
+      const warnAway = await phone(t, os);
+      warnAway();
+      const heard = finger(CALL);
+      if (os === 'android') {
+        heard();
+      }
+      AWAY[os].forEach(turnApp);
+      if (os === 'ios') {
+        heard();
+      }
+      warnAway();
+      pass(60000);
+      setKeyboard({ cursor: true });
+      turnApp('active');
+      const { length } = alerts;
+      held(length, 'both warnings are on it, and the second one is new');
+      if (button === CALL) {
+        tap(CALL);
+        assert.deepEqual(opened, ['tel:911'], 'once is enough');
+        return;
+      }
+      tap(CLOSE);
+      held(length + 1, 'a key could have closed the second one unread');
+      pass(HOLD - 1);
+      tap(CLOSE);
+      held(length + 2, `${HOLD - 1} ms after it came up`);
+      pass(1);
+      tap(CLOSE);
+      gone(`${SECONDS} after it came up`);
+    });
+  }
+
+  for (const [behind, waiting] of [['', 0], [', with a second warning waiting behind the alert', 1]]) {
+    test(`${os}, watching the app fails while Call 911 is pressed${behind}: tel:911 is asked for all the same, exactly once, because the call goes out first (#379, sentence 2)`, async (t) => {
+      const warnAway = await phone(t, os, NOBODY);
+      for (let i = 0; i <= waiting; i += 1) {
+        warnAway();
+      }
+      breakAppState();
+      assert.throws(() => tap(CALL), /AppState is broken/);
+      assert.deepEqual(opened, ['tel:911']);
+      breakAppState(false);
+      leaveAndReturn();
+      assert.deepEqual([alerts.length, showing().length], [1 + waiting, waiting], 'and a warning that waited is not lost');
+      assert.deepEqual(opened, ['tel:911'], 'still once');
+    });
+
+    for (const [name, then] of [
+      ['on the next return', () => leaveAndReturn()],
+      ['with the next warning', (warnAway) => warnAway()],
+    ]) {
+      test(`${os}, asking for the call throws at once instead of failing later${behind}: no call went out, so the warning is still open and comes back ${name}, and a later one is not silent (#379, sentence 1)`, async (t) => {
+        const warnAway = await phone(t, os, NOBODY);
+        for (let i = 0; i <= waiting; i += 1) {
+          warnAway();
+        }
+        dialWith(() => {
+          throw new Error('No phone module');
+        });
+        assert.throws(() => tap(CALL), /No phone module/);
+        dialWith(async () => true);
+        assert.deepEqual([alerts.length, showing().length], [1, 0]);
+        pass(60000);
+        then(warnAway);
+        assertAlert(2, 'nobody has answered it');
+        tap(CLOSE);
+        gone('one answer for everything that was open');
+        warnAway();
+        assertAlert(3, 'a later warning');
+      });
+    }
+  }
 
   test(`${os}, a second warning waits behind the first, and somebody is typing when its alert comes up: Close and the first Call 911 are held on it, the second one calls (#379, point 8)`, async (t) => {
     const warnAway = await phone(t, os, NOBODY);

@@ -18,6 +18,7 @@ export const showing = () => alerts.filter((alert) => alert.up);
 const appWatchers = new Set();
 let appState = 'active';
 let looked = 0;
+let broken = false;
 let planned = null;
 let paused = false;
 export const keyboard = { visible: false, cursor: false, broken: null, asked: 0 };
@@ -102,9 +103,11 @@ stubModule('react-native', {
   AppState: {
     get currentState() {
       looked += 1;
+      checkAppState();
       return appState;
     },
     addEventListener: (name, watcher) => {
+      checkAppState();
       assert.equal(name, 'change');
       const entry = { watcher };
       appWatchers.add(entry);
@@ -230,6 +233,7 @@ export async function closeAlerts() {
  * and is back, so a call is over. What is still up is read and closed, and a minute passes.
  */
 export async function rest() {
+  breakAppState(false);
   setKeyboard();
   dialWith(async () => true);
   turnApp('background');
@@ -239,6 +243,17 @@ export async function rest() {
 }
 
 const isAndroid = () => globalThis.__appStubs['react-native'].Platform.OS === 'android';
+
+function checkAppState() {
+  if (broken) {
+    throw new Error('AppState is broken');
+  }
+}
+
+/** Every look at AppState throws from now on, and so does every try to watch it, until it is mended. */
+export function breakAppState(on = true) {
+  broken = on;
+}
 
 export function pausePhone() {
   paused = true;

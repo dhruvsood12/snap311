@@ -4,13 +4,16 @@
  *
  * Two sentences stand above everything here:
  * 1. No warning is lost: each one stays open until somebody has answered an alert that stood for it.
- * 2. Somebody who wants to call is never held back, except while a keyboard is up.
+ * 2. Somebody who wants to call is never held back, except once, in the first 2.1 seconds after an alert has shown them
+ *    a warning for the first time while a keyboard was up. The time is set when the alert shows the warning; a keyboard
+ *    that goes away doesn't end it.
  *
  * What follows from them:
  * - An answer, on Close or on Call 911, counts only for the warnings its alert stood for. A warning that lands later gets
  *   an alert of its own after the answer. An alert that goes away without an answer comes back.
- * - Call 911 makes the call on every alert. Only while somebody types does the first early press just ask again, because
- *   a key could have done it, and that happens at most once from one answer to the next.
+ * - Call 911 makes the call on every alert, and the call goes out before anything that could fail, so that nothing here
+ *   can stop it. The one press that is held only asks again, because a key could have done it. That happens at most once
+ *   from one answer to the next.
  * - An early Close asks again, so that a finger that was typing or the second tap of a double tap can't close a warning
  *   unread.
  * - While Close is held, Call 911 answers only what an alert has shown before. A warning that is new on the alert comes
@@ -90,7 +93,6 @@ function show() {
     if (latest === mine) {
       latest = [];
     }
-    next();
   };
   const { title, text } = mine.some((warning) => warning.plain) ? WORDS : LATER_WORDS;
   Alert.alert(
@@ -102,10 +104,11 @@ function show() {
         style: 'cancel',
         onPress: () => {
           pressedAt = performance.now();
+          gone();
           if (pressedAt >= closeFrom && stillOpen(mine)) {
             answer(mine);
           }
-          gone();
+          next();
         },
       },
       {
@@ -113,18 +116,19 @@ function show() {
         isPreferred: true,
         onPress: () => {
           pressedAt = performance.now();
+          gone();
           if (pressedAt < callFrom) {
             callFrom = 0;
             callHeld = true;
-            gone();
+            next();
             return;
           }
+          const calling = Linking.openURL('tel:911');
           answer(pressedAt < closeFrom ? seen : mine);
           call = 'opening';
-          gone();
           listen();
           follow();
-          Linking.openURL('tel:911').catch(() => {
+          calling.catch(() => {
             for (const warning of mine) {
               warning.plain = true;
             }
@@ -135,7 +139,13 @@ function show() {
         },
       },
     ],
-    { cancelable: false, onDismiss: gone },
+    {
+      cancelable: false,
+      onDismiss: () => {
+        gone();
+        next();
+      },
+    },
   );
 }
 

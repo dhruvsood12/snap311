@@ -382,12 +382,12 @@ What is on its way into the release after v2.0.2. It has no number and no date y
 
 **The late 911 alert: a second warning is no longer lost behind the first** (#379, and with it #360). That's the phone's own alert, which comes when Claude flags a danger after you've left that report's page. The [rule](DECISIONS.md#2026-12-28) says what it does and why.
 - **A second warning gets its own alert.** If you have two reports on the way and Claude flags both, the second alert comes after you've answered the first. In v2.0.2 and v2.0.1 the second warning can be lost. For now both alerts have the same words, so the second can look like the first one again. If anyone is in danger, call 911.
-- ***Call 911* always makes the call at the first press,** except while a keyboard is up or the cursor is in a field. Then the first press in the first 2.1 seconds only brings the alert back, as in v2.0.2. That now also goes for a warning that came while the app was away, if the cursor is still in a field when you come back.
+- **Somebody who wants to call is never held back, except once, in the first 2.1 seconds after an alert has shown them a warning for the first time while a keyboard was up.** The time is set when the alert shows the warning; a keyboard that goes away doesn't end it. That one press on *Call 911* only brings the alert back, as in v2.0.2, and the next one calls. A cursor in a field counts as a keyboard. What's new: it also goes for a warning that came while the app was away, if the cursor is still in a field when you come back.
 - ***Close* waits 2.1 seconds more often,** so that a double tap can't close a warning you haven't read: on an alert that comes right after a press with a new warning, and on one that follows a call, also a call that couldn't start.
 - **After *Call 911* nothing gets in the way of the call.** The next alert comes when you're back in the app, or once the app has stayed in front for 10 seconds. If the call couldn't start, one comes at once, as before.
 - **A press on an alert that was left over doesn't bring up one more** on Android (#360).
 - **What it costs:** you can see two alerts about the same thing, and the same warning can come up twice if you press *Call 911* on it within 2.1 seconds. The rest is in [STATUS](STATUS.md#known-limitations), with the rare cases that are left.
-- **A warning can still be missed** as before, if Fixline is closed or in the background when Claude answers (#317), in one rare case on the iPhone (#359) and after a few rare faults on the server (#339).
+- **A warning can still be missed** as before, if Fixline is closed or in the background when Claude answers (#317), in one rare case on the iPhone, after which every later warning stays silent too until the app is started again (#359), and after a few rare faults on the server (#339).
 
 **What has been checked:** the app's tests and a model of both phones. No phone and no simulator has shown any of it yet.
 
