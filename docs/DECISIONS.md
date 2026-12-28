@@ -688,6 +688,9 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **What is still open:** the cap bounds one upload at about half a GB, on top of the model. The security review measured up to 523 MB for the same WebP with the model's own copy counted. Decoding in turn also means a big upload holds the model's lock for up to about half a second, so 30 of them from one caller could make everyone else wait 10 to 15 s: that is the review's estimate, not a measurement. Nothing was measured on a server smaller than this Mac, or on Linux. A 9.5 MB PNG made of tiny text chunks takes about a second to open, which the security review measured and this change doesn't address.
   - **No model choice changed.** An image inside both caps reaches the model exactly as before, and nothing here read the test set.
   - **Evidence:** `serve/tests/test_image_pixels.py`, whose tests failed before each change, and the PR's description for the commands and their output.
+- **APPROVED (2026-12-28): v2.0.2, with what had merged after v2.0.1.** The question was whether to release it. Dhruv typed the answer in the side chat at 14:35:35 UTC: "yes make the v2.0.2 release". The head session and the coordinator read it in the transcript.
+  - **What goes in:** v2.0.1 (`ddb6d0e`), the rest of California (#375, `07cab6f`) and the size limit for photos (#377, `eaac827`). One commit on top sets the version number and updates the pages.
+  - **What doesn't:** none of January's branches. #339 (a 911 warning that is lost in a few rare faults on the server), #240 (the Los Angeles check from January 1, 2027) and the others wait for January. So v2.0.2 has both of these limits, as v2.0.1 does.
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
