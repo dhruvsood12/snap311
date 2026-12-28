@@ -431,6 +431,15 @@ def test_a_second_flag_is_an_error_for_every_answer(no_card, place, flags):
 
 
 @pytest.mark.parametrize("place", BOTH)
+def test_any_other_field_that_is_there_twice_goes_as_before(ask, place):
+    """The last one counts, as pydantic has it, for a valid report and for a rescued one. Only a second flag is an error."""
+    for over in ({}, {"agency": HALF}):
+        reply = said(title="Another title", category="graffiti", **over)[:-1] + f', "title": "{GOOD["title"]}", "category": "streetlight"}}'
+        status, answer = ask(place, reply)
+        assert an_emergency(status, answer) == written() and answer["category"] == "streetlight"
+
+
+@pytest.mark.parametrize("place", BOTH)
 def test_the_log_says_that_two_flags_cost_the_answer(ask, place, caplog):
     """Whoever runs the server has to find it there: a sign can take a real warning away like this."""
     assert ask(place, said()[:-1] + f", {SIGN}}}") == (503, UNAVAILABLE)
