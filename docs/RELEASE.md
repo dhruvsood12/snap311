@@ -354,9 +354,10 @@ v2.0.2 is v2.0.1 (`ddb6d0e`) with two more pull requests, both merged on Decembe
   - more than 25 megapixels: a 413, `image has more than 25 megapixels`;
   - a long side more than 20 times the short side: a 400, `image's long side is more than 20 times its short side`.
 - **The real model decodes one upload at a time.** `CLASSIFIER=stub` refuses the same images.
-- **The app isn't affected.** It shrinks every photo to at most 1280 pixels on its long side first. A script that sends camera files of more than 25 megapixels has to shrink them.
+- **Camera photos aren't affected.** The app shrinks every photo to at most 1280 pixels on its long side first. A picture from the library that is more than 20 times as long as it is wide is refused. A script that sends camera files of more than 25 megapixels has to shrink them.
 - **The boundary file is needed for every place outside San Francisco,** as it was for Los Angeles and San Diego. Without it, `/context` can't name a place outside the three cities, and there the app says "Couldn't find the city or county". Run `scripts/fetch_boundaries.sh` once ([serve/README.md](../serve/README.md)).
 - **`/context` sends a link outside the three cities only for those 12 places,** and never a phone number or an app there (#313).
+- **Update the server together with the app.** v2.0.1's server doesn't send which kinds of problem a place's page names, and the app needs that to show the button. So with an older server, places outside the three cities get no button to their page.
 
 **What was checked:**
 1. **Result on both phones, on December 28, 2026,** in Oakland, Fresno and San Francisco: right in the iPhone 17 Pro Simulator, from 12:02 to 12:19 UTC, and on an Android emulator, from 13:40 to 13:45 UTC. These were test copies that can't call anyone, and a stand-in answered for the server. [STATUS](STATUS.md#now-dec-23-2026), under "Now", says which commit was seen and what the stand-in made up.
