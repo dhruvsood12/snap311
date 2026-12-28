@@ -247,6 +247,40 @@ test('a fault card head wraps its action under the label at large text (1.4.10, 
   assert.doesNotMatch(text, /styles\.code\b/);
 });
 
+test('a fault card heading wraps beside its icon when it has to, and the icon keeps its size, on the red 911 card too (1.4.10, 1.4.4)', async () => {
+  const { liveApp } = await import('./renderApp.mjs');
+  const flat = (style) => (Array.isArray(style) ? Object.assign({}, ...style.map(flat)) : style || {});
+  const PAGE_PADDING = 16;
+  for (const { kicker, icon, oneLineAt26pt, narrow, wide, ...props } of [
+    { kicker: 'Duplicate check incomplete', compact: true, icon: 16, oneLineAt26pt: 326.5, narrow: 402, wide: 411 },
+    { kicker: 'Duplicate check incomplete', compact: true, icon: 16, oneLineAt26pt: 326.5, narrow: 390, wide: 430 },
+    { kicker: 'Possible emergency', title: 'This looks dangerous. Call 911.', titleLabel: 'Possible emergency. Call 911.', icon: 18, oneLineAt26pt: 237, narrow: 320, wide: 360 },
+  ]) {
+    const app = await liveApp('components/ResultParts.tsx', 'FaultCard', { kicker, body: 'Body.', ...props });
+    const hosts = app.parts().filter((part) => part.host);
+    const heading = hosts.find((part) => part.props.children === kicker);
+    const around = hosts.filter((part) => heading.id.startsWith(`${part.id}/`)).map((part) => flat(part.props.style));
+    const card = around[0];
+    const row = around.at(-1);
+    const glyph = hosts.find((part) => part.props.width === icon && part.props.viewBox);
+    assert.ok(glyph, `${kicker}: the icon is ${icon} wide`);
+    assert.equal(flat(glyph.props.style).flexShrink ?? 0, 0, `${kicker}: the icon keeps its size`);
+    assert.equal(row.flexDirection, 'row', `${kicker}: the icon and the heading share a row`);
+    const shrink = flat(heading.props.style).flexShrink ?? 0;
+    const width = (screen) => {
+      const inner = screen - 2 * (PAGE_PADDING + card.borderWidth + card.padding);
+      const offered = Math.min(oneLineAt26pt, inner);
+      const over = Math.max(0, icon + row.gap + offered - inner);
+      return { room: inner - icon - row.gap, heading: offered - (shrink ? over : 0) };
+    };
+    const tight = width(narrow);
+    assert.ok(tight.heading < oneLineAt26pt, `${kicker}: on ${narrow} pt it has to wrap`);
+    assert.ok(tight.heading <= tight.room, `${kicker}: on ${narrow} pt the heading is ${tight.heading} pt wide and has ${tight.room}`);
+    assert.equal(width(wide).heading, oneLineAt26pt, `${kicker}: on ${wide} pt it stays on one line`);
+    app.unmount();
+  }
+});
+
 test('only a card whose title is named with the whole warning hides its kicker; every other fault card keeps it as text to read (#305)', async () => {
   const { renderApp } = await import('./renderApp.mjs');
   const kicker = async (props) => {

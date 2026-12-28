@@ -416,7 +416,7 @@ export function FaultCard({
           importantForAccessibility={titleLabel ? 'no-hide-descendants' : 'auto'}
         >
           <Icon name="alert" size={compact ? 16 : 18} color={colors.danger} />
-          <Label color={colors.danger}>{kicker}</Label>
+          <Label color={colors.danger} style={styles.faultHeading}>{kicker}</Label>
         </View>
         {action ? <TextLink linkRef={actionRef} label={action.label} onPress={action.onPress} /> : null}
       </View>
@@ -590,6 +590,7 @@ const useStyles = themed(({ colors, type, shadow }) =>
       rowGap: 4,
     },
     faultCode: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+    faultHeading: { flexShrink: 1 },
     ack: {
       minHeight: 48,
       flexDirection: 'row',
