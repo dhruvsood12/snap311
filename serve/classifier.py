@@ -23,6 +23,7 @@ BY_LABEL = {c["label"]: c for c in CATEGORIES}
 UNCALIBRATED_THRESHOLD = 0.5  # used only until B's calibration fills abstain_threshold
 UPLOAD_FORMATS = ("JPEG", "PNG", "WEBP")
 MAX_IMAGE_PIXELS = 25_000_000
+MAX_ASPECT_RATIO = 20
 
 
 class BadImage(ValueError):
@@ -35,10 +36,16 @@ class TooManyPixels(BadImage):
     decoded: a file of a few hundred KB can declare an image that takes hundreds of MB to decode."""
 
 
+class TooElongated(BadImage):
+    """The upload's long side is more than MAX_ASPECT_RATIO times its short side. The model's resize scales the short
+    side up to its input size, so a 65500 x 1 image of a few KB would become one of 25 million by 384 pixels."""
+
+
 def _open(image_bytes):
     """The upload, opened from its header only, for both classifiers. Raises BadImage for anything that is not a JPEG,
-    PNG or WebP image, and TooManyPixels when the header declares more than MAX_IMAGE_PIXELS pixels, so the caller
-    decodes only an image whose size is already known to be allowed."""
+    PNG or WebP image, TooManyPixels when the header declares more than MAX_IMAGE_PIXELS pixels and TooElongated when
+    its sides are more than MAX_ASPECT_RATIO to 1, so the caller decodes only an image whose size and shape are
+    already known to be allowed."""
     try:
         img = Image.open(io.BytesIO(image_bytes), formats=UPLOAD_FORMATS)
     except Image.DecompressionBombError as e:
@@ -47,6 +54,8 @@ def _open(image_bytes):
         raise BadImage(str(e)) from e
     if img.width * img.height > MAX_IMAGE_PIXELS:
         raise TooManyPixels(f"{img.width} x {img.height} pixels is over the cap of {MAX_IMAGE_PIXELS}")
+    if max(img.size) > MAX_ASPECT_RATIO * min(img.size):
+        raise TooElongated(f"{img.width} x {img.height} is more than {MAX_ASPECT_RATIO} to 1")
     return img
 
 
@@ -91,11 +100,11 @@ class ModelClassifier:
     def classify(self, image_bytes, latlng=None):
         t0 = time.perf_counter()
         img = _open(image_bytes)
-        try:
-            img = img.convert("RGB")
-        except Exception as e:
-            raise BadImage(str(e)) from e
         with self._lock:
+            try:
+                img = img.convert("RGB")
+            except Exception as e:
+                raise BadImage(str(e)) from e
             probs = self.predictor.probs([img], latlng=[latlng] if latlng else None)[0]
         _, threshold = self.predictor.calibration(with_location=latlng is not None)
         return _response(probs, threshold or UNCALIBRATED_THRESHOLD, self.model_version,
