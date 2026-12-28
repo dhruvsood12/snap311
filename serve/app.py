@@ -9,6 +9,7 @@ GET  /health                                                     -> health.respo
 B's modules are imported on first use, so the stub API runs before they exist.
 Never files anything to SF 311.
 """
+import asyncio
 import ipaddress
 import json
 import logging
@@ -68,6 +69,8 @@ V1_SF_MARIN_HEADLANDS = (37.812, -122.44)
 REPORT_IMAGE_B64_MAX = 7_000_000
 REPORT_FIELDS_MAX = 8_000
 MAX_BODY_BYTES = 11 * 1024 * 1024
+BODY_STALL_S = 60.0
+BODY_LAST_LOOK_S = 1.0
 CLIENTS_MAX = 4096
 IP_TEXT_MAX = 45
 IDLE_SWEEP_EVERY_S = 10.0
@@ -305,6 +308,16 @@ class _BodyTooLarge(Exception):
     pass
 
 
+class _BodyStalled(Exception):
+    pass
+
+
+_BODY_ERRORS = (_BodyTooLarge, _BodyStalled)
+_BODY_TOO_LARGE = (413, {"error": "too_large", "detail": "request body is larger than 11 MB"})
+_BODY_STALLED = (408, {"error": "request_timeout",
+                       "detail": f"no more of the request body arrived for {BODY_STALL_S:g} seconds"})
+
+
 _raised_from = logfilter.raised_from
 
 
@@ -312,62 +325,93 @@ def _from_body_limit(error):
     seen = set()
     while error is not None and id(error) not in seen:
         seen.add(id(error))
-        if isinstance(error, _BodyTooLarge):
+        if isinstance(error, _BODY_ERRORS):
             return True
-        if isinstance(error, BaseExceptionGroup) and error.subgroup(_BodyTooLarge) is not None:
+        if isinstance(error, BaseExceptionGroup) and error.subgroup(_BODY_ERRORS) is not None:
             return True
         error = _raised_from(error)
     return False
 
 
-class BodySizeLimit:
-    """Answers 413 to a body over MAX_BODY_BYTES, by its Content-Length or, for a chunked upload, as it streams."""
+async def _unless_stalled(receive, seconds):
+    """The next message of receive(), or _BodyStalled when none has come for seconds. The wait begins when the app asks
+    for more, so time the server itself spends between two reads never counts, and a message that is already there
+    comes back at once. When the time is up it looks once more, for BODY_LAST_LOOK_S: if the event loop was stuck
+    meanwhile, bytes may have arrived that it hasn't read yet."""
+    message = asyncio.ensure_future(receive())
+    try:
+        for wait in (seconds, BODY_LAST_LOOK_S):
+            await asyncio.wait({message}, timeout=wait)
+            if message.done():
+                return message.result()
+    finally:
+        message.cancel()
+    raise _BodyStalled()
 
-    def __init__(self, app, limit=MAX_BODY_BYTES):
+
+class BodySizeLimit:
+    """Answers 413 to a body over MAX_BODY_BYTES, by its Content-Length or, for a chunked upload, as it streams, and 408
+    to a body of which nothing more has arrived for BODY_STALL_S. Either answer closes the connection.
+
+    The stall limit is about people on bad connections, who may be sending a photo of something dangerous. It is the
+    time without any new byte, so an upload that keeps moving is never cut, however long it takes. It is longer than
+    every time limit in the app (45 s for a report is the longest, mobile/src/api/http.ts), so the app has given up by
+    itself before the server does. And it counts only until the body is complete: a report that takes long to write,
+    or a wait for the client to go away, goes through the same receive() and is no stall."""
+
+    def __init__(self, app, limit=MAX_BODY_BYTES, stall=BODY_STALL_S):
         self.app = app
         self.limit = limit
+        self.stall = stall
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         declared = dict(scope.get("headers") or []).get(b"content-length", b"")
         if declared.isdigit() and (len(declared) > 20 or int(declared) > self.limit):
-            return await self._refuse(scope, send)
+            return await self._refuse(scope, send, _BODY_TOO_LARGE)
         received = 0
-        over = False
+        complete = False
+        refusal = None
         started = False
 
-        async def counted_receive():
-            nonlocal received, over
-            message = await receive()
+        async def checked_receive():
+            nonlocal received, complete, refusal
+            if complete:
+                return await receive()
+            try:
+                message = await _unless_stalled(receive, self.stall)
+            except _BodyStalled:
+                refusal = _BODY_STALLED
+                raise
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
+                complete = not message.get("more_body", False)
                 if received > self.limit:
-                    over = True
+                    refusal = _BODY_TOO_LARGE
                     raise _BodyTooLarge()
             return message
 
         async def guarded_send(message):
             nonlocal started
-            if over and not started:
+            if refusal and not started:
                 return
             if message["type"] == "http.response.start":
                 started = True
             await send(message)
 
         try:
-            await self.app(scope, counted_receive, guarded_send)
+            await self.app(scope, checked_receive, guarded_send)
         except Exception as error:
-            if not (over and _from_body_limit(error)):
+            if not (refusal and _from_body_limit(error)):
                 raise
-        if over and not started:
-            await self._refuse(scope, send)
+        if refusal and not started:
+            await self._refuse(scope, send, refusal)
 
     @staticmethod
-    async def _refuse(scope, send):
-        response = JSONResponse(status_code=413, content={"error": "too_large", "detail": "request body is larger than 11 MB"},
-                                headers={"connection": "close"})
-        await response(scope, None, send)
+    async def _refuse(scope, send, refusal):
+        status, content = refusal
+        await JSONResponse(status_code=status, content=content, headers={"connection": "close"})(scope, None, send)
 
 
 app.add_middleware(BodySizeLimit)
