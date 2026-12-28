@@ -431,12 +431,17 @@ def test_a_second_flag_is_an_error_for_every_answer(no_card, place, flags):
 
 
 @pytest.mark.parametrize("place", BOTH)
-def test_any_other_field_that_is_there_twice_goes_as_before(ask, place):
-    """The last one counts, as pydantic has it, for a valid report and for a rescued one. Only a second flag is an error."""
-    for over in ({}, {"agency": HALF}):
-        reply = said(title="Another title", category="graffiti", **over)[:-1] + f', "title": "{GOOD["title"]}", "category": "streetlight"}}'
+@pytest.mark.parametrize("field", ["title", "description", "category"])
+def test_any_other_field_that_is_there_twice_goes_as_before(ask, place, field):
+    """The last one counts, as pydantic has it. Only a second flag is an error: here it would lose a real warning."""
+    last = {"title": GOOD["title"], "description": GOOD["description"], "category": "streetlight"}[field]
+    twice = lambda **over: said(**{field: "graffiti" if field == "category" else "Another text", **over})[:-1] + f', "{field}": "{last}"}}'
+    for reply in (twice(), twice(agency=HALF)):
         status, answer = ask(place, reply)
         assert an_emergency(status, answer) == written() and answer["category"] == "streetlight"
+    status, answer = ask(place, twice(emergency=False, next_steps=steps_for(place)))
+    assert status == 200 and answer["emergency"] is False and answer[field] == last
+    assert ask(place, twice(emergency=False, agency=HALF)) == (503, UNAVAILABLE)
 
 
 @pytest.mark.parametrize("place", BOTH)
