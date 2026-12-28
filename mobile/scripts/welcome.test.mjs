@@ -1009,7 +1009,7 @@ test('release polish S2: Welcome and About promise a written report only where F
   const about = source('app/(tabs)/about.tsx');
   const does = about.slice(about.indexOf('const DOES = ['), about.indexOf('];', about.indexOf('const DOES = [')));
   const doesNot = about.slice(about.indexOf('const DOES_NOT = ['), about.indexOf('];', about.indexOf('const DOES_NOT = [')));
-  assert.ok(does.includes(`\n  "Where the city's data allows, checks for open city reports of the same kind within 75 m, and how long similar problems usually take to fix.",\n`));
+  assert.ok(does.includes(`\n  "Where the city's data allows, checks for open city reports of the same kind within 75\\u00A0m, and how long similar problems usually take to fix.",\n`));
   assert.ok(does.includes(`\n  "Where Fixline can, Claude writes the report in your language, with an English copy for the city, and flags anything dangerous. Where it can't yet, it says so.",\n`));
   assert.ok(doesNot.includes(`\n  "It never files for you. Copy the report or the details into your city's 311 service, such as SF311, MyLA311 or Get It Done.",\n`));
   const { coverageRows } = await import('./appModules.mjs').then(({ appModule }) => appModule('coverage.ts'));
