@@ -55,6 +55,7 @@ REPORT_FAILURE_REASONS = {
     "ReportSchemaNotEnforced": "Claude stopped with schema_enforcement_failed",
     "ReportStopReason": "Claude stopped for a reason other than end_turn",
     "ReportUnreadable": "Claude's answer was not a report",
+    "ReportTwoFlags": "Claude's answer had two emergency flags, so a real warning may be lost",
 }
 REPORT_FAILURE_DEFAULT = "the report writer failed"
 REPORT_FAILURE_UNPRINTABLE = logfilter.UNPRINTABLE

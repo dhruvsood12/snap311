@@ -430,6 +430,21 @@ def test_a_second_flag_is_an_error_for_every_answer(no_card, place, flags):
             without("emergency").replace("{", f"{{{twice}, ", 1))
 
 
+@pytest.mark.parametrize("place", BOTH)
+def test_the_log_says_that_two_flags_cost_the_answer(ask, place, caplog):
+    """Whoever runs the server has to find it there: a sign can take a real warning away like this."""
+    assert ask(place, said()[:-1] + f", {SIGN}}}") == (503, UNAVAILABLE)
+    assert [r.getMessage() for r in caplog.records if r.name == "snap311"] == [
+        "report failed: ReportTwoFlags: Claude's answer had two emergency flags, so a real warning may be lost"]
+
+
+@pytest.mark.parametrize("place", BOTH)
+def test_no_word_of_the_answer_or_the_note_is_in_that_log_line(ask, place, caplog):
+    texts = {field: f"SENTINEL-{field}" for field in (*R.TEXT_FIELDS, "agency", "language", "SENTINEL-name")}
+    assert ask(place, said(**texts)[:-1] + f", {SIGN}}}", user_note="SENTINEL-note")[0] == 503
+    assert "two emergency flags" in caplog.text and "SENTINEL" not in caplog.text
+
+
 def test_a_second_flag_is_an_error_for_the_evaluations_too():
     """The one difference from what they got before: such an answer is broken, whoever reads it."""
     client = StubClient(None)

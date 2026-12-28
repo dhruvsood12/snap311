@@ -207,6 +207,11 @@ class ReportUnreadable(ReportError):
     """The answer reached end_turn, but its last text block is missing or is not a Report."""
 
 
+class ReportTwoFlags(ReportUnreadable):
+    """The answer has more than one `emergency` at the top level, so it may have cost a real warning. The class of its own
+    is for the log: serve/app.py has a fixed reason for each."""
+
+
 # ----------------------------------------------------------------------------
 # categories + structured-output model
 # ----------------------------------------------------------------------------
@@ -2418,7 +2423,7 @@ def _read_report(payload: dict[str, Any]) -> Report:
     if text is None:
         raise ReportUnreadable("no structured output (no text block)")
     if _two_flags(_pairs(text)):
-        raise ReportUnreadable("no structured output (two emergency flags)")
+        raise ReportTwoFlags("no structured output (two emergency flags)")
     with contextlib.suppress(ValueError):
         return Report.model_validate_json(text)
     raise ReportUnreadable("no structured output (the last text block is not a report)")
