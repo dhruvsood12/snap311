@@ -720,6 +720,17 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
 - **APPROVED (2026-12-28): v2.0.2, with what had merged after v2.0.1.** The question was whether to release it. Dhruv typed the answer in the side chat at 14:35:35 UTC: "yes make the v2.0.2 release". The head session and the coordinator read it in the transcript.
   - **What goes in:** v2.0.1 (`ddb6d0e`), the rest of California (#375, `07cab6f`) and the size limit for photos (#377, `eaac827`). One commit on top sets the version number and updates the pages.
   - **What doesn't:** none of January's branches. #339 (a 911 warning that is lost in a few rare faults on the server), #240 (the Los Angeles check from January 1, 2027) and the others wait for January. So v2.0.2 has both of these limits, as v2.0.1 does.
+- **DECIDED (2026-12-28): the link *In danger? Call 911* stands in the bar at the top of Result, on the right, in every view (#380, #384).** Design chose the place, and Civic set the bar it had to meet. This changes two rules of #305: the link was the last thing on the finished result, and it went away when the red *Call 911* card came.
+  - **Why not in the page:** a layout of the app's own screens for 16 phones, by React Native's own layout code, showed that every place inside the scrolling page can meet a button on some phone. The old place did so at normal text. The end of a short result is exactly where *Cancel* stands on "Identifying…", so the link could come up under a finger that was on its way there (#384).
+  - **The bar it had to meet, written down before the numbers:** at normal text, upright and sideways, and at the largest text upright, no button of the view before may overlap the link. That holds for a view that changes by itself and for a second tap.
+  - **Why the bar at the top:** no button that changes the screen stands in its right half, and it doesn't scroll. So the link is at the same place in all five views: "Identifying…", the failed one, "What is this?", the finished result and "Photo no longer loaded".
+  - **It stays beside the red card.** In the moment of danger nothing at the top may change (Civic). The card's own button stays the main one, and the focus and what is said are as before.
+  - **What made room:** the bar says "Result", and only where the screen is at least 300 points times the text size wide. "Step 2 of 2" and the time are now the first line of the page. *Back* is still read as "Back. Result".
+  - **The sizes:** on the iPhone the link can be touched from 12 to 56 points in a bar 60 high. That keeps at least 12 points from the status bar, which people tap to jump to the top of a page. On Android it is 4 to 52 in a bar 56 high. If the arrow and the link don't fit into one row (screens under about 350 points at large text), the link goes to a second row, on the right.
+  - ***Back* ends where Report's page starts.** On the iPhone its touch area runs from 4 to 52, with nothing added below. In the middle of the bar it would have reached 6 points into Report's own link after a double tap, at one of the large text sizes.
+  - **No waiting time:** a touch on the link always counts.
+  - **What is left:** turning the phone just as a button is pressed (`docs/STATUS.md`, Known limitations).
+  - **Not checked:** no phone has shown any of this. The numbers are calculated.
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.

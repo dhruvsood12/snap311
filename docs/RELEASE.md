@@ -376,3 +376,13 @@ v2.0.2 is v2.0.1 (`ddb6d0e`) with two more pull requests, both merged on Decembe
 **What stays as in v2.0.1:**
 - **From January 1, 2027, no check for existing reports in Los Angeles,** until the city publishes its 2027 dataset and Fixline has it. #240 isn't in v2.0.2.
 - **A 911 warning can still be missed** (#317, #359), or be lost in a few rare faults on the server (#339). A second one can be lost if it arrives just as the first late alert is being closed (#379). On Android, a late 911 alert can, in rare cases, come up once more after it was answered (#317, #360). Nobody can tell from the alert whether it's new. If anyone is in danger, call 911. Only if you know that nobody is, press *Close* again. [STATUS](STATUS.md#known-limitations) has all of these.
+
+## Next version
+Not released. This section starts with the change to the 911 link. The other fixes after v2.0.2 are in [STATUS](STATUS.md#now-dec-23-2026), under "After v2.0.2".
+
+**The link *In danger? Call 911* stands at the top right on every view of Result** (#380, #384):
+- **What was wrong:** v2.0.1 and v2.0.2 don't have it while a photo is being identified, after that failed, or on the list of categories. On the finished result it was at the very end. If the result was short, that was exactly where *Cancel* or *Use this category* had been a moment before, so a finger could land on it and open the phone's call screen.
+- **What is new:** it stands in the bar at the top, opposite the back arrow, and doesn't scroll. It's there beside the red *Call 911* card too. "Step 2 of 2" and the time are now the first line of the page. With large text, the bar shows only the arrow and the link.
+- **What can still happen:** if you turn the phone just as you press a button on Result, the link can come up under your finger ([STATUS](STATUS.md#known-limitations)).
+- **A distance no longer breaks before its "m"** at large text, as in "within 75 m" (#380).
+- **Not checked:** no phone has shown any of this. The places of the buttons and the link are calculated.
