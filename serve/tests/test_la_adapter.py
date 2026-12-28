@@ -1550,6 +1550,20 @@ def test_the_2027_id_in_the_pack_brings_the_normal_check_back(monkeypatch, match
     assert datasets == [NEXT] and body["nearby_checked"] is True
 
 
+@pytest.mark.parametrize("match", [True, False])
+@pytest.mark.parametrize("now", ["2027-01-01T00:01:00", "2027-01-01T09:00:00"])
+def test_a_named_2027_dataset_without_a_case_of_2027_never_says_none(monkeypatch, caplog, now, match):
+    """The id is in the pack, but the dataset's newest record is from Dec 31. It is under a day old, so only the year
+    keeps the check off."""
+    with_next(monkeypatch)
+    with caplog.at_level(logging.WARNING, logger="snap311"):
+        body, datasets = last_year(monkeypatch, now, DECEMBER if match else [], newest="2026-12-31T23:00:00",
+                                   dataset=NEXT)
+    assert datasets == [] and body["nearby_checked"] is False and body["nearby_open"] == []
+    assert body["data_as_of"] == "2026-12-31T23:00:00"
+    assert any(NEXT in r.getMessage() and "2026-12-31T23:00:00" in r.getMessage() for r in caplog.records)
+
+
 def test_in_january_2028_last_years_dataset_is_the_2027_one(monkeypatch):
     with_next(monkeypatch)
     body, datasets = last_year(monkeypatch, "2028-01-05T09:00:00", [case("SYN-DEC", "2027-12-28T10:00:00.000")],
