@@ -726,6 +726,10 @@ function finger(text) {
 }
 
 const tap = (text) => finger(text)();
+const press = (alert, text) => {
+  alert.up = false;
+  alert.buttons.find((button) => button.text === text).onPress();
+};
 const gone = (why) => assert.deepEqual([showing().length, watching()], [0, 0], why);
 const held = (asks, why) => {
   assertAlert(asks, why);
@@ -1028,10 +1032,6 @@ test('Android, two alerts are up, Call 911 counts on one and Close comes early o
   tellApp('active');
   const [older, newer] = showing();
   assert.deepEqual([alerts.length, showing().length], [3, 2], 'a return before the second alert is drawn: two are up');
-  const press = (alert, text) => {
-    alert.up = false;
-    alert.buttons.find((button) => button.text === text).onPress();
-  };
   press(older, CALL);
   assert.deepEqual([opened, showing().length], [['tel:911'], 1], 'the second early call counts, and the other alert is still up');
   press(newer, CLOSE);
@@ -1041,6 +1041,45 @@ test('Android, two alerts are up, Call 911 counts on one and Close comes early o
   assertAlert(4, 'a later warning still comes');
   tap(CLOSE);
   assertAlert(5, 'and is held as ever');
+});
+
+test('Android, the call cannot start, so the warning is owed again: if another alert of the app takes it down, it comes back (#360)', async (t) => {
+  const warnAway = await phone(t, 'android', {});
+  warnAway();
+  dialWith(() => Promise.reject(new Error('Unable to open URL: tel:911')));
+  await pressAlert(CALL);
+  assertAlert(2, 'back after the failed call');
+  takeDown(alerts[1]);
+  assertAlert(3, 'taken down, not answered');
+});
+
+test(`Android, someone types: if another alert of the app takes the alert down in the first ${SECONDS}, it comes back, also after a held Call 911 (#360)`, async (t) => {
+  const warnAway = await phone(t, 'android');
+  warnAway();
+  takeDown(alerts[0]);
+  held(2, 'taken down at 0 ms');
+  tap(CALL);
+  held(3, 'the first early call');
+  takeDown(alerts[2]);
+  held(4, 'taken down after the held call');
+  pass(HOLD);
+  tap(CLOSE);
+  gone('answered');
+});
+
+test('Android, an alert is left over from an earlier warning, and Close on it comes after a newer warning: if another alert of the app takes the alert of the newer one down, it comes back (#379)', async (t) => {
+  const warnAway = await phone(t, 'android', {});
+  warnAway();
+  tellApp('background');
+  tellApp('active');
+  const [older, newer] = showing();
+  assert.deepEqual([alerts.length, showing().length], [2, 2], 'a return before the first alert is drawn: two are up');
+  press(newer, CLOSE);
+  warnAway();
+  assert.equal(alerts.length, 3, 'the newer warning has its own alert');
+  press(older, CLOSE);
+  takeDown(alerts[2]);
+  assertAlert(4, 'nobody has answered the newer one');
 });
 
 test(`a late emergency over the Report screen while the note is being typed: Close is held for ${SECONDS}, and the note stays as it was`, async (t) => {
