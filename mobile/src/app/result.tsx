@@ -52,10 +52,10 @@ import {
 import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo, groupOf } from '../categories';
 import { AddToMap, type SaveRun, type SaveState } from '../components/AddToMap';
 import { announce } from '../components/announce';
-import { DangerLink } from '../components/DangerLink';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { LangText } from '../components/LangText';
+import { ResultBar } from '../components/ResultBar';
 import {
   AckBox,
   CategoryHeader,
@@ -84,7 +84,6 @@ import {
   SecondaryButton,
   SectionHead,
   TextLink,
-  TitleBar,
   moveFocus,
 } from '../components/ui';
 import {
@@ -142,7 +141,7 @@ type Timing = { started: number; prepared: number | null; failed: number | null;
 
 const NEARBY_RADIUS_M = 75;
 const NEARBY_MAX = 5;
-const TITLE = 'Result, step\u00A02\u00A0of\u00A02';
+const STEP = 'Step\u00A02\u00A0of\u00A02';
 const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or the SF311 app.';
 const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';
 const CHECKING_HINT = 'Checking open city reports nearby…';
@@ -410,7 +409,7 @@ function Loaded({ token }: { token: string | undefined }) {
   if (!input) {
     return (
       <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
-        <TitleBar title={TITLE} onBack={goBack} />
+        <ResultBar onBack={goBack} />
         <EmptyState icon="camera" title="Photo no longer loaded" message="Go back and choose or take the photo again." />
       </SafeAreaView>
     );
@@ -928,16 +927,22 @@ function Result({ input }: { input: IdentifyRequest }) {
     : 'No location';
   const failedAfter = timing.failed ? timing.failed - timing.started : 0;
   const timedOut = timing.timedOut;
-  const headerRight = classifying
+  const time = classifying
     ? clock(elapsed)
     : error
       ? clock(failedAfter)
       : stamp(new Date(timing.started));
-  const headerColor = classifying ? colors.accentText : error ? colors.danger : undefined;
+  const timeColor = classifying ? colors.accentText : error ? colors.danger : undefined;
+  const stepLine = (
+    <View style={[styles.stepLine, classifying || error ? null : styles.stepAbove]}>
+      <Label>{STEP}</Label>
+      <Text style={[styles.time, timeColor ? { color: timeColor } : null]}>{time}</Text>
+    </View>
+  );
 
   const shell = (body: ReactNode) => (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
-      <TitleBar title={TITLE} right={headerRight} rightColor={headerColor} onBack={leave} />
+      <ResultBar onBack={leave} />
       {usingMock ? (
         <Label color={colors.accentText} style={styles.mock}>
           Mock data: no model or Claude call
@@ -982,6 +987,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     if (error) {
       return shell(
         <ScrollView key="classify-error" style={styles.grow} contentContainerStyle={styles.body}>
+          {stepLine}
           <FaultCard
             titleRef={heading}
             kicker={`${timedOut ? 'Timed out' : 'Failed'}, attempt ${classifyAttempt + 1}`}
@@ -1003,6 +1009,7 @@ function Result({ input }: { input: IdentifyRequest }) {
 
     return shell(
       <ScrollView key="classify-loading" style={styles.grow} contentContainerStyle={styles.body}>
+        {stepLine}
         <View style={styles.identRow}>
           <Thumb uri={photoUri} />
           <View style={styles.grow}>
@@ -1039,6 +1046,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     const pendingInfo = pending ? describeCategory(pending, classification) : null;
     return shell(
       <ScrollView key="pick" style={styles.grow} contentContainerStyle={styles.scroll}>
+        {stepLine}
         <View style={styles.pickHead}>
           {classification.abstain ? (
             <View style={styles.inline}>
@@ -1249,6 +1257,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         revealEmergency('size');
       }}
     >
+      {stepLine}
       <CategoryHeader
         titleRef={heading}
         uri={photoUri}
@@ -1488,11 +1497,6 @@ function Result({ input }: { input: IdentifyRequest }) {
             {reportState === 'error' && notYetLine ? <Text style={[type.small, styles.center]}>{NO_REPORT_HINT}</Text> : null}
           </>
         ) : null}
-        {report?.emergency ? null : (
-          <View style={styles.danger}>
-            <DangerLink centered />
-          </View>
-        )}
       </View>
     </ScrollView>,
   );
@@ -1505,6 +1509,9 @@ const useStyles = themed(({ colors, type }) =>
     mock: { paddingHorizontal: 16, paddingBottom: 4 },
     body: { flexGrow: 1, paddingTop: 8, paddingHorizontal: 16, gap: 16 },
     scroll: { flexGrow: 1, paddingTop: 8, paddingHorizontal: 16 },
+    stepLine: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: space.md },
+    stepAbove: { marginBottom: space.margin },
+    time: { ...type.note, fontWeight: '500' },
     identRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
     inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     pickHead: { gap: 6, paddingBottom: 14 },
@@ -1519,7 +1526,6 @@ const useStyles = themed(({ colors, type }) =>
     },
     footer: { marginTop: 'auto', paddingTop: 16, paddingBottom: 14, gap: 10 },
     center: { textAlign: 'center' },
-    danger: { alignItems: 'center' },
     section: { paddingTop: 20 },
     check: { marginTop: space.roomy },
     near: { paddingTop: space.sm },

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { appModule } from './appModules.mjs';
 import { LABEL, PLACES, UNSURE, contract, copied, drawn, everything, focusedOn, heightOf, json, open, opened, placeBody, placeName, requests, said } from './elsewhereScreen.mjs';
+import { assertLinkInBar } from './linkInBar.mjs';
 
 const { AUTHORITIES, agencyTitle, agencyUnit } = await appModule('categories.ts');
 const { cityAt } = await appModule('place.ts');
@@ -26,7 +27,12 @@ const SF_WORDS = [
 
 const FINDING = 'Finding the city or county…';
 const COPY = 'Copy details';
-const HINT = 'We never file for you. In danger? Call 911';
+const HINT = 'We never file for you.';
+
+function footerOf(screen) {
+  assertLinkInBar(screen.html(), 'the 911 link');
+  return screen.footer();
+}
 
 export function assertNoSanFrancisco(screen, why) {
   for (const line of everything(screen)) {
@@ -79,7 +85,7 @@ for (const [name, place] of Object.entries(PLACES)) {
   test(`${name}, before /context answers: no San Francisco agency, link or phone number anywhere, and the screen says it is finding the place (#319)`, async (t) => {
     const screen = await open(t, place.point, () => new Promise(() => {}));
     assert.ok(screen.text().includes(`Routed to ${FINDING} `), screen.text());
-    assert.equal(screen.footer(), `${FINDING} ${COPY} ${HINT}`, 'the 911 link included');
+    assert.equal(footerOf(screen), `${FINDING} ${COPY} ${HINT}`, 'and the 911 link is in the bar');
     assert.deepEqual(said, ['Pothole or street pavement damage, 81 percent confident.'], 'the arrival says the category and nothing about a route or a check');
     assert.ok(!drawn.some((line) => /Checking open city reports|Open city reports within/.test(line)), 'no check is promised');
     assert.ok(!screen.has('Write my report'));
@@ -102,7 +108,7 @@ for (const [name, place] of Object.entries(PLACES)) {
       const screen = await open(t, place.point, fail);
       assert.ok(screen.text().includes('Routed to City or county not found '), screen.text());
       assert.ok(screen.text().includes(`Couldn't find the city or county Try again Fixline couldn't work out where to report this${reason}.`), screen.text());
-      assert.equal(screen.footer(), `Try again above, or copy the details and report the problem to your city or county. ${COPY} ${HINT}`, 'the 911 link included');
+      assert.equal(footerOf(screen), `Try again above, or copy the details and report the problem to your city or county. ${COPY} ${HINT}`, 'and the 911 link is in the bar');
       assert.equal(said.at(-1), "Couldn't find the city or county. Try again.");
       assert.doesNotMatch(everything(screen).join('\n'), /Duplicate check|Retry check|Neighbors may|File without the check|DataSF/);
       assert.ok(!screen.has('Write my report'));
@@ -213,7 +219,7 @@ for (const [name, place, extra] of [
     const why = `${extra === 'county' ? "This spot isn't inside a city, so it goes to the county. " : ''}Fixline doesn't have a reporting link for ${where}. Look for 311 or public works on its website.`;
     const screen = await open(t, place.point, () => json(placeBody(place)));
     assert.equal(screen.card(), `Routed to ${where} Streets and sidewalks ${why} Fixline can't check for open reports in ${where}.`);
-    assert.equal(screen.footer(), `Fixline can't write reports for ${where} yet. Copy the details and report the problem to ${where} directly. ${copy} ${HINT}`);
+    assert.equal(footerOf(screen), `Fixline can't write reports for ${where} yet. Copy the details and report the problem to ${where} directly. ${copy} ${HINT}`);
     assert.equal(heightOf(screen.html(), copy), '52', 'Copy details is the primary button');
     assert.deepEqual(said, ['Pothole or street pavement damage, 81 percent confident.', `Routed to ${where}. Fixline can't check for open reports in ${where}.`]);
     const { url, phone, app } = placeBody(place).filing;
@@ -248,7 +254,7 @@ for (const [name, place, sentence, extra] of [
     const screen = await open(t, place.point, () => json(placeBody(place)));
     const why = `${extra === 'county' ? "This spot isn't inside a city, so it goes to the county. " : ''}Fixline doesn't know ${where}'s own category names. Pick the closest one when you file.`;
     assert.equal(screen.card(), `Routed to ${where} Streets and sidewalks ${why} Fixline can't check for open reports in ${where}.`);
-    assert.equal(screen.footer(), `${sentence(where)} ${copy} ${link} ${HINT}`);
+    assert.equal(footerOf(screen), `${sentence(where)} ${copy} ${link} ${HINT}`);
     assert.equal(heightOf(screen.html(), copy), '52', 'Copy details stays the primary button');
     assert.equal(said.at(-1), `Routed to ${where}. Fixline can't check for open reports in ${where}.`);
     assert.doesNotMatch(screen.text(), /doesn't have a reporting link|Call (?!911)\d/);
@@ -274,20 +280,20 @@ const pick = async (screen, name) => {
 test("the page sentence follows the resident's own pick: Modesto with a pothole, then graffiti, then a pothole again", async (t) => {
   const screen = await open(t, PLACES.Modesto.point, () => json(placeBody(PLACES.Modesto)));
   const rest = `Copy details for the city Open Modesto's report page ${HINT}`;
-  assert.equal(screen.footer(), `${askPage('Modesto')} ${rest}`);
+  assert.equal(footerOf(screen), `${askPage('Modesto')} ${rest}`);
   for (const [name, sentence] of [['Graffiti', onPage], ['Pothole', askPage], ['Dumped garbage', onPage], ['Streetlight', askPage]]) {
     said.length = 0;
     await pick(screen, name);
-    assert.equal(screen.footer(), `${sentence('Modesto')} ${rest}`, name);
+    assert.equal(footerOf(screen), `${sentence('Modesto')} ${rest}`, name);
     assert.deepEqual(said, ["Routed to Modesto. Fixline can't check for open reports in Modesto."], `${name}: what is spoken stays as it was`);
   }
 });
 
 test('a kind of problem nobody looked for: San Jose, whose page named all four, with a tree problem', async (t) => {
   const screen = await open(t, SAN_JOSE.point, () => json(placeBody(SAN_JOSE)));
-  assert.ok(screen.footer().startsWith(`${onPage('San Jose')} `), screen.footer());
+  assert.ok(footerOf(screen).startsWith(`${onPage('San Jose')} `), footerOf(screen));
   await pick(screen, 'Tree problem');
-  assert.equal(screen.footer(), `${askPage('San Jose')} Copy details for the city Open San Jose's report page ${HINT}`);
+  assert.equal(footerOf(screen), `${askPage('San Jose')} Copy details for the city Open San Jose's report page ${HINT}`);
 });
 
 test('all 12 places and all 17 categories: the app sends the resident to the page only for a kind that page named', async () => {
@@ -336,7 +342,7 @@ test('Copy details is one button from the first frame to the last, and Copied su
       await screen.tap(COPY);
       waiting[0](json(placeBody(place)));
       await screen.settle();
-      assert.ok(/ (?:directly|page)\. Copied /.test(screen.footer()), screen.footer());
+      assert.ok(/ (?:directly|page)\. Copied /.test(footerOf(screen)), footerOf(screen));
       await screen.hear();
       await screen.hear();
       const settled = place.kind === 'ca_unincorporated' ? 'Copy details for the county' : 'Copy details for the city';
@@ -363,7 +369,7 @@ test('near a city line the card asks the resident to check the place, and away f
 test('just past the state line, where the coarse outline still lets a point through: Outside California, one line, and no link', async (t) => {
   const screen = await open(t, { lat: 38.96, lng: -119.943 }, () => json(placeBody(PLACES['just past the Nevada line'])));
   assert.equal(screen.card(), "Routed to Outside California Streets and sidewalks Fixline can't check for open reports here.");
-  assert.equal(screen.footer(), `Fixline only knows where to report problems in California. Copy details ${HINT}`);
+  assert.equal(footerOf(screen), `Fixline only knows where to report problems in California. Copy details ${HINT}`);
   assert.equal(heightOf(screen.html(), COPY), '52', 'Copy details is the primary button');
   assert.deepEqual(said, ['Pothole or street pavement damage, 81 percent confident.', "Fixline can't check for open reports here. Fixline only knows where to report problems in California."]);
   assert.ok(!screen.names().some((label) => /^(Open|Call) /.test(label)));

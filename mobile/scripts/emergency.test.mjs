@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { appModule } from './appModules.mjs';
+import { PHONES, asPhone } from './asPhone.mjs';
+import { BACK, LINK, assertLinkInBar } from './linkInBar.mjs';
 import { CARD_TOP, CHECKED, CLASSIFIED, alerts, asked, checkWith, dialFails, dialWith, example, hardware, json, log, open, opened, phoneIs, pressAlert, reports, turnApp } from './resultScreen.mjs';
 
 const POTHOLE = CLASSIFIED.top_k[0];
@@ -15,8 +16,6 @@ const DANGER = { ...SAFE, title: 'Power line down', description: WIRE, emergency
 const POTHOLE_OPTION = 'Pothole or street pavement damage, Image model, 0.81';
 const SIDEWALK_OPTION = 'Damaged sidewalk, Image model, 0.11';
 const USE = 'Use this category';
-const BACK = 'Back. Result, step\u00A02\u00A0of\u00A02';
-const DANGER_LINK = 'In danger? Call 911';
 const CHANGE = 'Change category';
 const WRITE = 'Write my report';
 const NO_REPORTS = 'No open reports of this kind within 75 m.';
@@ -34,7 +33,7 @@ function forget() {
 async function assertWarned(screen, why) {
   assert.ok(screen.up(), `${why}: Result is still open`);
   assert.ok(screen.text().includes(`Possible emergency ${TITLE} Call 911 ${WIRE}`), `${why}: the button comes straight after the title, before what Claude saw (#305)`);
-  assert.ok(!screen.has(DANGER_LINK), `${why}: the card has its own button, so the quick line is not repeated`);
+  assertLinkInBar(screen.html(), `${why}, with the red card`);
   assert.ok(!screen.text().includes(PICKER), `${why}: the category list is closed`);
   await screen.pass(3000);
   assert.deepEqual(heard(), [['focus', WARNING]], `${why}: the warning is the name of the title that takes focus, so it is said once, whole, with nothing before or after (#305)`);
@@ -177,7 +176,7 @@ for (const [name, more] of [
         await screen.answer(0, DANGER);
         await screen.pass(3000);
         const buttons = screen.buttons();
-        assert.deepEqual([...buttons].sort(), [BACK, 'Call 911', CHANGE, 'Why this route'], 'every button on the page, so none is left out below');
+        assert.deepEqual([...buttons].sort(), [BACK, 'Call 911', CHANGE, LINK, 'Why this route'], 'every button on the screen, the 911 link in the bar included, so none is left out below');
         for (const button of buttons.filter((label) => label !== CHANGE && label !== BACK)) {
           await screen.press(button);
           assert.ok(screen.text().includes(TITLE), `${button} took the 911 card away`);
@@ -702,15 +701,7 @@ test('once the warning has been given: Cancel and the same category bring the ca
   await assertWarned(screen, 'flagged again');
 });
 
-const RED_CARD_ON = `
-  import { readFileSync } from 'node:fs';
-  import { mock } from 'node:test';
-  const os = process.argv[1];
-  const { appModule, stubModule } = await import('./scripts/appModules.mjs');
-  await import('./scripts/renderApp.mjs');
-  const base = globalThis.__appStubs['react-native'];
-  base.Platform.OS = os;
-  base.Platform.select = (choices) => (os in choices ? choices[os] : choices.default);
+const RED_CARD = `
   let texts = [];
   const words = (children) => [children].flat(4).filter((part) => typeof part === 'string' || typeof part === 'number').join('');
   stubModule('react-native', {
@@ -729,14 +720,12 @@ const RED_CARD_ON = `
   await screen.answer(0, { ...report, language: 'en', emergency: true });
   await screen.pass(1000);
   const { fonts } = await appModule('theme.ts');
-  console.log(JSON.stringify({ loadedAs: fonts.mono, hasButton: screen.has('Call 911'), texts }));
-  process.exit(0);
+  tell({ loadedAs: fonts.mono, hasButton: screen.has('Call 911'), texts });
 `;
 
-for (const [os, font] of [['ios', 'Menlo'], ['android', 'monospace']]) {
+for (const [os, font] of PHONES) {
   test(`the red 911 card, ${os}: neither line of its heading is cut off after a number of lines or made smaller, however large the text (#380)`, () => {
-    const out = execFileSync(process.execPath, ['--input-type=module', '-e', RED_CARD_ON, os], { cwd: new URL('..', import.meta.url), encoding: 'utf8' });
-    const card = JSON.parse(out.trim().split('\n').at(-1));
+    const card = asPhone(os, RED_CARD);
     assert.equal(card.loadedAs, font, 'the app was loaded on this phone');
     assert.ok(card.hasButton, 'the red card is up');
     for (const line of ['Possible emergency', TITLE]) {

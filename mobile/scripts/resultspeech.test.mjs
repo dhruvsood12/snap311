@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { appModule, stubModule } from './appModules.mjs';
 import { liveApp } from './renderApp.mjs';
+import { BACK } from './linkInBar.mjs';
 import { CLASSIFIED, example, json, log, open, reports, type } from './resultScreen.mjs';
 
 const lookups = [];
 stubModule('../location', { ...(await appModule('location.ts')), geocodeAddress: (query) => new Promise((resolve) => lookups.push({ query, resolve })) });
 
-const BACK = 'Back. Result, step\u00A02\u00A0of\u00A02';
 const CHANGE = 'Change category';
 const WRITE = 'Write my report';
 const PICKER = 'What is this?';
