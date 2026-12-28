@@ -68,7 +68,7 @@ const EVERY_VIEW = `
     }
   }
   const words = {};
-  for (const width of [320, 360, 390, 430, 568, 600, 844]) {
+  for (const width of [320, 360, 390, 430, 568, 599, 600, 844]) {
     for (const fontScale of [0.8, 1, 1.15, 1.2, 1.25, 1.2999, 1.3, 1.31, 1.43, 1.44, 1.89, 1.9, 2, 3.1]) {
       Object.assign(phone, { width, fontScale });
       const bar = await liveApp('components/ResultBar.tsx', 'ResultBar', { onBack() {} });
@@ -265,7 +265,7 @@ for (const [os, font] of PHONES) {
       const size = Math.min(2, Math.max(1, Math.round(scale * 100) / 100));
       assert.equal(shown, width >= 300 * size, at);
     }
-    assert.deepEqual(['320 at 1', '320 at 1.15', '360 at 1.2', '360 at 1.25', '390 at 1.2999', '390 at 1.31', '430 at 1.43', '430 at 1.44', '568 at 1.89', '568 at 1.9', '600 at 3.1', '844 at 2'].map((at) => words[at]), [true, false, true, false, true, false, true, false, true, false, true, true]);
+    assert.deepEqual(['320 at 1', '320 at 1.15', '360 at 1.2', '360 at 1.25', '390 at 1.2999', '390 at 1.31', '430 at 1.43', '430 at 1.44', '568 at 1.89', '568 at 1.9', '599 at 2', '600 at 2', '600 at 3.1', '844 at 2'].map((at) => words[at]), [true, false, true, false, true, false, true, false, true, false, false, true, true, true]);
     for (const all of Object.values(views)) {
       assert.equal(parts(all.finished.html).back.label, BACK);
     }
