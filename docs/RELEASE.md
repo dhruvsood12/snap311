@@ -1,6 +1,6 @@
 # Release checklist: Fixline (Snap311)
 
-This checklist is v1.0's. For what came after v2.0, go to [Since v2.0](#since-v20), which is v2.0.1, and to [v2.0.2](#v202).
+This checklist is v1.0's. For what came after v2.0, go to [Since v2.0](#since-v20), which is v2.0.1, and to [v2.0.2](#v202). What will be in the release after that is under [Next version](#next-version).
 
 Built from `engineering:deploy-checklist`, adapted to this stack. Every line gives its evidence: a command and its output, or a file. A box is ticked only when that evidence is on `main`. An unticked line names who still has to do it.
 
@@ -376,3 +376,24 @@ v2.0.2 is v2.0.1 (`ddb6d0e`) with two more pull requests, both merged on Decembe
 **What stays as in v2.0.1:**
 - **From January 1, 2027, no check for existing reports in Los Angeles,** until the city publishes its 2027 dataset and Fixline has it. #240 isn't in v2.0.2.
 - **A 911 warning can still be missed** (#317, #359), or be lost in a few rare faults on the server (#339). A second one can be lost if it arrives just as the first late alert is being closed (#379). On Android, a late 911 alert can, in rare cases, come up once more after it was answered (#317, #360). Nobody can tell from the alert whether it's new. If anyone is in danger, call 911. Only if you know that nobody is, press *Close* again. [STATUS](STATUS.md#known-limitations) has all of these.
+
+## Next version
+What is on its way into the release after v2.0.2. It has no number and no date yet.
+
+**The late 911 alert: a second warning is no longer lost behind the first** (#379, and with it #360). That's the phone's own alert, which comes when Claude flags a danger after you've left that report's page. The [rule](DECISIONS.md#2026-12-28) says what it does and why.
+- **A second warning gets its own alert.** If you have two reports on the way and Claude flags both, the second alert comes after you've answered the first. In v2.0.2 and v2.0.1 the second warning can be lost. For now both alerts have the same words, so the second can look like the first one again. If anyone is in danger, call 911.
+- ***Call 911* always makes the call at the first press,** except while a keyboard is up or the cursor is in a field. Then the first press in the first 2.1 seconds only brings the alert back, as in v2.0.2. That now also goes for a warning that came while the app was away, if the cursor is still in a field when you come back.
+- ***Close* waits 2.1 seconds more often,** so that a double tap can't close a warning you haven't read: on an alert that comes right after a press with a new warning, and on one that follows a call, also a call that couldn't start.
+- **After *Call 911* nothing gets in the way of the call.** The next alert comes when you're back in the app, or once the app has stayed in front for 10 seconds. If the call couldn't start, one comes at once, as before.
+- **A press on an alert that was left over doesn't bring up one more** on Android (#360).
+- **What it costs:** you can see two alerts about the same thing, and the same warning can come up twice if you press *Call 911* on it within 2.1 seconds. The rest is in [STATUS](STATUS.md#known-limitations), with the rare cases that are left.
+- **A warning can still be missed** as before, if Fixline is closed or in the background when Claude answers (#317), in one rare case on the iPhone (#359) and after a few rare faults on the server (#339).
+
+**What has been checked:** the app's tests and a model of both phones. No phone and no simulator has shown any of it yet.
+
+**What has to be looked at before the tag,** on the iPhone Simulator and the Android emulator, only in the test copy that can't call anyone:
+1. **The title "Another possible emergency"** on Android, 360 dp wide, at 200 % text, if the alert for a later warning gets words of its own by then. If "emergency" is cut off, the title goes back to design.
+2. **Two alerts, one after the other,** on each phone: the second comes after *Close* on the first, and *Close* doesn't count on it for 2.1 seconds.
+3. **A warning that is still owed comes back after another alert of the app has replaced it** (#360), on Android.
+
+These checks can't show how long a phone takes to open a call. Never press *Call 911* to test it.
