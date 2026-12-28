@@ -28,7 +28,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from serve import logfilter, mapwrite, overrides, packs
+from serve import logfilter, mapwrite, overrides, packs, warmup
 from serve.classifier import (LABELS, MAX_ASPECT_RATIO, MAX_IMAGE_PIXELS, BadImage, StubClassifier, TooElongated,
                               TooManyPixels, make_classifier)
 from serve.geo import resolver
@@ -555,6 +555,8 @@ def _lane(pack_id):
 STUB_LINE = "CLASSIFIER=stub: /classify answers are made up. For the real model set CLASSIFIER=model (serve/README.md)."
 NO_BOUNDARIES_LINE = ("no boundary file: /jurisdiction is 503, and /context and /report count only points inside the app's "
                       "v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)")
+WARM_STOP_S = 3.0
+_warm_up = None
 _fallback_warned = set()
 _fallback_lock = threading.Lock()
 
@@ -571,7 +573,9 @@ def _warn_once(key, message, *args):
 def _warm_city_cache():
     """Loads the boundary file, then warms each city adapter. Without the file only sf answers, as in v1, and the one
     NO_BOUNDARIES_LINE warning is logged here (or at the first /report, without a startup). A failed warm-up is logged
-    by logfilter.error_classes only: its classes and any HTTP status."""
+    by logfilter.error_classes only: its classes and any HTTP status. Once warmup.stop is set no further city is asked.
+    A thread that an adapter's warm() returns is waited for, so when this one is over, the whole warm-up is."""
+    stop = warmup.stop
     if not resolver.available():
         _warn_once("no boundaries", NO_BOUNDARIES_LINE)
     try:
@@ -579,26 +583,50 @@ def _warm_city_cache():
     except Exception as e:
         log.warning("city cache warm-up skipped: %s", logfilter.error_classes(e))
         return
+    started = []
     for pack_id, adapter in ADAPTERS.items():
+        if stop.is_set():
+            break
         if pack_id != "sf" and resolver.loaded_version() is None:
             continue
         try:
-            adapter.warm()
-            log.info("%s city cache warmed", pack_id)
+            started.append(adapter.warm())
+            if not stop.is_set():
+                log.info("%s city cache warmed", pack_id)
         except Exception as e:
             log.warning("%s city cache warm-up skipped: %s", pack_id, logfilter.error_classes(e))
+    for thread in started:
+        if thread is not None:
+            thread.join()
 
 
 @app.on_event("startup")
 def _startup():
     """Imports serve.claude_report, which checks the committed TLD list, so a broken list stops the API
     here and not at its first /report. Then says so if the classifier is the stub (issue #315), and which cities' map
-    saves get an area name, and warms the city cache."""
+    saves get an area name, and warms the city cache on a thread of its own, which _shutdown ends."""
+    global _warm_up
     import serve.claude_report
     if isinstance(classifier, StubClassifier):
         log.warning(STUB_LINE)
     log.warning("%s", mapwrite.area_cities_line())
-    threading.Thread(target=_warm_city_cache, daemon=True).start()
+    warmup.stop = threading.Event()
+    _warm_up = threading.Thread(target=_warm_city_cache, name="city-warm-up", daemon=True)
+    _warm_up.start()
+
+
+@app.on_event("shutdown")
+def _shutdown():
+    """Ends the warm-up, so that it isn't still running and logging while Python shuts down. That is the likely cause of
+    issue #369, not a proven one. The stop never waits for a slow city: after WARM_STOP_S the warm-up is left behind,
+    with a line in the log. WARM_STOP_S is long enough for the boundary file, which nothing can interrupt and which
+    took 1.1 s to load on the Mac."""
+    warmup.stop.set()
+    if _warm_up is None:
+        return
+    _warm_up.join(WARM_STOP_S)
+    if _warm_up.is_alive():
+        log.warning("the city warm-up was still running %g s after the stop; stopping without it", WARM_STOP_S)
 
 
 def _empty_context(label):
