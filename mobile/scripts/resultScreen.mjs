@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React, { cloneElement, createElement } from 'react';
 import { appModule, stubModule } from './appModules.mjs';
-import { passTime } from './phoneClock.mjs';
+import { clock, holdTimers, passTime } from './phoneClock.mjs';
 import { labels, liveApp, shownText } from './renderApp.mjs';
 
 export const example = (name) => JSON.parse(readFileSync(new URL(`../../contracts/examples/${name}`, import.meta.url), 'utf8'));
@@ -91,7 +91,7 @@ stubModule('react-native', {
       const android = globalThis.__appStubs['react-native'].Platform.OS === 'android';
       const dropped = android && paused;
       const [old] = android && !dropped ? showing().filter((alert) => alert.drawn) : [];
-      alerts.push({ title, text, buttons, options, up: !dropped, drawn: false });
+      alerts.push({ title, text, buttons, options, up: !dropped, drawn: false, at: clock.now });
       assert.ok(alerts.length < 60, 'the alerts keep replacing each other');
       if (old) {
         takeDown(old);
@@ -238,8 +238,11 @@ export async function rest() {
   passTime(60000);
 }
 
+const isAndroid = () => globalThis.__appStubs['react-native'].Platform.OS === 'android';
+
 export function pausePhone() {
   paused = true;
+  holdTimers(isAndroid());
 }
 
 function askPhone(part) {
@@ -290,6 +293,19 @@ export function turnApp(state) {
     drawAlerts();
   }
   tellApp(state);
+  holdTimers(paused && isAndroid());
+}
+
+/**
+ * Android builds the screen anew, after a new text size for example: Expo's AndroidManifest.xml leaves that out of
+ * configChanges, and its MainActivity starts from onCreate(null). The app hears that it is paused, that the alert on the
+ * old screen is gone (AlertFragment.onDismiss), and that it is active. An alert that was still on its way
+ * comes up on the new screen.
+ */
+export function rebuildScreen() {
+  tellApp('background');
+  showing().filter((alert) => alert.drawn).forEach(takeDown);
+  tellApp('active');
 }
 
 export const watching = () => appWatchers.size;
@@ -313,7 +329,7 @@ globalThis.fetch = async (url, init = {}) => {
   });
 };
 
-const settle = async () => {
+export const settle = async () => {
   for (let i = 0; i < 12; i += 1) {
     await new Promise((resolve) => setImmediate(resolve));
   }

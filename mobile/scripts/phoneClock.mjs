@@ -4,10 +4,10 @@
  */
 let now = 5000;
 let last = 0;
+let held = false;
 const waiting = new Map();
 
 export const clock = {
-  reads: 0,
   get now() {
     return now;
   },
@@ -15,10 +15,7 @@ export const clock = {
 
 Object.defineProperty(performance, 'now', {
   configurable: true,
-  value: () => {
-    clock.reads += 1;
-    return now;
-  },
+  value: () => now,
 });
 
 function wait(run, ms, args, every) {
@@ -45,7 +42,7 @@ function nextDue(end) {
 /** Lets time pass. Each timer runs at the very moment it is due, and the clock says so. */
 export function passTime(ms) {
   const end = now + ms;
-  for (let due = nextDue(end); due; due = nextDue(end)) {
+  for (let due = !held && nextDue(end); due; due = !held && nextDue(end)) {
     const { id, timer } = due;
     now = Math.max(now, timer.at);
     if (timer.every) {
@@ -56,4 +53,14 @@ export function passTime(ms) {
     timer.run();
   }
   now = end;
+}
+
+/**
+ * Android stops the app's timers while the app is paused and runs what has come due once it is back:
+ * onHostPause and onHostResume in react-native's JavaTimerManager.kt. An iPhone doesn't promise that,
+ * RCTTiming.mm lets them run on for as long as iOS lets the app run.
+ */
+export function holdTimers(on) {
+  held = on;
+  passTime(0);
 }

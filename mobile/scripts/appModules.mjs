@@ -38,7 +38,7 @@ function hook() {
       if (url.startsWith('file:') && url.endsWith('.json')) {
         return { format: 'module', source: `export default ${readFileSync(fileURLToPath(url), 'utf8')};`, shortCircuit: true };
       }
-      if (url.startsWith(APP) && !url.startsWith(NODE_MODULES) && /\.tsx?$/.test(url)) {
+      if (url.startsWith(APP) && !url.startsWith(NODE_MODULES) && /\.tsx?(\?\d+)?$/.test(url)) {
         const { outputText } = ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8'), {
           fileName: fileURLToPath(url),
           compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
@@ -59,6 +59,14 @@ export function stubModule(specifier, exports) {
 export function appModule(path) {
   hook();
   return import(new URL(`../src/${path}`, import.meta.url).href);
+}
+
+let starts = 0;
+
+/** The module as it is when the app has just been started: loaded anew, with nothing in it from the tests before. */
+export function freshModule(path) {
+  starts += 1;
+  return appModule(`${path}?${starts}`);
 }
 
 export function fixture(name) {
