@@ -99,5 +99,20 @@
   "printed": [
    "wrote OUT"
   ]
+ },
+ "city_context_stats": {
+  "asked": [
+   ["pool", 6],
+   ["GET", "https://data.sf.gov/resource/vw6y-z8j6.json?%24select=service_request_id%2Crequested_datetime%2Cclosed_date%2Clat%2Clong&%24where=%28service_name%3D%27Graffiti%27%29+AND+requested_datetime+%3E%3D+%272025-06-01%27+AND+requested_datetime+%3C+%272025-06-29%27+AND+lat+IS+NOT+NULL&%24order=requested_datetime&%24limit=50000&%24offset=0", {}, 180],
+   ["GET", "https://data.sf.gov/resource/vw6y-z8j6.json?%24select=service_request_id%2Crequested_datetime%2Cclosed_date%2Clat%2Clong&%24where=%28service_name%3D%27Graffiti%27%29+AND+requested_datetime+%3E%3D+%272025-06-01%27+AND+requested_datetime+%3C+%272025-06-29%27+AND+lat+IS+NOT+NULL&%24order=requested_datetime&%24limit=50000&%24offset=50000", {}, 180],
+   ["GET", "https://data.sf.gov/resource/vw6y-z8j6.json?%24select=service_request_id%2Crequested_datetime%2Cclosed_date%2Clat%2Clong&%24where=%28service_name%3D%27Trees%27%29+AND+requested_datetime+%3E%3D+%272025-06-01%27+AND+requested_datetime+%3C+%272025-06-29%27+AND+lat+IS+NOT+NULL&%24order=requested_datetime&%24limit=50000&%24offset=0", {}, 180],
+   ["GET", "https://data.sf.gov/resource/vw6y-z8j6.json?%24select=service_request_id%2Crequested_datetime%2Cclosed_date%2Clat%2Clong&%24where=%28service_name%3D%27Sewer%27%29+AND+requested_datetime+%3E%3D+%272025-06-01%27+AND+requested_datetime+%3C+%272025-06-29%27+AND+lat+IS+NOT+NULL&%24order=requested_datetime&%24limit=50000&%24offset=0", {}, 180]
+  ],
+  "printed": [
+   "{\"new_reports\": 3, \"already_open_nearby\": 1, \"already_open_nearby_pct\": 33.3}",
+   "graffiti             new=     2 dup_open_50m= 50.0% median_close=3.25d p75=3.62d closed=100.0%",
+   "tree_issue           new=     1 dup_open_50m=  0.0% median_close=Noned p75=Noned closed=0.0%",
+   "sewer_flooding       new=     0 dup_open_50m=  0.0% median_close=Noned p75=Noned closed=0.0%"
+  ]
  }
 }

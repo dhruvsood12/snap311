@@ -1,5 +1,5 @@
-"""Four scripts in scripts/ ask public sites for something: check_filing_links.py, build_boundaries.py, city_check_la.py
-and city_check_sd.py. They do it only when they get --run (#299).
+"""Five scripts in scripts/ ask public sites for something: check_filing_links.py, build_boundaries.py,
+city_check_la.py, city_check_sd.py and city_context_stats.py. They do it only when they get --run (#299).
 
 Each test copies the scripts into a small tree of its own and starts one there, in this process. A script finds the repo
 from its own path, so whatever it writes by default lands in the tree, never in this checkout.
@@ -13,9 +13,11 @@ from its own path, so whatever it writes by default lands in the tree, never in 
   against the same made-up answers. The answers take each script through its retries, its 304s and its fallbacks.
 
 build_boundaries.py needs shapely and pyshp, which the API doesn't, so stand-ins take their place, and a run ends where
-the first zip would be read, after both downloads."""
+the first zip would be read, after both downloads. city_context_stats.py takes its address and its classes from
+scrape_sf311.py, so a stand-in with three classes takes that one's place too."""
 import ast
 import csv
+import functools
 import importlib.util
 import io
 import json
@@ -34,6 +36,7 @@ from pathlib import Path
 
 import pytest
 
+from serve import citydata
 from serve.tests.netguard import BLOCKED, assert_armed
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,8 +46,9 @@ EVIDENCE = {
     "check_filing_links": "docs/evidence/v2/filing_links_check.json",
     "city_check_la": "docs/evidence/v2/la_mapping_check.json",
     "city_check_sd": "docs/evidence/v2/sd_mapping_check.json",
+    "city_context_stats": "docs/evidence/city_context_stats.json",
 }
-NAMES = ("check_filing_links", "build_boundaries", "city_check_la", "city_check_sd")
+NAMES = ("check_filing_links", "build_boundaries", "city_check_la", "city_check_sd", "city_context_stats")
 PLACE = {name: "--cache" if name == "build_boundaries" else "--out" for name in NAMES}
 LABELS = ("abandoned_vehicle", "garbage_debris", "graffiti", "pavement_defect")
 DRAFTS = {
@@ -58,6 +62,10 @@ SD_OPEN, SD_2025, SD_2026 = ("get_it_done_requests_open_datasd.csv", "get_it_don
                              "get_it_done_requests_closed_2026_datasd.csv")
 SD_COLUMNS = ("service_request_id", "service_name", "service_name_detail", "case_record_type", "status",
               "date_requested", "date_closed", "lat", "lng", "street_address")
+SF = types.SimpleNamespace(API="https://data.sf.gov/resource/vw6y-z8j6.json", CLASSES={
+    "graffiti": "service_name='Graffiti'", "tree_issue": "service_name='Trees'",
+    "sewer_flooding": "service_name='Sewer'"})
+SF_PAGE = 50000
 
 
 class GeometryStarts(Exception):
@@ -66,7 +74,7 @@ class GeometryStarts(Exception):
 
 @pytest.fixture
 def tree(tmp_path, monkeypatch):
-    """A repo in small: the four scripts, four of the 17 categories, two drafts with four addresses between them and a
+    """A repo in small: the five scripts, four of the 17 categories, two drafts with four addresses between them and a
     stand-in for each committed result."""
     root = tmp_path.resolve() / "repo"
     (root / "scripts").mkdir(parents=True)
@@ -90,6 +98,8 @@ def tree(tmp_path, monkeypatch):
         for part in parts:
             setattr(module, part, _geometry_starts)
         monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setitem(sys.modules, "scrape_sf311", SF)
+    monkeypatch.setattr(sys, "path", list(sys.path))
     return root
 
 
@@ -149,6 +159,7 @@ SAYS = {
     "city_check_la": ["https://data.lacity.org", "2cy6-i7zn", "73a2-6ar5"],
     "city_check_sd": ["3 files", "https://seshat.datasd.org/get_it_done_reports/", SD_OPEN, SD_2025, SD_2026,
                       "serve/cache/sd"],
+    "city_context_stats": ["https://data.sf.gov/resource/vw6y-z8j6.json", "3 classes", "2025-06-01", "2025-06-29"],
 }
 
 
@@ -293,6 +304,24 @@ def sd_file(name):
     return text.getvalue().encode()
 
 
+@functools.lru_cache
+def sf_answer(url):
+    """DataSF's answers in small. graffiti fills one page with reports from before the window, so a second is asked for:
+    of its two reports there, the later one is next to the earlier one, which was still open. tree_issue has a report
+    that is still open and one outside the city, and sewer_flooding has none."""
+    query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+    old = {"service_request_id": "0", "requested_datetime": "2025-06-02T08:00:00.000", "lat": "37.70",
+           "long": "-122.40"}
+    first = {**old, "service_request_id": "1", "requested_datetime": "2025-06-16T08:00:00.000", "lat": "37.75",
+             "closed_date": "2025-06-20T08:00:00.000"}
+    if "Graffiti" in query["$where"]:
+        rows = [old] * SF_PAGE if query["$offset"] == "0" else [
+            first, {**first, "requested_datetime": "2025-06-17T08:00:00.000", "closed_date": "2025-06-19T20:00:00.000"}]
+    else:
+        rows = [{**first, "closed_date": None}, {**first, "lat": "0"}] if "Trees" in query["$where"] else []
+    return json.dumps(rows).encode()
+
+
 def have_a_copy(root):
     """One file from an earlier run for each script that keeps its downloads: the site answers 304 for it."""
     cache = root / "serve" / "cache" / "sd"
@@ -318,11 +347,13 @@ def play(root, name, args, monkeypatch, capsys):
     have_a_copy(root)
 
     def urlopen(request, timeout=None, context=None):
-        url = request.full_url
-        log.append(["GET", url, dict(sorted(request.header_items())), timeout])
+        url, sent = (request, {}) if isinstance(request, str) else (request.full_url, dict(request.header_items()))
+        log.append(["GET", url, dict(sorted(sent.items())), timeout])
         tries[url] = tries.get(url, 0) + 1
         headers = {"ETag": '"new"', "Last-Modified": "Wed"}
-        if "If-none-match" in dict(request.header_items()):
+        if "data.sf.gov" in url:
+            return Answer(url, sf_answer(url), headers)
+        if "If-none-match" in sent:
             raise urllib.error.HTTPError(url, 304, "Not Modified", {}, None)
         if "lacity" in url:
             return Answer(url, json.dumps(la_answer(url, tries[url])).encode(), headers)
@@ -379,6 +410,16 @@ def test_the_committed_result_stays_and_the_new_one_goes_where_it_was_told(name,
 def test_the_committed_result_can_be_renewed_by_name(name, tree, monkeypatch, capsys):
     play(tree, name, ["--run", "--out", tree / EVIDENCE[name]], monkeypatch, capsys)
     assert json.loads((tree / EVIDENCE[name]).read_text(encoding="utf-8"))
+
+
+def test_the_server_can_read_a_new_city_context_file(tree, monkeypatch, capsys):
+    """The API falls back on the committed file when it has no fix times of its own, so its place and form stay."""
+    assert citydata.EVIDENCE_PATH == ROOT / EVIDENCE["city_context_stats"]
+    result = place_for(tree, "city_context_stats")
+    play(tree, "city_context_stats", ["--run", "--out", result], monkeypatch, capsys)
+    monkeypatch.setattr(citydata, "EVIDENCE_PATH", result)
+    fix_time = citydata._evidence_fallback("graffiti")
+    assert (fix_time["median_days"], fix_time["p75_days"], fix_time["n"]) == (3.25, 3.62, 2)
 
 
 def test_the_boundary_build_writes_only_in_its_cache(tree, monkeypatch, capsys):
