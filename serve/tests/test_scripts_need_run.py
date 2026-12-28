@@ -1,5 +1,6 @@
-"""Five scripts in scripts/ ask public sites for something: check_filing_links.py, build_boundaries.py,
-city_check_la.py, city_check_sd.py and city_context_stats.py. They do it only when they get --run (#299).
+"""Six scripts ask public sites for something: check_filing_links.py, build_boundaries.py, city_check_la.py,
+city_check_sd.py and city_context_stats.py in scripts/, and city_context_window.py in eval/. They do it only when they
+get --run (#299).
 
 Each test copies the scripts into a small tree of its own and starts one there, in this process. A script finds the repo
 from its own path, so whatever it writes by default lands in the tree, never in this checkout.
@@ -8,13 +9,37 @@ from its own path, so whatever it writes by default lands in the tree, never in 
   flag. `shut` closes the ways out before the script is even imported: each one is a call that notes the attempt and
   fails the test. The guard every test runs under (serve/tests/netguard.py) is still there below it, and refuses
   sockets, lookups and child processes whoever starts them.
-- With --run: the requests, their headers and time limits, the waits and the printed lines are what they were before
-  the flag. fixtures/scripts_before_run_flag.json holds those of the scripts at ed160907, recorded by `play` below
-  against the same made-up answers. The answers take each script through its retries, its 304s and its fallbacks.
+- With --run and a place that can't be written: the same, so no request is made whose answer would be lost.
+- With --run: the requests, their headers and time limits, the waits, the printed lines and the result are what they
+  were before the flag. fixtures/scripts_before_run_flag.json holds those of the scripts at ed160907, recorded by `play`
+  below against the same made-up answers. The answers take each script through its retries, its 304s and its fallbacks.
+  A time stamp or a timing in a result is recorded by its type only.
 
 build_boundaries.py needs shapely and pyshp, which the API doesn't, so stand-ins take their place, and a run ends where
-the first zip would be read, after both downloads. city_context_stats.py takes its address and its classes from
-scrape_sf311.py, so a stand-in with three classes takes that one's place too."""
+the first zip would be read, after both downloads. Its result here is the list of its downloads, not the boundary file.
+city_context_stats.py takes its address and its classes from scrape_sf311.py, and city_context_window.py takes them from
+city_context_stats.py, so a stand-in with three classes takes the place of scrape_sf311.py too.
+
+To record a script again after a wanted change, put this in serve/tests/test_record.py, run only that file with pytest,
+delete it, and read the difference in the recording with git diff. It sends nothing, because the answers are made up:
+
+    import json
+    from serve.tests.test_scripts_need_run import BEFORE, PLACE, layout, place_for, play, tree
+
+    def test_record(tree, monkeypatch, capsys):
+        name = "city_check_la"
+        held = json.loads(BEFORE.read_text(encoding="utf-8"))
+        held[name] = play(tree, name, ["--run", PLACE[name], place_for(tree, name)], monkeypatch, capsys)
+        BEFORE.write_text(layout(held), encoding="utf-8")
+
+Los Angeles's 2027 dataset (#240) needs the addresses recorded for city_check_la.py, with the new dataset's id in place
+of 2cy6-i7zn, 2cy6-i7zn in place of 73a2-6ar5, and 2027-01-01 in place of 2026-01-01. They cover the four categories in
+LABELS. This prints them from the recording, from the repo root, and sends nothing:
+
+    python3 -c "import json; print(*(a[1] for a in json.load(open('serve/tests/fixtures/scripts_before_run_flag.json'))
+    ['city_check_la']['asked'] if a[0] == 'GET'), sep=chr(10))"
+"""
+import argparse
 import ast
 import csv
 import functools
@@ -31,7 +56,7 @@ import types
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -40,15 +65,22 @@ from serve import citydata
 from serve.tests.netguard import BLOCKED, assert_armed
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = ROOT / "scripts"
+SOURCE = ROOT
 BEFORE = Path(__file__).parent / "fixtures" / "scripts_before_run_flag.json"
 EVIDENCE = {
     "check_filing_links": "docs/evidence/v2/filing_links_check.json",
     "city_check_la": "docs/evidence/v2/la_mapping_check.json",
     "city_check_sd": "docs/evidence/v2/sd_mapping_check.json",
     "city_context_stats": "docs/evidence/city_context_stats.json",
+    "city_context_window": "reports/city_context_stats_2025-11-01.json",
 }
-NAMES = ("check_filing_links", "build_boundaries", "city_check_la", "city_check_sd", "city_context_stats")
+NAMES = ("check_filing_links", "build_boundaries", "city_check_la", "city_check_sd", "city_context_stats",
+         "city_context_window")
+WHERE = {name: f"{'eval' if name == 'city_context_window' else 'scripts'}/{name}.py" for name in NAMES}
+COMMITTED = json.dumps({"window": ["2025-06-15", "2025-06-29"], "overall": {"already_open_nearby_pct": 33.3},
+                        "per_class": {"graffiti": {"already_open_nearby_pct": 50.0}}}) + "\n"
+VOLATILE = {"checked_on", "generated_utc", "fetched_at_utc", "index_build_ms", "lookup_ms", "computed", "checked_at",
+            "index_memory_mb_tracemalloc", "peak_rss_mb", "seconds"}
 PLACE = {name: "--cache" if name == "build_boundaries" else "--out" for name in NAMES}
 LABELS = ("abandoned_vehicle", "garbage_debris", "graffiti", "pavement_defect")
 DRAFTS = {
@@ -74,12 +106,13 @@ class GeometryStarts(Exception):
 
 @pytest.fixture
 def tree(tmp_path, monkeypatch):
-    """A repo in small: the five scripts, four of the 17 categories, two drafts with four addresses between them and a
+    """A repo in small: the six scripts, four of the 17 categories, two drafts with four addresses between them and a
     stand-in for each committed result."""
     root = tmp_path.resolve() / "repo"
-    (root / "scripts").mkdir(parents=True)
+    for folder in ("scripts", "eval", "reports"):
+        (root / folder).mkdir(parents=True)
     for name in NAMES:
-        shutil.copyfile(SCRIPTS / f"{name}.py", root / "scripts" / f"{name}.py")
+        shutil.copyfile(SOURCE / WHERE[name], root / WHERE[name])
     classes = json.loads((ROOT / "contracts" / "categories.json").read_text(encoding="utf-8"))["classes"]
     (root / "contracts").mkdir()
     (root / "contracts" / "categories.json").write_text(
@@ -89,8 +122,9 @@ def tree(tmp_path, monkeypatch):
     for page, content in DRAFTS.items():
         (drafts / page).write_text(json.dumps(content), encoding="utf-8")
     for path in EVIDENCE.values():
-        (root / path).write_text("committed\n", encoding="utf-8")
+        (root / path).write_text(COMMITTED, encoding="utf-8")
     monkeypatch.delenv("SNAP311_SD_CACHE", raising=False)
+    monkeypatch.setenv("SSL_CERT_FILE", "")
     monkeypatch.setattr("os.getloadavg", lambda: (0.0, 0.0, 0.0))
     for name, parts in {"shapefile": ("Reader",), "shapely": (), "shapely.geometry": ("mapping", "shape"),
                         "shapely.geometry.polygon": ("orient",)}.items():
@@ -100,7 +134,9 @@ def tree(tmp_path, monkeypatch):
         monkeypatch.setitem(sys.modules, name, module)
     monkeypatch.setitem(sys.modules, "scrape_sf311", SF)
     monkeypatch.setattr(sys, "path", list(sys.path))
-    return root
+    sys.modules.pop("city_context_stats", None)
+    yield root
+    sys.modules.pop("city_context_stats", None)
 
 
 def _geometry_starts(*args, **kwargs):
@@ -132,7 +168,7 @@ def everything(root):
 
 def start(root, name, args, monkeypatch):
     """The exit code of the whole file, run as a program in this process."""
-    path = root / "scripts" / f"{name}.py"
+    path = root / WHERE[name]
     monkeypatch.setattr(sys, "argv", [str(path), *map(str, args)])
     try:
         runpy.run_path(str(path), run_name="__main__")
@@ -159,7 +195,10 @@ SAYS = {
     "city_check_la": ["https://data.lacity.org", "2cy6-i7zn", "73a2-6ar5"],
     "city_check_sd": ["3 files", "https://seshat.datasd.org/get_it_done_reports/", SD_OPEN, SD_2025, SD_2026,
                       "serve/cache/sd"],
-    "city_context_stats": ["https://data.sf.gov/resource/vw6y-z8j6.json", "3 classes", "2025-06-01", "2025-06-29"],
+    "city_context_stats": ["https://data.sf.gov/resource/vw6y-z8j6.json", "3 classes",
+                           "filed on or after 2025-06-01 and before 2025-06-29"],
+    "city_context_window": ["https://data.sf.gov/resource/vw6y-z8j6.json", "3 classes",
+                            "filed on or after 2025-10-18 and before 2025-11-15"],
 }
 
 
@@ -187,12 +226,29 @@ def test_the_census_year_changes_what_it_says(tree, monkeypatch, capsys, shut):
     assert "/TIGER2025/PLACE/tl_2025_06_place.zip" in out and "2026" not in out
 
 
+def test_the_window_changes_what_it_says(tree, monkeypatch, capsys, shut):
+    window = ["--start", "2025-12-01", "--end", "2025-12-08", "--lookback-days", "7"]
+    code, out, _ = refused(tree, "city_context_window", window, monkeypatch, capsys, shut)
+    assert code == 0
+    assert "filed on or after 2025-11-24 and before 2025-12-08" in out
+
+
+@pytest.mark.parametrize("args,metres", [([], 15.0), (["--tolerance-m", "60"], 60.0)])
+def test_the_tolerance_keeps_its_name_and_its_default(args, metres, tree, monkeypatch, capsys, shut):
+    """A run ends here before the tolerance is used, so this holds what the script reads from its command line."""
+    parse, seen = argparse.ArgumentParser.parse_args, []
+    monkeypatch.setattr("argparse.ArgumentParser.parse_args", lambda self: seen.append(parse(self)) or seen[-1])
+    code, _, _ = refused(tree, "build_boundaries", args, monkeypatch, capsys, shut)
+    assert code == 0
+    assert [read.tolerance_m for read in seen] == [metres]
+
+
 @pytest.mark.parametrize("name", NAMES)
 @pytest.mark.parametrize("args", [["--help"], ["-h"], ["--run", "--help"]], ids=" ".join)
 def test_help_explains_it(name, args, tree, monkeypatch, capsys, shut):
     code, out, err = refused(tree, name, args, monkeypatch, capsys, shut)
     assert code == 0 and err == ""
-    explained = ast.get_docstring(ast.parse((tree / "scripts" / f"{name}.py").read_text(encoding="utf-8")))
+    explained = ast.get_docstring(ast.parse((tree / WHERE[name]).read_text(encoding="utf-8")))
     assert "Without --run" in explained and f"With --run it needs {PLACE[name]}" in explained
     assert explained in out
     options = " ".join(out.split())
@@ -221,7 +277,81 @@ def test_a_folder_is_not_a_file_to_write_to(name, folder, tree, monkeypatch, cap
     monkeypatch.chdir(tree)
     code, out, err = refused(tree, name, ["--run", "--out", folder], monkeypatch, capsys, shut)
     assert code == 2 and out == ""
-    assert "--run needs --out" in err
+    assert f"error: --out {folder or '.'} is a folder, not a file to write the result to" in err
+
+
+@pytest.fixture
+def awkward(tree):
+    """Places in the tree that can't be written, and one old file that can, although its folder can't take a new one."""
+    kept, closed, tool, link = tree / "kept", tree / "closed", tree / "tool", tree / "link.json"
+    kept.mkdir()
+    closed.mkdir()
+    for path in (kept / "old.json", kept / "mine.json", tool):
+        path.write_text("mine\n", encoding="utf-8")
+    link.symlink_to(tree / "nowhere.json")
+    (kept / "old.json").chmod(0o444)
+    tool.chmod(0o755)
+    kept.chmod(0o555)
+    closed.chmod(0o600)
+    yield tree
+    kept.chmod(0o755)
+    closed.chmod(0o755)
+
+
+CANT_WRITE = {"a read-only file": "kept/old.json", "a read-only folder": "kept/new.json",
+              "a folder to make in a read-only one": "kept/deep/new.json",
+              "a folder nobody can enter": "closed/new.json", "a path below a file": "tool/new.json",
+              "a link to nowhere": "link.json", "a path below a link to nowhere": "link.json/new.json"}
+
+
+@pytest.mark.parametrize("name", EVIDENCE)
+@pytest.mark.parametrize("place", CANT_WRITE.values(), ids=CANT_WRITE)
+def test_a_place_it_cant_write_to_is_refused_before_the_first_request(name, place, awkward, monkeypatch, capsys, shut):
+    code, out, err = refused(awkward, name, ["--run", "--out", awkward / place], monkeypatch, capsys, shut)
+    assert code == 2 and out == ""
+    assert f"error: --out {awkward / place} can't be written, so nothing was sent" in err
+    code, out, err = refused(awkward, name, ["--out", awkward / place], monkeypatch, capsys, shut)
+    assert code == 0 and out.startswith("Nothing was sent. With --run, ") and err == ""
+
+
+@pytest.mark.parametrize("name", EVIDENCE)
+@pytest.mark.parametrize("place", ["kept/mine.json", "tool", "new.json", "new/deep/new.json"])
+def test_a_run_cut_off_at_its_first_request_leaves_the_place_as_it_was(name, place, awkward, monkeypatch, shut):
+    before = everything(awkward)
+    with pytest.raises(pytest.fail.Exception):
+        start(awkward, name, ["--run", "--out", awkward / place], monkeypatch)
+    assert shut
+    assert {path: held for path, held in everything(awkward).items() if not path.startswith("serve")} == before
+
+
+BUILT = ("tiger_downloads.json", "ca_boundaries.v1.geojson", "ca_boundaries.v1.geojson.sha256",
+         "ca_boundaries.v1.build.json", "tiger/tl_2026_06_place.zip.part", "tiger/tl_2026_us_county.zip.part",
+         "tiger/tl_2025_06_place.zip.part")
+
+
+@pytest.mark.parametrize("kind", ["a read-only file", "a folder"])
+@pytest.mark.parametrize("place", BUILT)
+def test_the_boundary_build_refuses_a_file_it_cant_write(place, kind, tree, monkeypatch, capsys, shut):
+    have_a_copy(tree)
+    file = tree / "geo" / place
+    if kind == "a folder":
+        file.unlink(missing_ok=True)
+        file.mkdir()
+    else:
+        file.write_text("{}", encoding="utf-8")
+        file.chmod(0o444)
+    args = ["--run", "--cache", tree / "geo", "--year", "2025" if "2025" in place else "2026"]
+    code, out, err = refused(tree, "build_boundaries", args, monkeypatch, capsys, shut)
+    assert code == 2 and out == ""
+    assert f"error: {file} can't be written, so nothing was sent" in err
+
+
+@pytest.mark.parametrize("cache", ["kept", "kept/deep", "closed", "tool", "tool/deep"])
+def test_the_boundary_build_refuses_a_cache_it_cant_write(cache, awkward, monkeypatch, capsys, shut):
+    args = ["--run", "--cache", awkward / cache]
+    code, out, err = refused(awkward, "build_boundaries", args, monkeypatch, capsys, shut)
+    assert code == 2 and out == ""
+    assert "can't be written, so nothing was sent" in err
 
 
 class Answer(io.BytesIO):
@@ -308,15 +438,19 @@ def sd_file(name):
 def sf_answer(url):
     """DataSF's answers in small. graffiti fills one page with reports from before the window, so a second is asked for:
     of its two reports there, the later one is next to the earlier one, which was still open. tree_issue has a report
-    that is still open and one outside the city, and sewer_flooding has none."""
+    that is still open and one outside the city, and sewer_flooding has none. The days count from the first one asked
+    for, so both windows get the same reports."""
     query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
-    old = {"service_request_id": "0", "requested_datetime": "2025-06-02T08:00:00.000", "lat": "37.70",
-           "long": "-122.40"}
-    first = {**old, "service_request_id": "1", "requested_datetime": "2025-06-16T08:00:00.000", "lat": "37.75",
-             "closed_date": "2025-06-20T08:00:00.000"}
+    start_day = datetime.fromisoformat(query["$where"].split("requested_datetime >= '")[1][:10])
+
+    def day(days, hour=8):
+        return (start_day + timedelta(days=days, hours=hour)).strftime("%Y-%m-%dT%H:%M:%S.000")
+
+    old = {"service_request_id": "0", "requested_datetime": day(1), "lat": "37.70", "long": "-122.40"}
+    first = {**old, "service_request_id": "1", "requested_datetime": day(15), "lat": "37.75", "closed_date": day(19)}
     if "Graffiti" in query["$where"]:
         rows = [old] * SF_PAGE if query["$offset"] == "0" else [
-            first, {**first, "requested_datetime": "2025-06-17T08:00:00.000", "closed_date": "2025-06-19T20:00:00.000"}]
+            first, {**first, "requested_datetime": day(16), "closed_date": day(18, 20)}]
     else:
         rows = [{**first, "closed_date": None}, {**first, "lat": "0"}] if "Trees" in query["$where"] else []
     return json.dumps(rows).encode()
@@ -340,9 +474,38 @@ def place_for(root, name):
     return root / "geo" if name == "build_boundaries" else root / "new" / "deep" / "result.json"
 
 
+def steady(node):
+    """A result with the type in place of each time stamp and timing."""
+    if isinstance(node, dict):
+        return {key: type(value).__name__ if key in VOLATILE else steady(value) for key, value in node.items()}
+    return [steady(value) for value in node] if isinstance(node, list) else node
+
+
+def written(root, name):
+    """What the script wrote, and how: the indent and the end of the file."""
+    place = place_for(root, name)
+    if name == "build_boundaries":
+        place = place / "tiger_downloads.json"
+    text = (place if place.exists() else root / EVIDENCE[name]).read_text(encoding="utf-8")
+    result = json.loads(text)
+    form = [[indent, end] for indent in (1, 2) for end in ("", "\n") if text == json.dumps(result, indent=indent) + end]
+    return {"form": form, "result": steady(result)}
+
+
+def layout(held):
+    """The text of the recording: a line for each request, wait and printed line, and for each part of a result."""
+    def lines(value):
+        if isinstance(value, dict):
+            return "{\n" + ",\n".join(f"   {json.dumps(k)}: {json.dumps(v)}" for k, v in value.items()) + "\n  }"
+        return "[\n" + ",\n".join("   " + json.dumps(v) for v in value) + "\n  ]"
+
+    return "{\n" + ",\n".join(f' "{name}": {{\n' + ",\n".join(f'  "{part}": {lines(value)}' for part, value in
+                              script.items()) + "\n }" for name, script in held.items()) + "\n}\n"
+
+
 def play(root, name, args, monkeypatch, capsys):
-    """Run main() with args against the made-up answers. Gives what it asked for and waited for, in order, and what it
-    printed, with the place it wrote to shown as OUT."""
+    """Run main() with args against the made-up answers. Gives what it asked for and waited for, in order, what it
+    printed, with the place it wrote to shown as OUT, and what it wrote."""
     log, tries, loads, real_sleep = [], {}, [20.0, 3.0], time.sleep
     have_a_copy(root)
 
@@ -373,7 +536,7 @@ def play(root, name, args, monkeypatch, capsys):
     monkeypatch.setattr("time.sleep", sleep)
     monkeypatch.setattr("os.getloadavg", lambda: (loads.pop(0) if len(loads) > 1 else loads[0], 0.0, 0.0))
     monkeypatch.setattr("concurrent.futures.ThreadPoolExecutor", type("Pool", (InOrder,), {"log": log}))
-    path = root / "scripts" / f"{name}.py"
+    path = root / WHERE[name]
     spec = importlib.util.spec_from_file_location(f"{name}_played", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -384,9 +547,9 @@ def play(root, name, args, monkeypatch, capsys):
     except GeometryStarts:
         log.append(["geometry"])
     printed = capsys.readouterr().out
-    for place in (place_for(root, name), root / EVIDENCE.get(name, "none")):
+    for place in (place_for(root, name), root / EVIDENCE.get(name, "none"), EVIDENCE.get(name, "none")):
         printed = printed.replace(str(place), "OUT")
-    return {"asked": log, "printed": printed.splitlines()}
+    return {"asked": log, "printed": printed.splitlines(), **written(root, name)}
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -397,19 +560,32 @@ def test_with_the_flag_it_asks_what_it_asked_before(name, tree, monkeypatch, cap
     assert played["printed"] == before["printed"]
 
 
+@pytest.mark.parametrize("name", NAMES)
+def test_with_the_flag_it_writes_what_it_wrote_before(name, tree, monkeypatch, capsys):
+    before = json.loads(BEFORE.read_text(encoding="utf-8"))[name]
+    played = play(tree, name, ["--run", PLACE[name], place_for(tree, name)], monkeypatch, capsys)
+    assert json.dumps(played["result"], indent=1) == json.dumps(before["result"], indent=1)
+    assert played["form"] == before["form"] and len(before["form"]) == 1
+
+
+def test_the_recording_is_laid_out_as_the_recipe_writes_it():
+    text = BEFORE.read_text(encoding="utf-8")
+    assert layout(json.loads(text)) == text
+
+
 @pytest.mark.parametrize("name", EVIDENCE)
 def test_the_committed_result_stays_and_the_new_one_goes_where_it_was_told(name, tree, monkeypatch, capsys):
     result = place_for(tree, name)
     play(tree, name, ["--run", "--out", result], monkeypatch, capsys)
     assert json.loads(result.read_text(encoding="utf-8"))
     for path in EVIDENCE.values():
-        assert (tree / path).read_text(encoding="utf-8") == "committed\n"
+        assert (tree / path).read_text(encoding="utf-8") == COMMITTED
 
 
 @pytest.mark.parametrize("name", EVIDENCE)
 def test_the_committed_result_can_be_renewed_by_name(name, tree, monkeypatch, capsys):
     play(tree, name, ["--run", "--out", tree / EVIDENCE[name]], monkeypatch, capsys)
-    assert json.loads((tree / EVIDENCE[name]).read_text(encoding="utf-8"))
+    assert json.loads((tree / EVIDENCE[name]).read_text(encoding="utf-8")) != json.loads(COMMITTED)
 
 
 def test_the_server_can_read_a_new_city_context_file(tree, monkeypatch, capsys):
@@ -427,5 +603,6 @@ def test_the_boundary_build_writes_only_in_its_cache(tree, monkeypatch, capsys):
     play(tree, "build_boundaries", ["--run", "--cache", tree / "geo"], monkeypatch, capsys)
     after = everything(tree)
     changed = {path for path in after if before.get(path, b"absent") != after[path]}
-    assert "geo/tiger/tl_2026_06_place.zip" in changed
-    assert {path for path in changed if not path.startswith(("geo", "serve"))} == set()
+    assert {path for path in changed if not path.startswith("serve")} == {
+        "geo", "geo/tiger", "geo/tiger/tl_2026_06_place.zip", "geo/tiger/tl_2026_us_county.zip",
+        "geo/tiger_downloads.json"}

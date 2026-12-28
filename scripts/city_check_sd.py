@@ -169,14 +169,25 @@ def label_of(rule_map, svc, det):
     return out
 
 
+def can_write(out):
+    """Whether out can be written, told without touching it: by out itself or, if it isn't there yet, by the nearest
+    thing above it that is."""
+    near = next(p for p in (out, *out.parents) if os.path.lexists(p))
+    return os.access(near, os.W_OK) if near == out else os.path.isdir(near) and os.access(near, os.W_OK | os.X_OK)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                  allow_abbrev=False)
     ap.add_argument("--run", action="store_true", help="send the requests; without it nothing is sent")
     ap.add_argument("--out", type=Path, help="the JSON file to write the result to; --run needs it")
     args = ap.parse_args()
-    if args.run and (args.out is None or args.out.is_dir()):
+    if args.run and args.out is None:
         ap.error("--run needs --out, the file to write the result to")
+    if args.run and os.path.isdir(args.out):
+        ap.error(f"--out {args.out} is a folder, not a file to write the result to")
+    if args.run and not can_write(args.out):
+        ap.error(f"--out {args.out} can't be written, so nothing was sent")
     if not args.run:
         print(f"Nothing was sent. With --run, this downloads {len(FILES)} files from {BASE} into {CACHE}, unless the "
               f"copies there are still current: {', '.join(FILES)}. It writes the result to "

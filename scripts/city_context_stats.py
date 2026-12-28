@@ -2,7 +2,7 @@
 and how long each class takes to close. Evidence for the "already reported?" and
 "expected fix time" features.
 
-Window: reports filed 2025-06-15..2025-06-29 (all sources), looking back 14 days
+Window: reports filed 2025-06-15 to 2025-06-28 (all sources), looking back 14 days
 for an earlier same-class report within RADIUS_M that was still open at filing time.
 
 Without --run it says what it would do and sends nothing. With --run it needs --out, the file to write the result to.
@@ -15,6 +15,7 @@ Run from the repo root:
 """
 import argparse
 import json
+import os
 import sys
 import urllib.parse
 import urllib.request
@@ -76,17 +77,28 @@ def analyse(item):
     }
 
 
+def can_write(out):
+    """Whether out can be written, told without touching it: by out itself or, if it isn't there yet, by the nearest
+    thing above it that is."""
+    near = next(p for p in (out, *out.parents) if os.path.lexists(p))
+    return os.access(near, os.W_OK) if near == out else os.path.isdir(near) and os.access(near, os.W_OK | os.X_OK)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                  allow_abbrev=False)
     ap.add_argument("--run", action="store_true", help="send the requests; without it nothing is sent")
     ap.add_argument("--out", type=Path, help="the JSON file to write the result to; --run needs it")
     args = ap.parse_args()
-    if args.run and (args.out is None or args.out.is_dir()):
+    if args.run and args.out is None:
         ap.error("--run needs --out, the file to write the result to")
+    if args.run and os.path.isdir(args.out):
+        ap.error(f"--out {args.out} is a folder, not a file to write the result to")
+    if args.run and not can_write(args.out):
+        ap.error(f"--out {args.out} can't be written, so nothing was sent")
     if not args.run:
-        print(f"Nothing was sent. With --run, this asks {API} for the reports filed from {LOOKBACK_START} to "
-              f"{WINDOW_END} in each of {len(CLASSES)} classes. It writes the result to "
+        print(f"Nothing was sent. With --run, this asks {API} for the reports filed on or after "
+              f"{LOOKBACK_START} and before {WINDOW_END} in each of {len(CLASSES)} classes. It writes the result to "
               f"{args.out or 'the file named with --out'}.")
         return
     with ThreadPoolExecutor(6) as ex:

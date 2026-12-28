@@ -281,6 +281,13 @@ def pct(values, q):
     return float(np.percentile(values, q)) if len(values) else None
 
 
+def can_write(out):
+    """Whether out can be written, told without touching it: by out itself or, if it isn't there yet, by the nearest
+    thing above it that is."""
+    near = next(p for p in (out, *out.parents) if os.path.lexists(p))
+    return os.access(near, os.W_OK) if near == out else os.path.isdir(near) and os.access(near, os.W_OK | os.X_OK)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                  allow_abbrev=False)
@@ -299,6 +306,11 @@ def main():
 
     cache = args.cache.resolve()
     tiger_dir = cache / "tiger"
+    names = ("tiger_downloads.json", OUT_NAME, f"{OUT_NAME}.sha256", "ca_boundaries.v1.build.json")
+    zips = [url.rsplit("/", 1)[1] for url in tiger_urls(args.year).values()]
+    for place in [*(cache / name for name in names), *(tiger_dir / f"{name}.part" for name in zips)]:
+        if os.path.isdir(place) or not can_write(place):
+            ap.error(f"{place} can't be written, so nothing was sent")
     tiger_dir.mkdir(parents=True, exist_ok=True)
     state_path = cache / "tiger_downloads.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
