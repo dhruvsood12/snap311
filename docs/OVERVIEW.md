@@ -89,7 +89,7 @@ This loads 7 demo reports, including a 3-report duplicate cluster on Mission St 
 cd mobile && npm install
 npx expo start
 ```
-Put the Convex URL in `mobile/.env` as `EXPO_PUBLIC_CONVEX_URL`, and the API URL as `EXPO_PUBLIC_API_BASE_URL`. Without an API URL the app runs on the contract examples and shows a **Mock data: no model or Claude call** badge; it never switches to mock data on its own. Scan the QR code with Expo Go, or press `i` for the iOS simulator. If the phone can't reach your Mac over the local network, use `npx expo start --tunnel`.
+Put the Convex URL in `mobile/.env` as `EXPO_PUBLIC_CONVEX_URL`, and the API URL as `EXPO_PUBLIC_API_BASE_URL`. Without an API URL the app runs on the contract examples and shows a **Mock data: no model or Claude call** badge; it never switches to mock data on its own. Scan the QR code with Expo Go, or press `i` for the iOS simulator. On a real iPhone, sign in to the same Expo account in Expo Go and on the Mac first ([why](PHONE_RUN.md#1-before-you-start)). If the phone can't reach your Mac over the local network, use `npx expo start --tunnel`.
 
 **API (model, city data, Claude):** FastAPI in `serve/` ([serve/README.md](../serve/README.md)).
 - **Python packages:** you need Python 3.12. From the repo root:

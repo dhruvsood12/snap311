@@ -10,6 +10,7 @@ Never commit or post your Mac's address, a tunnel URL or a screenshot that shows
 - Run every command on this page from the root of your clone of this repository.
 - The phone and the Mac are on the same Wi-Fi, and it's a network you trust (home, not a café). For Android over USB, see §3b instead.
 - Expo Go is installed on the phone and supports SDK 58 (Expo Go, then Settings, lists the supported SDKs). If the store's Expo Go no longer supports SDK 58, stop and tell Claude.
+- On iPhone, Expo Go and the Mac are signed in to the same Expo account, or Expo Go refuses to open the app. The account is free. On the Mac, run `npx expo login` in `mobile/`; on the phone, open Expo Go and tap the account icon at the top right. Don't start Expo with `--offline` or `EXPO_OFFLINE=1`, because that hides the Mac's account. The iOS Simulator and Android don't need this ([Expo's page](https://docs.expo.dev/troubleshooting/expo-go-sign-in-required/)).
 - The Mac is plugged in with the lid open.
 - `mobile/.env` already has `EXPO_PUBLIC_CONVEX_URL` set to the cloud deployment, so the Map tab works on a phone. You don't need to edit `mobile/.env` for this run. If the Map tab shows "Can't reach the live map", note it and carry on with the rest.
 - On iPhone, the first time Expo Go connects it asks for Local Network access. Allow it, or neither Expo nor the API can be reached.

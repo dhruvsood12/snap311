@@ -170,7 +170,7 @@ See the app with mock answers and no model, city lookups or Claude. You need Nod
 cd mobile && npm install
 npx expo start
 ```
-Press `i` for the iOS Simulator, or scan the QR code with Expo Go. The app shows a **Mock data** badge in this mode.
+Press `i` for the iOS Simulator, or scan the QR code with Expo Go. A real iPhone also needs [a free Expo account](docs/PHONE_RUN.md#1-before-you-start). The app shows a **Mock data** badge in this mode.
 
 To run all of it, with the model, live city lookups, Claude and the map, follow [Run it](docs/OVERVIEW.md#run-it) in the overview. For your own phone, use [docs/PHONE_RUN.md](docs/PHONE_RUN.md). What changed in each version is under [Releases](https://github.com/dhruvsood12/snap311/releases).
 

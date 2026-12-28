@@ -10,7 +10,7 @@ npx expo start
 ```
 - **iOS Simulator:** press `i` in the Expo terminal. It reaches an API on this Mac at `http://127.0.0.1:8000`.
 - **Android emulator:** run `adb reverse tcp:8000 tcp:8000` first so the emulator reaches the API at `127.0.0.1:8000`, then press `a`.
-- **Phone:** install **Expo Go** (a version that supports SDK 58) and scan the QR code: iPhone with the Camera app, Android from Expo Go. For a phone on the same Wi-Fi as this Mac, with the real model and no Claude key, follow [docs/PHONE_RUN.md](../docs/PHONE_RUN.md). If the network blocks it, `npx expo start --tunnel` carries the app bundle, but the phone still needs a reachable API.
+- **Phone:** install **Expo Go** (a version that supports SDK 58) and scan the QR code: iPhone with the Camera app, Android from Expo Go. A real iPhone also needs the same Expo account on both sides ([docs/PHONE_RUN.md](../docs/PHONE_RUN.md#1-before-you-start)). For a phone on the same Wi-Fi as this Mac, with the real model and no Claude key, follow [docs/PHONE_RUN.md](../docs/PHONE_RUN.md). If the network blocks it, `npx expo start --tunnel` carries the app bundle, but the phone still needs a reachable API.
 - **Type-check and tests:** `npm run typecheck` and `npm test`
 - **Without the API:** leave `EXPO_PUBLIC_API_BASE_URL` unset and the app runs on `../contracts/examples`, with a *Mock data: no model or Claude call* badge. It never switches to mock data on its own. Set `EXPO_PUBLIC_API_BASE_URL` in `mobile/.env` to use the real `/classify`, `/context` and `/report`. Never commit a tunnel URL: `/report` spends the host's Anthropic credit.
 
