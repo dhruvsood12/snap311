@@ -16,6 +16,7 @@ Added on December 24, 2026. The dated entries below are the record. They aren't 
 - [2026-12-19](#2026-12-19): the app keeps the name Fixline.
 - [2026-12-19](#2026-12-19): the map's pins show the kind of work, not the agency.
 - [2026-12-23](#the-maps-writes-go-through-our-server): what's added to the map goes through our server. Proposed that day, approved on [2026-12-24](#2026-12-24).
+- [2026-12-28](#2026-12-28): outside the three cities, Fixline names the city or county and links to 12 places' pages for reporting problems.
 
 **Replaced later.** The main ones, not all: some later entries say themselves what they replace, such as where the larger networks were tried (2026-11-27) and when the Android language fix started (2026-12-08).
 
@@ -661,6 +662,17 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **The request to Claude is unchanged,** byte for byte. The note still reaches Claude as typed.
   - **The server keeps no word of the report afterward.** The filter reads the answer and the address word by word, so it empties its caches when it ends, as the check for the other cities does (#328).
   - **The filter is in v2.0.1.** Earlier releases don't have it. The coordinator decided on 2026-12-26 that it goes in before the tag. Until then it was planned for after v2.0.1.
+
+## 2026-12-28
+- **APPROVED (2026-12-28): three wordings for the rest of California, so that change goes in with its links to 12 report pages, right after v2.0.1 is tagged.** Dhruv answered all three at 10:57 UTC, in the side chat: "a - yes b - yes c - yes". The coordinator relayed it.
+  - **(a) The Terms may say that Fixline links to some places' pages.** The links made two sentences untrue that Dhruv had approved for this change on 2026-12-23:
+    - "Elsewhere it only names the city or county and, for some, links to its page for reporting problems." Before, the sentence ended after "county".
+    - "It gives you text to copy and, for some places, a link to the city's or county's page for reporting problems." Before, it promised "a link to the city's own website", in the three cities.
+    - **Why not "own website":** 3 of the 12 pages are on a company's site, those of Rancho Cucamonga, Hayward and San Joaquin County.
+    - **What it means:** the links stay. Without this yes, the change would have gone in without them. The 12 places are those with `takes` in `contracts/jurisdictions/ca_generic.json`, and what a page needs to get a link is in `docs/DATA_SOURCES.md`.
+  - **(b) The Privacy Policy may say "or county's".** To check a typed address, the app may look up "a city's or county's name by itself". Outside every city, that is the county's name (`lookUpFallback` in `mobile/src/location.ts`).
+  - **(c) Both introductions may say "where to report it".** In the Privacy Policy and the Terms this replaces "who usually handles it". Outside the three cities Fixline only names the city or county, so the old words promised too much.
+  - **The other new sentences in both texts** for the rest of California had their yes on 2026-12-23: "OK as written". Both texts now carry the date December 28, 2026.
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.

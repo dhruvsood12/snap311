@@ -158,8 +158,8 @@ test('the operator line, the contact paragraph and its GitHub Issues link are ex
     assert.deepEqual(contact.body, [OPERATOR, CONTACT, { links: [CONTACT_LINK] }], `${document.title}: the operator line, the paragraph, then the one link`);
     assert.equal(contact.body[2].links[0], CONTACT_LINK, `${document.title}: the link is the shared constant`);
   }
-  assert.equal(PRIVACY_UPDATED, 'Last updated: December 24, 2026', 'the privacy date moves whenever the policy text changes');
-  assert.equal(TERMS_UPDATED, 'Last updated: December 21, 2026', 'the terms did not change, so their date stays');
+  assert.equal(PRIVACY_UPDATED, 'Last updated: December 28, 2026', 'the privacy date moves whenever the policy text changes');
+  assert.equal(TERMS_UPDATED, 'Last updated: December 28, 2026', 'and so does the date of the terms');
   assert.equal(PRIVACY.updated, PRIVACY_UPDATED);
   assert.equal(TERMS.updated, TERMS_UPDATED);
 });
@@ -512,18 +512,18 @@ test('the policy text and docs describe California, with the three cities whose 
     assert.doesNotMatch(text, /San Francisco only|accepts San Francisco locations only|accepts only San Francisco|`sf` only|never sends one|would send|would receive/, `${name}: no San Francisco-only claim`);
   }
   const what = section(TERMS, 'what');
-  assert.match(what, /This version works in California\. It checks for open city reports in San Francisco, Los Angeles and San Diego\. Elsewhere it only names the city or county\./);
+  assert.match(what, /This version works in California\. It checks for open city reports in San Francisco, Los Angeles and San Diego\. Elsewhere it only names the city or county and, for some, links to its page for reporting problems\./);
   assert.match(what, /Fixline doesn't tell state highways and freeways apart from local streets\. Caltrans usually looks after those, not the city or county\.$/);
   assert.match(what, /Where Fixline can't draft a report yet, it says so\./, 'true with Los Angeles and San Diego off, and once they are on');
   assert.doesNotMatch(what, /drafts reports only in San Francisco/);
   assert.match(section(PRIVACY, 'choices'), /If you say no, you can type an address in California instead\./);
-  assert.match(section(TERMS, 'you-file'), /It gives you text to copy and, in San Francisco, Los Angeles and San Diego, a link to the city's own website\./);
+  assert.match(section(TERMS, 'you-file'), /It gives you text to copy and, for some places, a link to the city's or county's page for reporting problems\./);
   for (const document of [PRIVACY, TERMS]) {
     assert.ok(allText(document).some((line) => line.includes('Fixline suggests what kind of problem it is and where to report it')), document.title);
   }
   const recipients = section(PRIVACY, 'recipients');
   assert.match(recipients, /If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added\./, 'the address search tries each city');
-  assert.ok(recipients.includes("To find or check the address, the app may also send what you typed again with the full name of the city you named, a city's name by itself, or a point the service found."), 'the policy lists every kind of address lookup the app makes (#226)');
+  assert.ok(recipients.includes("To find or check the address, the app may also send what you typed again with the full name of the city you named, a city's or county's name by itself, or a point the service found."), 'the policy lists every kind of address lookup the app makes (#226)');
   assert.doesNotMatch(recipients, /adds San Francisco, CA/);
   assert.match(recipients, /for a point in Los Angeles, our server sends a small area around it/);
   assert.match(recipients, /For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent\. For a point anywhere else in California, nothing is sent to a city\. Our server finds the city or county from its own copy of a public boundary map\./);
