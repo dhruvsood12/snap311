@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { appModule } from './appModules.mjs';
@@ -700,3 +701,50 @@ test('once the warning has been given: Cancel and the same category bring the ca
   await screen.answer(1, DANGER);
   await assertWarned(screen, 'flagged again');
 });
+
+const RED_CARD_ON = `
+  import { readFileSync } from 'node:fs';
+  import { mock } from 'node:test';
+  const os = process.argv[1];
+  const { appModule, stubModule } = await import('./scripts/appModules.mjs');
+  await import('./scripts/renderApp.mjs');
+  const base = globalThis.__appStubs['react-native'];
+  base.Platform.OS = os;
+  base.Platform.select = (choices) => (os in choices ? choices[os] : choices.default);
+  let texts = [];
+  const words = (children) => [children].flat(4).filter((part) => typeof part === 'string' || typeof part === 'number').join('');
+  stubModule('react-native', {
+    ...base,
+    Text: (props) => {
+      const limits = Object.entries(props).filter(([name, value]) => value !== undefined && /numberOfLines|ellipsizeMode|adjustsFontSizeToFit|minimumFontScale|allowFontScaling|maxFontSizeMultiplier/.test(name));
+      texts.push({ words: words(props.children), limits: Object.fromEntries(limits) });
+      return base.Text(props);
+    },
+  });
+  const { open } = await import('./scripts/resultScreen.mjs');
+  const report = JSON.parse(readFileSync('../contracts/examples/report.response.json', 'utf8'));
+  const screen = await open({ after() {}, mock }, { os });
+  await screen.press('Write my report');
+  texts = [];
+  await screen.answer(0, { ...report, language: 'en', emergency: true });
+  await screen.pass(1000);
+  const { fonts } = await appModule('theme.ts');
+  console.log(JSON.stringify({ loadedAs: fonts.mono, hasButton: screen.has('Call 911'), texts }));
+  process.exit(0);
+`;
+
+for (const [os, font] of [['ios', 'Menlo'], ['android', 'monospace']]) {
+  test(`the red 911 card, ${os}: neither line of its heading is cut off after a number of lines or made smaller, however large the text (#380)`, () => {
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e', RED_CARD_ON, os], { cwd: new URL('..', import.meta.url), encoding: 'utf8' });
+    const card = JSON.parse(out.trim().split('\n').at(-1));
+    assert.equal(card.loadedAs, font, 'the app was loaded on this phone');
+    assert.ok(card.hasButton, 'the red card is up');
+    for (const line of ['Possible emergency', TITLE]) {
+      const drawn = card.texts.filter((one) => one.words === line);
+      assert.ok(drawn.length > 0, `${line} is on the card`);
+      for (const { limits } of drawn) {
+        assert.deepEqual(limits, { maxFontSizeMultiplier: 2 }, line);
+      }
+    }
+  });
+}

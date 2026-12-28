@@ -306,7 +306,7 @@ const settle = async () => {
 
 const photo = (key, where = SF) => handOff({ uri: `file:///${key}.jpg`, key, language: 'en', note: '', ...where, address: '200 Main St', source: 'gps' });
 
-export async function open(t, { where = SF, check = CHECKED, classify = () => json(CLASSIFIED) } = {}) {
+export async function open(t, { where = SF, check = CHECKED, classify = () => json(CLASSIFIED), os = 'ios' } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   for (const list of [log, opened, asked, reports, hardware, alerts]) {
     list.length = 0;
@@ -316,7 +316,7 @@ export async function open(t, { where = SF, check = CHECKED, classify = () => js
   answerCheck = typeof check === 'function' ? check : () => json(check);
   answerPhoto = classify;
   first = photo('one', where);
-  phoneIs('ios');
+  phoneIs(os);
   const live = await liveApp('app/result.tsx', 'default');
   let up = true;
   let slow = false;
