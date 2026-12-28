@@ -22,7 +22,7 @@ from serve.tests.test_report_wiring import (DOWN, NOT_YET, REAL_SF, UNRESOLVED_I
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "contracts" / "examples"
 FIELD = "report_writer_on"
-FLAGS = {"": set(), "la": {"la"}, "la,sd": {"la", "sd"}}
+FLAGS = {"": set(), "la": {"la"}, "la,sd": {"la", "sd"}, "la,ca_generic,outside_ca": {"la"}, "ca_generic": set()}
 PLACES = {"la": "la", "la_near_its_west_line": "la", "sd_first_part": "sd", "sd_second_part": "sd",
           "fontana": "ca_generic", "fresno_unincorporated": "ca_generic", "la_enclave": "ca_generic",
           "open_ocean": "outside_ca", "sf": "sf", "sf_county_outside_the_place": "sf"}

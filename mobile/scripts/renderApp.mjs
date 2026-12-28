@@ -381,6 +381,7 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
       });
     },
     idOf: (label) => pressable(label)?.id ?? null,
+    buttons: () => parts.filter((part) => part.host && typeof part.props.onPress === 'function').map(nameOf),
     press(label) {
       const part = pressable(label);
       if (!part) {

@@ -77,6 +77,7 @@ export type RequestType = {
 export type Filing = {
   name: string;
   url: string | null;
+  takes?: string[];
   phone: string | null;
   phone_label?: string;
   app: string | null;

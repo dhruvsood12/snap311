@@ -158,8 +158,8 @@ test('the operator line, the contact paragraph and its GitHub Issues link are ex
     assert.deepEqual(contact.body, [OPERATOR, CONTACT, { links: [CONTACT_LINK] }], `${document.title}: the operator line, the paragraph, then the one link`);
     assert.equal(contact.body[2].links[0], CONTACT_LINK, `${document.title}: the link is the shared constant`);
   }
-  assert.equal(PRIVACY_UPDATED, 'Last updated: December 24, 2026', 'the privacy date moves whenever the policy text changes');
-  assert.equal(TERMS_UPDATED, 'Last updated: December 21, 2026', 'the terms did not change, so their date stays');
+  assert.equal(PRIVACY_UPDATED, 'Last updated: December 28, 2026', 'the privacy date moves whenever the policy text changes');
+  assert.equal(TERMS_UPDATED, 'Last updated: December 28, 2026', 'and so does the date of the terms');
   assert.equal(PRIVACY.updated, PRIVACY_UPDATED);
   assert.equal(TERMS.updated, TERMS_UPDATED);
 });
@@ -206,6 +206,19 @@ test('the privacy policy has every required section, in order, with the facts ea
     assert.ok(recipients.includes(who), `who receives what names ${who}`);
   }
   assert.match(recipients, /only when you tap Write my report/);
+  assert.equal(
+    PRIVACY.sections.find((item) => item.id === 'recipients').body.at(-1),
+    "Nothing goes to your city's 311 service unless you file the report yourself. Fixline can open the city's or county's page for reporting problems for you. Some of these pages are run by another company. Once you file, the policy of the page you use applies.",
+    'whose page Fixline opens, and whose policy applies there',
+  );
+  assert.equal(
+    PRIVACY.intro.at(-1),
+    "This policy covers the Fixline app and its server. It doesn't cover the websites and apps where you file a report, which have their own policies.",
+    'the policy leaves out every page and app where a report is filed, not only a city\'s own',
+  );
+  for (const [name, text] of [['the policy', allText(PRIVACY).join('\n')], ['docs/PRIVACY.md', doc('PRIVACY.md').split('\n---\n')[0]]]) {
+    assert.doesNotMatch(text, /city's website|city's own policy/, `${name}: some pages are a county's or a company's`);
+  }
   const anthropic = PRIVACY.sections.find((item) => item.id === 'recipients').body[1].bullets.filter((item) => item.startsWith('Anthropic,'));
   assert.equal(anthropic.length, 1, 'who receives what has one Anthropic bullet');
   assert.ok(anthropic[0].endsWith('so it does not get your IP address. For how long Anthropic keeps what we send, see How long we keep it.'), 'the Anthropic bullet ends by pointing to the retention section');
@@ -501,7 +514,7 @@ test('source guard: the policy screens follow the system text size and wrap inst
   }
 });
 
-test('the policy text and docs describe the three cities the app covers, not San Francisco alone', () => {
+test('the policy text and docs describe California, with the three cities whose open data the app checks, not San Francisco alone', () => {
   const names = PLACE_CITIES.map((city) => city.name);
   assert.deepEqual(names, ['San Francisco', 'Los Angeles', 'San Diego'], 'the cities place.ts opens');
   const everywhere = [
@@ -512,18 +525,21 @@ test('the policy text and docs describe the three cities the app covers, not San
     assert.doesNotMatch(text, /San Francisco only|accepts San Francisco locations only|accepts only San Francisco|`sf` only|never sends one|would send|would receive/, `${name}: no San Francisco-only claim`);
   }
   const what = section(TERMS, 'what');
-  assert.match(what, /This version works in San Francisco, Los Angeles and San Diego\./);
+  assert.match(what, /This version works in California\. It checks for open city reports in San Francisco, Los Angeles and San Diego\. Elsewhere it only names the city or county and, for some, links to its page for reporting problems\./);
+  assert.match(what, /Fixline doesn't tell state highways and freeways apart from local streets\. Caltrans usually looks after those, not the city or county\.$/);
   assert.match(what, /Where Fixline can't draft a report yet, it says so\./, 'true with Los Angeles and San Diego off, and once they are on');
   assert.doesNotMatch(what, /drafts reports only in San Francisco/);
-  for (const name of names) {
-    assert.ok(section(PRIVACY, 'choices').includes(name), `Your choices names ${name}`);
+  assert.match(section(PRIVACY, 'choices'), /If you say no, you can type an address in California instead\./);
+  assert.match(section(TERMS, 'you-file'), /It gives you text to copy and, for some places, a link to the city's or county's page for reporting problems\./);
+  for (const document of [PRIVACY, TERMS]) {
+    assert.ok(allText(document).some((line) => line.includes('Fixline suggests what kind of problem it is and where to report it')), document.title);
   }
   const recipients = section(PRIVACY, 'recipients');
   assert.match(recipients, /If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added\./, 'the address search tries each city');
-  assert.ok(recipients.includes("To find or check the address, the app may also send what you typed again with the full name of the city you named, a city's name by itself, or a point the service found."), 'the policy lists every kind of address lookup the app makes (#226)');
+  assert.ok(recipients.includes("To find or check the address, the app may also send what you typed again with the full name of the city you named, a city's or county's name by itself, or a point the service found."), 'the policy lists every kind of address lookup the app makes (#226)');
   assert.doesNotMatch(recipients, /adds San Francisco, CA/);
   assert.match(recipients, /for a point in Los Angeles, our server sends a small area around it/);
-  assert.match(recipients, /For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent\./);
+  assert.match(recipients, /For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent\. For a point anywhere else in California, nothing is sent to a city\. Our server finds the city or county from its own copy of a public boundary map\./);
   const data = section(TERMS, 'data');
   for (const source of ['DataSF', 'MyLA311', 'Get It Done']) {
     assert.ok(data.includes(source), `City data names ${source}`);
@@ -556,7 +572,7 @@ async function renderAbout() {
   return renderApp('app/(tabs)/about.tsx', 'default');
 }
 
-test('About: the headline says Fixline works out where to report it, which is true in all three cities (#241)', async () => {
+test('About: the headline says Fixline works out where to report it, which is true everywhere in California (#241)', async () => {
   const text = shownText(await renderAbout());
   assert.ok(text.includes('Photograph a street problem. Fixline works out where to report it. How Fixline works'), text.slice(0, 200));
   assert.doesNotMatch(text, /works out who usually handles it/);
@@ -600,11 +616,11 @@ test('About: each policy press pushes its own screen, a double press pushes once
   assert.match(code.replace(/\s+/g, ' '), /function openPolicy\(path: '\/privacy' \| '\/terms'\) \{ if \(opening\.current\) \{ return; \} opening\.current = true; router\.push\(path\); \}/, 'the same opening guard as openWelcome');
 });
 
-test('release polish S5: v2.0.1 is version 2.0.1, and About prints the version from app.json, never a typed one', async () => {
-  assert.equal(APP_JSON.expo.version, '2.0.1');
+test('release polish S5: v2.0.2 is version 2.0.2, and About prints the version from app.json, never a typed one', async () => {
+  assert.equal(APP_JSON.expo.version, '2.0.2');
   const text = shownText(await renderAbout());
   assert.ok(text.endsWith(`Not affiliated with any city or 311 service. v${APP_JSON.expo.version}`), text.slice(-120));
-  assert.ok(text.endsWith(' v2.0.1'));
+  assert.ok(text.endsWith(' v2.0.2'));
   const code = source('app/(tabs)/about.tsx');
   assert.match(code.replace(/\s+/g, ' '), /\{Constants\.expoConfig\?\.version \? ` v\$\{Constants\.expoConfig\.version\}` : ''\}/);
   assert.doesNotMatch(code, /\b\d+\.\d+\.\d+\b/, 'no version number is typed into About');

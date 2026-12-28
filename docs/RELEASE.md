@@ -1,6 +1,6 @@
 # Release checklist: Fixline (Snap311)
 
-This checklist is v1.0's. For v2.0 and what has merged since, go to [Since v2.0](#since-v20).
+This checklist is v1.0's. For what came after v2.0, go to [Since v2.0](#since-v20), which is v2.0.1, and to [v2.0.2](#v202).
 
 Built from `engineering:deploy-checklist`, adapted to this stack. Every line gives its evidence: a command and its output, or a file. A box is ticked only when that evidence is on `main`. An unticked line names who still has to do it.
 
@@ -246,17 +246,17 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 4. App: restart Metro from the reverted checkout and reload Expo Go.
 
 ## Since v2.0
-v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then the live map's pull request (#340), which contains #323, and after it #342, with the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. What came after #342 changes only documentation, pictures, the script that draws the README's charts, the version number that About shows, and two fixes in the app, both of the late 911 alert: it could come up twice on Android, and a finger that was typing could press its buttons. The one exception is the server's new check of San Francisco reports for web addresses and phone numbers (#252). All of it is what v2.0.1 has on top of v2.0. The date, the commit and the notes of each version are on the [releases page](https://github.com/dhruvsood12/snap311/releases).
+v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it and is in v2.0.1: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then the live map's pull request (#340), which contains #323, and after it #342, with the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. What came after #342 and is in v2.0.1 changes only documentation, pictures, the script that draws the README's charts, the version number that About shows, and two fixes in the app, both of the late 911 alert: it could come up twice on Android, and a finger that was typing could press its buttons. The one exception is the server's new check of San Francisco reports for web addresses and phone numbers (#252). All of it is what v2.0.1 has on top of v2.0. The rest of California (#263) and the size limit for photos (#377) aren't in v2.0.1. They're in [v2.0.2](#v202), below. The date, the commit and the notes of each version are on the [releases page](https://github.com/dhruvsood12/snap311/releases).
 
-**What v2.0.1's tag waits for** ([STATUS](STATUS.md), under "Now", has the details):
+**What was checked for v2.0.1 before its tag** ([STATUS](STATUS.md), under "Now", has the details):
 1. the live map, with a look at the Map tab in the iPhone Simulator: passed;
 2. the late 911 alert on Android, and TalkBack reading the Call 911 card's title, both on the emulator: passed;
-3. VoiceOver reading that title on Dhruv's iPhone: still open on Dec 26 at 21:08 UTC;
+3. VoiceOver reading that title on Dhruv's iPhone: passed, as Dhruv reported on December 28, 2026. Their message also names "the iphone check" as passed, and doesn't say what that covered.
 4. the late 911 alert while someone is typing, with its fix `b538ffb`, in Expo Go on one iPhone Simulator and one Android emulator: passed. No built app and no real phone was tried.
 
 The commit that gets the tag also has to pass one CI run on `main`, started by hand (Pre-deploy, above).
 
-**Only some of the changes to the app's screens listed here have been seen on a device** (#332). On the iPhone Simulator: the Call 911 card and the late 911 alert, taps on map pins, the cards of demo reports, the map's key folding when a card opens, and Los Angeles and San Diego without *Write my report*. On the Android emulator: the late 911 alert. On both, the alert was checked again with its last fix. TalkBack was heard on that emulator, reading the title of the Call 911 card ([what was seen and heard](evidence/v2/ios-911-2026-12-24/README.md)). What VoiceOver says is still open. The rest rests on tests and reviews.
+**Only some of the changes to the app's screens listed here have been seen on a device** (#332). On the iPhone Simulator: the Call 911 card and the late 911 alert, taps on map pins, the cards of demo reports, the map's key folding when a card opens, and Los Angeles and San Diego without *Write my report*. On the Android emulator: the late 911 alert. On both, the alert was checked again with its last fix. Screen readers were heard reading one thing, the title of the Call 911 card: TalkBack on an Android emulator, and VoiceOver on Dhruv's iPhone ([what was seen and heard](evidence/v2/ios-911-2026-12-24/README.md)). The rest rests on tests and reviews.
 
 **The report writer's default model is still Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`).
 
@@ -264,7 +264,7 @@ The commit that gets the tag also has to pass one CI run on `main`, started by h
 - **Danger and 911.**
   - #330: a link, *In danger? Call 911*, is on the Report screen and at the end of Result, in every city. When Claude flags a danger, the Call 911 button comes right after the card's title (#305).
   - #321: while Result is open, a possible emergency is always shown, even if the category list was open or the category had changed (#304).
-  - #325: if you went back before the warning came, the phone shows its own alert, on whatever screen you're on (#317). On Android, #317 needed one more fix: the alert could come up twice, the first time after the app was opened. That fault was found and fixed on December 24, before the release, so it's in neither v2.0 nor v2.0.1. The same goes for another one: at the largest text size on iPhone, the alert's buttons could come up where the keyboard's keys had just been. Now, if the keyboard is open or the cursor is in a text field, a press in the first 2.1 seconds doesn't count, and the alert comes again. A warning can still be missed if Fixline is closed or in the background (`docs/STATUS.md`, Known limitations).
+  - #325: if you went back before the warning came, the phone shows its own alert, on whatever screen you're on (#317). On Android, #317 needed one more fix: the alert could come up twice, the first time after the app was opened. That fault was found and fixed on December 24, before the release, so it's in neither v2.0 nor v2.0.1. The same goes for another one: at the largest text size on iPhone, the alert's buttons could come up where the keyboard's keys had just been. Now, if the keyboard is open or the cursor is in a text field, a press in the first 2.1 seconds doesn't count, and the alert comes again. A warning can still be missed if Fixline is closed or in the background, and in a few rare cases while it's open, one of them found after the release (#379; `docs/STATUS.md`, Known limitations).
 - **Los Angeles and San Diego.** #294: the app no longer offers *Write my report* there, which failed only after the photo was uploaded. It goes straight to copying the details and the city's own link (#241).
 - **The map.** #318:
   - pins have a name for screen readers on iPhone;
@@ -337,3 +337,42 @@ The commit that gets the tag also has to pass one CI run on `main`, started by h
   - #270 adds the evidence of the device pass that v2.0 was tagged on.
   - #284 carries out the decisions on getting the repo ready to be public.
   - #288 updates STATUS after Dhruv's own edit of `CLAUDE.md` (`65486d1`), which names the app Fixline and adds the two logging and proxy flags to the start command. #311 adds how to read Claude's answer.
+
+## v2.0.2
+v2.0.2 is v2.0.1 (`ddb6d0e`) with two more pull requests, both merged on December 28, 2026 (`git log --first-parent --merges --oneline ddb6d0e..eaac827`), and one commit on top that sets the version number and updates these pages. Dhruv said yes to it that day ([decision](DECISIONS.md#2026-12-28)). Everything under [Since v2.0](#since-v20) is in it too.
+
+**#375, the rest of California** (#263), merged as `07cab6f`:
+- **Outside San Francisco, Los Angeles and San Diego,** the app now names the problem and the city or county to tell, and gives the details to copy. It doesn't check for open reports there, writes no report and shows no phone number.
+- **In 12 places** it links to a page for reporting problems ([which ones, and the rule for a link](DATA_SOURCES.md#where-to-file-destinations-not-data)).
+- **In the three cities,** the app's outline of San Francisco is exact, where v2.0.1 has a box that takes in strips of neighboring cities (#319). Some blocks inside Los Angeles and San Diego that v2.0.1 turns away can go on (#243).
+- **The Privacy Policy and the Terms** have new sentences for this, dated December 28, 2026.
+
+**#377, a size limit for photos,** merged as `eaac827`. It closes a gap that v2.0.1 and earlier versions have: a small made-up picture could push the photo server's memory up by hundreds of MB ([STATUS](STATUS.md#known-limitations-security-below-the-review-bar)).
+
+**For whoever runs the server:**
+- **`/classify` refuses two more kinds of image,** from the header and before it decodes them (`MAX_IMAGE_PIXELS` and `MAX_ASPECT_RATIO` in `serve/classifier.py`):
+  - more than 25 megapixels: a 413, `image has more than 25 megapixels`;
+  - a long side more than 20 times the short side: a 400, `image's long side is more than 20 times its short side`.
+- **The real model decodes one upload at a time.** `CLASSIFIER=stub` refuses the same images.
+- **Camera photos aren't affected.** The app shrinks every photo to at most 1280 pixels on its long side first. A picture from the library that is more than 20 times as long as it is wide is refused. A script that sends camera files of more than 25 megapixels has to shrink them.
+- **The boundary file is needed for every place outside San Francisco,** as it was for Los Angeles and San Diego. Without it, `/context` can't name a place outside the three cities, and there the app says "Couldn't find the city or county". Run `scripts/fetch_boundaries.sh` once ([serve/README.md](../serve/README.md)).
+- **`/context` sends a link outside the three cities only for those 12 places,** and never a phone number or an app there (#313).
+- **Update the server together with the app.** v2.0.1's server doesn't send which kinds of problem a place's page names, and the app needs that to show the button. So with an older server, places outside the three cities get no button to their page.
+
+**What was checked:**
+1. **Result on both phones, on December 28, 2026,** in Oakland, Fresno and San Francisco: right in the iPhone 17 Pro Simulator, from 12:02 to 12:19 UTC, and on an Android emulator, from 13:40 to 13:45 UTC. These were test copies that can't call anyone, and a stand-in answered for the server. [STATUS](STATUS.md#now-dec-23-2026), under "Now", says which commit was seen and what the stand-in made up.
+2. **More places outside the three cities, on December 24, 2026,** at `09b86c4` and `c582355` (STATUS, V2 milestone, Merged). Some sentences of the Privacy Policy and the Terms, the row with the matches of a typed address and the late 911 alert have changed since `c582355`.
+3. **The size limit:** by the tests in `serve/tests/test_image_pixels.py`. What the pictures did to the memory before, and what the largest allowed ones cost now, is in the [decision](DECISIONS.md#2026-12-28).
+
+**What has to pass before the tag,** on the commit that gets it: `scripts/check_all.sh --no-cache`, and one CI run on `main`, started by hand (Pre-deploy, above).
+
+**What wasn't checked:**
+- **v2.0.2's own build** wasn't opened. The app's code that was seen differs from it only in the version number.
+- **No real phone** has shown the screens for the rest of California.
+- **The buttons to the 12 report pages** weren't pressed on December 28. Someone last read the pages on December 23, 2026. [DATA_SOURCES](DATA_SOURCES.md#where-to-file-destinations-not-data) asks for that before each release, and when this section was written it hadn't been repeated for v2.0.2.
+- **Google's question about location accuracy,** on Android. The copy that was looked at skips it.
+- **The checks of the 911 warnings** weren't run again. They are v2.0.1's (Since v2.0, above).
+
+**What stays as in v2.0.1:**
+- **From January 1, 2027, no check for existing reports in Los Angeles,** until the city publishes its 2027 dataset and Fixline has it. #240 isn't in v2.0.2.
+- **A 911 warning can still be missed** (#317, #359), or be lost in a few rare faults on the server (#339). A second one can be lost if it arrives just as the first late alert is being closed (#379). On Android, a late 911 alert can, in rare cases, come up once more after it was answered (#317, #360). Nobody can tell from the alert whether it's new. If anyone is in danger, call 911. Only if you know that nobody is, press *Close* again. [STATUS](STATUS.md#known-limitations) has all of these.

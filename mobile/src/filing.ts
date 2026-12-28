@@ -48,6 +48,17 @@ export function telUrl(value: unknown): string | null {
   return `tel:${phone.startsWith('+') ? '+' : ''}${digits}`;
 }
 
+function pageRead(filing: Filing | null | undefined) {
+  return Array.isArray(filing?.takes) && filing.takes.length >= 2;
+}
+
+const PAGE_KINDS: Record<string, string> = { pavement_defect: 'pothole', streetlight: 'streetlight', graffiti: 'graffiti', garbage_debris: 'dumping' };
+
+export function pageNames(filing: Filing | null | undefined, label: string | null) {
+  const kind = label ? PAGE_KINDS[label] : undefined;
+  return kind !== undefined && pageRead(filing) && filing?.takes?.includes(kind) === true;
+}
+
 export function filingPlan(
   where: Jurisdiction | null | undefined,
   filing: Filing | null | undefined,
@@ -56,7 +67,13 @@ export function filingPlan(
   if (!where || where.id === 'sf') {
     return null;
   }
-  const place = text(where.name) ?? 'this city';
+  const named = text(where.name) ?? 'this city';
+  if (where.kind !== 'adapter_city') {
+    const county = text(where.county) ?? named;
+    const place = where.kind === 'outside_ca' ? named : (text(filing?.name) ?? (where.kind === 'ca_unincorporated' ? `${county} County` : named));
+    return { place, name: place, url: pageRead(filing) && where.kind !== 'outside_ca' ? safeUrl(filing?.url) : null, phone: null, phoneLabel: null, tel: null, app: null, general: false, outside: where.kind === 'outside_ca' };
+  }
+  const place = named;
   const phoneLabel = text(filing?.phone_label);
   const phone = phoneLabel ? phoneText(filing?.phone) : null;
   return {
@@ -67,13 +84,17 @@ export function filingPlan(
     phoneLabel: phone ? phoneLabel : null,
     tel: phone ? telUrl(phone) : null,
     app: text(filing?.app),
-    general: where.kind === 'adapter_city' && requestType === null,
-    outside: where.kind === 'outside_ca',
+    general: requestType === null,
+    outside: false,
   };
 }
 
 export function openFilingLabel(plan: FilingPlan) {
   return `Open ${plan.name}`;
+}
+
+export function openReportPageLabel(plan: FilingPlan) {
+  return `Open ${plan.place}'s report page`;
 }
 
 export function callFilingLabel(plan: FilingPlan) {

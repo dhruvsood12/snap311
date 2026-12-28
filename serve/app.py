@@ -29,7 +29,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from serve import logfilter, mapwrite, overrides, packs
-from serve.classifier import LABELS, BadImage, StubClassifier, make_classifier
+from serve.classifier import (LABELS, MAX_ASPECT_RATIO, MAX_IMAGE_PIXELS, BadImage, StubClassifier, TooElongated,
+                              TooManyPixels, make_classifier)
 from serve.geo import resolver
 from serve.hostcheck import HostCheck, allowed_names
 
@@ -690,6 +691,12 @@ async def classify(image: UploadFile = File(...), lat: float | None = Form(None)
     latlng = (lat, lng) if lat is not None and lng is not None else None
     try:
         return await run_in_threadpool(classifier.classify, data, latlng)
+    except TooManyPixels as e:
+        log.warning("classify: image over the pixel cap: %s", type(e).__name__)
+        raise HTTPException(413, f"image has more than {MAX_IMAGE_PIXELS // 1_000_000} megapixels")
+    except TooElongated as e:
+        log.warning("classify: image over the shape cap: %s", type(e).__name__)
+        raise HTTPException(400, f"image's long side is more than {MAX_ASPECT_RATIO} times its short side")
     except BadImage as e:
         log.warning("classify: unreadable image: %s", type(e).__name__)
         raise HTTPException(400, "could not read the image (send JPEG, PNG or WebP)")
@@ -758,7 +765,7 @@ def _raised_at(error):
 
 
 def _in_v1_sf(lat, lng):
-    """The app's v1 San Francisco check (inSanFrancisco in mobile/src/place.ts): the county's box without the Marin
+    """The app's v1 San Francisco check (inV1SanFranciscoBox in mobile/src/place.ts): the county's box without the Marin
     Headlands. /report uses it only for a point the resolver cannot answer, and /context only without the boundary
     file."""
     south, north, west, east = V1_SF_BOUNDS
@@ -788,11 +795,12 @@ def _report_place(lat, lng):
 
 
 def _report_v2_open(place):
-    """True only when serve.claude_report would write a report for place: REPORT_V2_CITIES lists its pack id and the
-    pack is a city or generic pack (v2_enabled, v2_pack). write_report checks the same again before it builds a client;
-    this check keeps a closed city from a city data call and the report budget. An unresolved point, or any failure, is
-    False; a failure is warned about once per class."""
-    if place is None:
+    """True only when serve.claude_report would write a report for place: the place is one of the adapter cities,
+    REPORT_V2_CITIES lists its pack id and v2_pack knows it (v2_enabled, v2_pack). Any other California city or county
+    is False whatever the variable holds, ca_generic included, since the app offers no report there. write_report checks
+    the list again before it builds a client; this check keeps a closed city from a city data call and the report budget.
+    An unresolved point, or any failure, is False; a failure is warned about once per class."""
+    if place is None or place.kind != "adapter_city":
         return False
     try:
         from serve.claude_report import v2_enabled, v2_pack

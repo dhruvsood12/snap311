@@ -127,6 +127,43 @@ for (const [name, more] of CITIES) {
   });
 }
 
+const FOUND = example('context.response.ca_generic.json');
+const ELSEWHERE = { ...FOUND, nearby_checked: false, report_writer_on: false };
+const at = (kind, name, county) => ({ ...ELSEWHERE, jurisdiction: { ...FOUND.jurisdiction, kind, name, county, ...(kind === 'outside_ca' ? { id: 'outside_ca' } : null) }, filing: { name: kind === 'ca_unincorporated' ? `${county} County` : name, url: null, phone: null, app: null, verified_on: null } });
+for (const [name, where, check] of [
+  ['Oakland', { lat: 37.8044, lng: -122.2712 }, at('ca_city', 'Oakland', 'Alameda')],
+  ['Daly City, in the old San Francisco box', { lat: 37.708, lng: -122.45 }, at('ca_city', 'Daly City', 'San Mateo')],
+  ['unincorporated East Los Angeles', { lat: 34.0239, lng: -118.172 }, at('ca_unincorporated', 'Los Angeles', 'Los Angeles')],
+  ['a point just past the state line', { lat: 38.96, lng: -119.943 }, at('outside_ca', 'Outside California', null)],
+]) {
+  test(`Result in ${name}: the 911 link is the last thing on the page while the place is looked up, after that fails, on another try and once the place is found`, async (t) => {
+    const answers = [() => json({}, 500), () => new Promise((resolve) => late.push(resolve)), () => json(check)];
+    const late = [];
+    const screen = await open(t, { where, check: () => new Promise((resolve) => late.push(resolve)) });
+    const look = (state, text) => {
+      assert.ok(screen.text().includes(text), `${state}: ${screen.text()}`);
+      assertLast(screen.html(), state);
+      opened.length = 0;
+      screen.tap(LINK);
+      assert.deepEqual(opened, ['tel:911'], state);
+    };
+    look('finding', 'Routed to Finding the city or county…');
+    late[0](json({}, 500));
+    await screen.pass(1000);
+    look('failed', "Couldn't find the city or county");
+    checkWith(() => answers.shift()());
+    await screen.press('Try again');
+    look('failed again', "Couldn't find the city or county");
+    await screen.press('Try again');
+    look('finding again', 'Routed to Finding the city or county…');
+    late[1](json({}, 500));
+    await screen.pass(1000);
+    await screen.press('Try again');
+    look('found', `Routed to ${check.filing.name} `);
+    assert.equal(answers.length, 0);
+  });
+}
+
 test('Result: the 911 link stays last while a report is written, after an error and once it is written, and goes when the report is an emergency (#305)', async (t) => {
   const report = { ...example('report.response.json'), language: 'en' };
   const screen = await open(t, { check: CHECKED });

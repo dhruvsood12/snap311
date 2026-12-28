@@ -26,7 +26,7 @@ import { IdentifyRequest, handOff } from '../../handoff';
 import { LANGUAGES, deviceLanguage, languageName } from '../../languages';
 import { GeoFix, SOURCE_LABEL, locateHere, photoLocation } from '../../location';
 import { LIMIT_SETTLE_MS, TextSelection, keyRefused } from '../../typingLimit';
-import { OUTSIDE_LABEL, noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
+import { OUTSIDE_LABEL, elsewhereInCalifornia, elsewhereNote, noLocationNote, outsideNote, phoneForPhotoNote, placedNote, placeFix } from '../../place';
 import { identifyBlockedReason } from '../../blockedReason';
 import { compactHeader, rowMetrics } from '../../reportLayout';
 import { hairline, radius, themed, useTheme } from '../../theme';
@@ -425,6 +425,10 @@ export default function CaptureScreen() {
 
           {location.kind === 'ready' && location.phoneForPhoto && !editing ? (
             <Text style={type.note}>{phoneForPhotoNote()}</Text>
+          ) : null}
+
+          {location.kind === 'ready' && !editing && elsewhereInCalifornia(location.fix.lat, location.fix.lng) ? (
+            <Text style={type.note}>{elsewhereNote()}</Text>
           ) : null}
 
           {noLocation ? (
