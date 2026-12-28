@@ -151,7 +151,7 @@ What it does with your report, location and photo:
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) follows one photo through the code and lists what leaves the phone, what reaches Anthropic and what the public map stores.
 
 ## Limits
-- **There has been no full test on a physical phone.** The full check of v2.0 ran in the iOS Simulator and on an Android emulator. Only some of the changes since have been seen running. The rest were tested in code and reviewed. There has been no full check with VoiceOver either, because the Simulator doesn't have it. [docs/STATUS.md](docs/STATUS.md) lists what has been checked and where.
+- **There has been no full test on a physical phone.** The full check of v2.0 ran in the iOS Simulator and on an Android emulator. Only some of the changes since have been seen running. The rest were tested in code and reviewed. There has been no full check with VoiceOver either, because the Simulator doesn't have it. On an iPhone, it has read the 911 card's title out loud, in a test copy of the app that can't call anyone. [docs/STATUS.md](docs/STATUS.md) lists what has been checked and where.
 - **Accuracy is known for San Francisco only.** The 311 records Fixline reads for Los Angeles and San Diego come without photos, so there are no labelled photos to score the model on, and any number would be a guess. Here is [what measuring it would take](docs/ARCHITECTURE.md#measuring-accuracy-in-los-angeles-and-san-diego).
 - **Nobody has measured how good the written reports are.** They're switched on in San Francisco only, where Claude Opus 5.5 writes them. An evaluation with Claude Opus 5.6 ran on December 24, 2026, and there's no final result yet.
 - **The model hasn't been retrained since v1.** It was trained on San Francisco photos. Retraining is [a separate track](docs/DECISIONS.md#2026-12-17) with its own conditions. The weakest category is damaged curbs and curb ramps, with an F1 score of 0.52.
@@ -170,7 +170,7 @@ See the app with mock answers and no model, city lookups or Claude. You need Nod
 cd mobile && npm install
 npx expo start
 ```
-Press `i` for the iOS Simulator, or scan the QR code with Expo Go. The app shows a **Mock data** badge in this mode.
+Press `i` for the iOS Simulator, or scan the QR code with Expo Go. A real iPhone also needs [a free Expo account](docs/PHONE_RUN.md#1-before-you-start). The app shows a **Mock data** badge in this mode.
 
 To run all of it, with the model, live city lookups, Claude and the map, follow [Run it](docs/OVERVIEW.md#run-it) in the overview. For your own phone, use [docs/PHONE_RUN.md](docs/PHONE_RUN.md). What changed in each version is under [Releases](https://github.com/dhruvsood12/snap311/releases).
 
