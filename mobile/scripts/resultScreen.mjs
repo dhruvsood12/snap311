@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React, { cloneElement, createElement } from 'react';
 import { appModule, stubModule } from './appModules.mjs';
+import { passTime } from './phoneClock.mjs';
 import { labels, liveApp, shownText } from './renderApp.mjs';
 
 export const example = (name) => JSON.parse(readFileSync(new URL(`../../contracts/examples/${name}`, import.meta.url), 'utf8'));
@@ -215,11 +216,26 @@ export async function pressAlert(text) {
   await settle();
 }
 
+/** Somebody reads each alert for five seconds and closes it, until none is up. */
 export async function closeAlerts() {
   for (let i = 0; showing().length > 0; i += 1) {
     assert.ok(i < 10, 'Close brings the alert back for ever');
+    passTime(5000);
     await pressAlert('Close');
   }
+}
+
+/**
+ * What lies between two tests: nobody types, the phone can call, the person has been out of the app
+ * and is back, so a call is over. What is still up is read and closed, and a minute passes.
+ */
+export async function rest() {
+  setKeyboard();
+  dialWith(async () => true);
+  turnApp('background');
+  turnApp('active');
+  await closeAlerts();
+  passTime(60000);
 }
 
 export function pausePhone() {
@@ -307,7 +323,6 @@ const settle = async () => {
 const photo = (key, where = SF) => handOff({ uri: `file:///${key}.jpg`, key, language: 'en', note: '', ...where, address: '200 Main St', source: 'gps' });
 
 export async function open(t, { where = SF, check = CHECKED, classify = () => json(CLASSIFIED) } = {}) {
-  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   for (const list of [log, opened, asked, reports, hardware, alerts]) {
     list.length = 0;
   }
@@ -327,16 +342,14 @@ export async function open(t, { where = SF, check = CHECKED, classify = () => js
       live.unmount();
     }
   };
-  t.after(() => {
+  t.after(async () => {
     close();
-    t.mock.timers.reset();
+    await rest();
   });
   leave = () => (slow ? live.holdFrames() : close());
   const pass = async (ms) => {
     await settle();
-    for (let step = 0; step < ms / 50; step += 1) {
-      t.mock.timers.tick(50);
-    }
+    passTime(ms);
     await settle();
   };
   await pass(2000);

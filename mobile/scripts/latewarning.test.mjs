@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { appModule, stubModule } from './appModules.mjs';
 import { liveApp, shownText } from './renderApp.mjs';
-import { alerts, asked, closeAlerts, dialWith, example, falseActiveWhen, keyboard, log, looks, open, opened, pausePhone, phoneIs, pressAlert, reports, setKeyboard, showing, takeDown, tellApp, turnApp, type, watching } from './resultScreen.mjs';
+import { clock, passTime as pass } from './phoneClock.mjs';
+import { alerts, asked, closeAlerts, dialWith, example, falseActiveWhen, keyboard, log, looks, open, opened, pausePhone, phoneIs, pressAlert, reports, rest, setKeyboard, showing, takeDown, tellApp, turnApp, type, watching } from './resultScreen.mjs';
 
 const HERE = { lat: 37.7614, lng: -122.4313, address: '200 Main St', accuracy: 12, source: 'gps' };
 stubModule('../../location', { ...(await appModule('location.ts')), photoLocation: async () => null, locateHere: async () => HERE });
@@ -34,12 +35,7 @@ const CALL = 'Call 911';
 async function writing(t, os = 'ios') {
   const screen = await open(t);
   phoneIs(os);
-  t.after(async () => {
-    dialWith(async () => true);
-    turnApp('active');
-    await closeAlerts();
-    phoneIs('ios');
-  });
+  t.after(() => phoneIs('ios'));
   await screen.press(WRITE);
   assert.equal(reports.length, 1);
   log.length = 0;
@@ -574,9 +570,8 @@ for (const os of ['ios', 'android']) {
   test(`${os}, whatever happens, in any order: never two alerts, a warning not answered is up whenever the app is open, and a later one always shows`, async (t) => {
     const { warnAway } = await appModule('lateWarning.ts');
     phoneIs(os);
-    t.after(() => {
-      dialWith(async () => true);
-      turnApp('active');
+    t.after(async () => {
+      await rest();
       phoneIs('ios');
     });
     let failDial = null;
@@ -685,18 +680,6 @@ for (const os of ['ios', 'android']) {
 
 const HOLD = 2100;
 const SECONDS = `${HOLD / 1000} seconds`;
-let steady = 5000;
-let clockReads = 0;
-Object.defineProperty(performance, 'now', {
-  configurable: true,
-  value: () => {
-    clockReads += 1;
-    return steady;
-  },
-});
-const pass = (ms) => {
-  steady += ms;
-};
 
 const TYPING = { visible: true, cursor: true };
 
@@ -708,11 +691,7 @@ async function phone(t, os, state = TYPING) {
   dialWith(async () => true);
   setKeyboard(state);
   t.after(async () => {
-    pass(5000);
-    turnApp('background');
-    turnApp('active');
-    await closeAlerts();
-    setKeyboard();
+    await rest();
     phoneIs('ios');
   });
   return warnAway;
@@ -744,12 +723,12 @@ for (const os of ['ios', 'android']) {
     warnAway();
     assertAlert(1, 'at once');
     let asks = 1;
-    const came = steady;
+    const came = clock.now;
     for (const ms of [0, 700, HOLD - 701]) {
       pass(ms);
       tap(CLOSE);
       asks += 1;
-      held(asks, `Close after ${steady - came} ms`);
+      held(asks, `Close after ${clock.now - came} ms`);
       warnAway();
       held(asks, 'and it is still owed: a second warning adds nothing');
     }
@@ -838,14 +817,14 @@ for (const os of ['ios', 'android']) {
 
   test(`${os}, nobody is typing: no press waits for the clock, not on the first alert and not on the one that comes back after a failed call`, async (t) => {
     const warnAway = await phone(t, os, {});
-    clockReads = 0;
+    clock.reads = 0;
     warnAway();
     dialWith(() => Promise.reject(new Error('Unable to open URL: tel:911')));
     await pressAlert(CALL);
     assertAlert(2, 'back after the failed call');
     await pressAlert(CLOSE);
     gone('closed');
-    assert.deepEqual([opened, clockReads], [['tel:911'], 0], 'the clock is left alone');
+    assert.deepEqual([opened, clock.reads], [['tel:911'], 0], 'the clock is left alone');
   });
 
   for (const [name, state] of [['only a cursor: the keyboard is just coming up, or it is a hardware one', { cursor: true }], ['only a keyboard', { visible: true }]]) {
@@ -973,9 +952,9 @@ for (const os of ['ios', 'android']) {
   for (const [name, jump] of [['forward', 3600000], ['back', -3600000]]) {
     test(`${os}, the phone's clock jumps an hour ${name} while the alert is up: Close is held as long as ever`, async (t) => {
       const wall = Date.now;
-      const start = wall() - steady;
+      const start = wall() - clock.now;
       let moved = 0;
-      Date.now = () => start + steady + moved;
+      Date.now = () => start + clock.now + moved;
       t.after(() => {
         Date.now = wall;
       });
@@ -1125,7 +1104,7 @@ for (const os of ['ios', 'android']) {
       if (!owed) {
         owed = true;
         once = false;
-        until = !afterCall && says === 'active' ? steady + HOLD : 0;
+        until = !afterCall && says === 'active' ? clock.now + HOLD : 0;
       }
       warn();
     };
@@ -1135,7 +1114,7 @@ for (const os of ['ios', 'android']) {
       }
       const { text, press } = flying;
       flying = null;
-      if (steady < until && (text === CLOSE || !once)) {
+      if (clock.now < until && (text === CLOSE || !once)) {
         once ||= text === CALL;
       } else {
         owed = false;
