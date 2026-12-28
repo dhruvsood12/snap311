@@ -145,7 +145,7 @@ export type CheckOutcome =
   | { state: 'none'; line: string }
   | { state: 'error' };
 
-export type CheckNews = { focus: 'checking' | 'duplicate' | 'retry' | 'noCheck' | null; speech: string[] };
+export type CheckNews = { focus: 'checking' | 'duplicate' | 'retry' | 'noCheck' | 'route' | null; speech: string[] };
 
 export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean, noReport: string | null = null): CheckNews {
   const canReport = noReport === null;
@@ -210,7 +210,7 @@ export function matchesText(count: number) {
 }
 
 export function addressFoundLabel(address: string | null, city: string) {
-  return `${address ?? ''}, ${city}. Use this address`;
+  return `${[address, city].filter(Boolean).join(', ')}. Use this address`;
 }
 
 export function addressNotFoundLabel(query: string) {
@@ -231,6 +231,58 @@ export function writerOffText(place: string, channel: string) {
 
 export function retryOrCopyText(place: string, channel: string) {
   return `Retry the check above, or copy the details and ${fileYourselfText(place, channel)}.`;
+}
+
+export function findingPlaceText() {
+  return 'Finding the city or county…';
+}
+
+export function placeLostName() {
+  return 'City or county not found';
+}
+
+export function placeLostTitle() {
+  return "Couldn't find the city or county";
+}
+
+export function placeLostBody(reason: string | null) {
+  return `Fixline couldn't work out where to report this${reason ? ` (${reason})` : ''}.`;
+}
+
+export function placeLostText() {
+  return 'Try again above, or copy the details and report the problem to your city or county.';
+}
+
+export function placeLostSpeech() {
+  return `${placeLostTitle()}. Try again.`;
+}
+
+export function placeNews(state: 'finding' | 'lost', retry: boolean): CheckNews {
+  if (state === 'finding') {
+    return { focus: retry ? 'route' : null, speech: [] };
+  }
+  return { focus: retry ? 'retry' : null, speech: [placeLostSpeech()] };
+}
+
+export function noLinkText(place: string) {
+  return `Fixline doesn't have a reporting link for ${place}. Look for 311 or public works on its website.`;
+}
+
+export function linkText(place: string) {
+  return `Fixline doesn't know ${place}'s own category names. Pick the closest one when you file.`;
+}
+
+export function reportPageText(place: string, named: boolean) {
+  const then = named ? `report the problem on ${place}'s page` : `check that ${place}'s page takes this kind of problem`;
+  return `Fixline can't write reports for ${place} yet. Copy the details, then ${then}.`;
+}
+
+export function countyText() {
+  return "This spot isn't inside a city, so it goes to the county.";
+}
+
+export function nearBoundaryText(place: string) {
+  return `This spot is close to a boundary. Check that ${place} is right before you file.`;
 }
 
 export function outsideCaliforniaText() {

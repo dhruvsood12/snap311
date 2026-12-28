@@ -1,6 +1,6 @@
 # Fixline: architecture
 
-How Fixline is put together, checked against the code at `e263803` (December 24, 2026), and at `aedb58a` for the last two rows of [What fails closed](#what-fails-closed-and-what-fails-open). The row there about an emergency came with [#339](https://github.com/dhruvsood12/snap311/issues/339). The reasons and the costs are under [Why it's built this way](#why-its-built-this-way). What a resident sees and how to run it are in the [overview](OVERVIEW.md).
+How Fixline is put together, checked against the code at `e263803` (December 24, 2026), and at `aedb58a` for the last two rows of [What fails closed](#what-fails-closed-and-what-fails-open). Places outside San Francisco, Los Angeles and San Diego came after v2.0.1, and what this page says about them was checked at `3661b0c`. The row about an emergency in that table came with [#339](https://github.com/dhruvsood12/snap311/issues/339), also after v2.0.1. The reasons and the costs are under [Why it's built this way](#why-its-built-this-way). What a resident sees and how to run it are in the [overview](OVERVIEW.md).
 
 ## The parts
 | Part | What it does | Where |
@@ -47,13 +47,13 @@ The arrows name the main things sent. The picture leaves out San Diego's open da
 The JSON schemas in [contracts](../contracts/README.md) define the messages between the app and the API, and the [contract tests](../serve/tests/test_contracts.py) check the API's answers against them.
 
 ## One photo, start to finish
-1. **Location.** It comes from the photo, the phone or a typed address. The app checks it against outlines of Los Angeles and San Diego and a box around San Francisco ([place.ts](../mobile/src/place.ts)). The box takes in strips of neighboring cities, so a point there passes, and step 3 settles it.
+1. **Location.** It comes from the photo, the phone or a typed address. The app checks it against its own outlines of San Francisco, Los Angeles and San Diego and a rough one of California ([place.ts](../mobile/src/place.ts)). Any point in California can go on. Outside the state, Identify stays off.
 2. **Category.** The app sends the photo, shrunk to at most 1280 pixels on its longest side, to `/classify`, with the location, which the model ignores. The answer is the top three of 17 categories. Below a confidence floor of 0.78 it says it isn't sure, and the resident picks.
-3. **City.** The app sends the category and the point to `/context`. The resolver decides which city the point is in, whatever the app thought.
-4. **Nearby reports.** That city's adapter looks for open reports nearby and for the usual fix time, and its pack adds the request type and the filing link.
+3. **City.** The app sends the category and the point to `/context`. The resolver decides which city or county the point is in, whatever the app thought. Until it answers, the app goes by its own outlines: it names San Francisco, Los Angeles or San Diego for a point inside that city's outline, and anywhere else it says that it's finding the place. If no answer comes, a point inside one of the three keeps its city, and the app says that the check failed. Anywhere else, it says that it couldn't find the city or county. Both offer another try. An address that couldn't be placed on the map skips this step. It counts as San Francisco, because the resident has confirmed that it is there. Right at a city's line, the app or the resolver can still be wrong ([known limits](OVERVIEW.md#known-limits)).
+4. **Nearby reports.** In San Francisco, Los Angeles and San Diego, that city's adapter looks for open reports nearby and for the usual fix time, and its pack adds the request type and the filing link. Anywhere else in California, no city is asked. The answer has the name of the city or county, and the app shows it with the details to copy and, for 12 places, a link to a report page that someone has read.
 5. **Report.** `/report` resolves the city again from the point. In San Francisco it calls Claude, which returns the report, an English copy, a second opinion on the category and an emergency flag. The agency name is copied from the category list, never taken from Claude, and the answer names the Claude model that wrote it. Before the answer leaves the server, the filter (`filter_sf_report`) takes out every web address and phone number it finds in the text, except sf311.org, 311 and 911, and leaves a note. Where it can't tell a contact from a word, "[text removed]" replaces the whole title, description or next steps. In an emergency nothing is cut: a text with a contact in it is replaced as a whole by fixed words. Anywhere else it answers "not yet available" before it calls Claude or a city.
    - An answer that flags a danger always shows the Call 911 card while that photo's result is open, even if the resident has since opened the category list, chosen another category or retried the check ([#304](https://github.com/dhruvsood12/snap311/issues/304)). If the result isn't on screen when the warning arrives, the phone's own alert gives it instead ([lateWarning.ts](../mobile/src/lateWarning.ts)). A warning can still be missed if Fixline is closed or in the background ([STATUS](STATUS.md#known-limitations)).
-6. **Filing.** The resident copies the text and opens the city's site. No code in this repository sends a report to a city.
+6. **Filing.** The resident copies the text and files it with the city or county. In San Francisco, Los Angeles and San Diego, the app links to the city's site. In 12 other places, it links to a report page. No code in this repository sends a report to a city.
 7. **Map.** Add to map comes after a written report, but never for an emergency, an encampment or something that isn't a city issue. The save, and any +1, goes to `/map/save` or `/map/confirm`, and only the server can write to Convex.
 
 ## Three cities, three sources
@@ -65,6 +65,8 @@ The JSON schemas in [contracts](../contracts/README.md) define the messages betw
 
 Each category was measured before it was switched on: [Los Angeles](evidence/v2/la_tiers.md), [San Diego](evidence/v2/sd_tiers.md).
 
+Anywhere else in California there is no source, so nothing is looked up. One more pack lists links and phone numbers for some of those places. The server sends a link only when someone has read the page and written down which problems it names (`takes` in [ca_generic.json](../contracts/jurisdictions/ca_generic.json)). The rest stay on the server, because nobody has written down what each one is for (`answer_filing` in [context.py](../serve/context.py)).
+
 ## Trust boundaries
 | Who | What they get | What they don't get |
 |---|---|---|
@@ -74,6 +76,7 @@ Each category was measured before it was switched on: [Los Angeles](evidence/v2/
 | DataSF, for points in San Francisco | The point and the kind of problem | The photo, the note and the IP address |
 | The Los Angeles data service, for points in Los Angeles | A box about 75 m each way around the point, and the kind of problem | The photo, the note and the IP address |
 | The San Diego data service | Nothing about the resident. The server searches its own copy | Everything |
+| Any other city or county in California | Nothing. The server finds its name in its own copy of a public boundary map | Everything |
 | Apple or Google, through the phone | The location or typed address, to turn one into the other, and the map area on screen | The photo and the note |
 | Convex, which runs the live map | The phone's IP address whenever the app connects to the map to show it. After Add to map, the fields below; after +1, which entry it is. Both come from our server, not the phone, with a random number that marks a repeat. The app rounds the point to three decimals ([mapWrite.ts](../mobile/src/mapWrite.ts)), and our server checks the fields and rounds the point again ([mapwrite.py](../serve/mapwrite.py)) before it passes them on | The photo, note, address and report text, and the IP address of whoever added the entry |
 
@@ -111,7 +114,7 @@ Each choice, what it was weighed against, and what it costs. Only reasons that a
 This part is built but not in use, because reports are off outside San Francisco.
 - **Instead of:** letting Claude write web addresses and phone numbers, and checking them against a list.
 - **Why:** three rounds of review each found new ways past that check, such as look-alike host names and hidden characters. Now contacts come from the city's pack, and an answer with anything like a web address or a phone number is thrown away, unless it warns of an emergency.
-- **Cost:** it's thrown away even when the address was right, and the resident gets the details to copy instead of a report. **A San Francisco report is never thrown away over a contact:** the contact is cut, except sf311.org, 311 and 911. Where Fixline can't tell a contact from a word, "[text removed]" replaces the whole title, description or next steps. An emergency gets fixed words instead, in every city ([#252](https://github.com/dhruvsood12/snap311/issues/252), [#339](https://github.com/dhruvsood12/snap311/issues/339)). Releases before v2.0.1 have no such filter for San Francisco.
+- **Cost:** it's thrown away even when the address was right, and the resident gets the details to copy instead of a report. **A San Francisco report is never thrown away over a contact:** the contact is cut, except sf311.org, 311 and 911. Where Fixline can't tell a contact from a word, "[text removed]" replaces the whole title, description or next steps. An emergency gets fixed words instead, there and in Los Angeles and San Diego ([#252](https://github.com/dhruvsood12/snap311/issues/252), [#339](https://github.com/dhruvsood12/snap311/issues/339)). Releases before v2.0.1 have no such filter for San Francisco.
 - **Evidence:** [decision](DECISIONS.md#2026-12-18), [its tests](../serve/tests/test_report_contacts.py).
 
 ### Each city's data has its own adapter
@@ -137,7 +140,7 @@ Closed means that the step stops. Open means that the rest goes on without it.
 |---|---|
 | A city lookup fails, is slow or finds no free slot | **Open.** The answer says that it wasn't checked, so its empty list is never read as "none nearby", and the resident can go on ([citydata.py](../serve/citydata.py)) |
 | No name is found for the area near a map entry | **Open.** The entry is saved without one |
-| The boundary file is missing (`scripts/fetch_boundaries.sh` gets it) | **Closed** outside the box around San Francisco: no city is asked and no report is written ([tests](../serve/tests/test_no_boundary_file.py)). **Open** inside it: DataSF is still asked and reports are still written, for the strips of neighboring cities in it too |
+| The boundary file is missing (`scripts/fetch_boundaries.sh` gets it) | **Closed** outside the box around San Francisco: no city is asked and no report is written ([tests](../serve/tests/test_no_boundary_file.py)). **Open** inside it: DataSF is still asked, and the server still writes a report if it's asked to, for the strips of neighboring cities in it too. The app drops such an answer for a point outside San Francisco's outline, and offers no report there |
 | The city's report writer isn't switched on | **Closed,** before Claude or the city is called ([tests](../serve/tests/test_report_wiring.py)) |
 | Claude refuses, fails or is slow, or the server has no key or a wrong setting for it | **Closed.** `/report` answers 503, and the app offers the details to copy |
 | Claude's answer is whole and warns of an emergency, and a check or anything else on the server fails after it | **Open.** The *Call 911* card is shown all the same, with fixed words for each text that can't be shown ([tests](../serve/tests/test_report_emergency.py)). v2.0.1 and earlier: **closed** |

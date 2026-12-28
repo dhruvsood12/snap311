@@ -157,16 +157,25 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["name", "kind", "fips", "web", "phone", "app", "verified_on", "verification", "note"],
+        "allOf": [
+          {"if": {"required": ["takes"]},
+           "then": {"properties": {"web": {"type": "string"}, "verified_on": {"type": "string"}, "verification": {"const": "page_read"}}},
+           "else": {"properties": {"verification": {"not": {"const": "page_read"}}}}},
+          {"if": {"required": ["phone_line"]}, "then": {"properties": {"phone": {"type": "string"}}}}
+        ],
         "properties": {
           "name": {"type": "string", "minLength": 1},
           "kind": {"enum": ["city", "county"]},
           "fips": {"type": ["string", "null"], "pattern": "^06[0-9]{3}$", "description": "County FIPS code, counties only"},
           "web": {"oneOf": [{"$ref": "#/$defs/https_url"}, {"type": "null"}]},
+          "takes": {"type": "array", "minItems": 2, "uniqueItems": true, "items": {"enum": ["pothole", "streetlight", "graffiti", "dumping"]},
+                    "description": "Which of four kinds of problem the page itself named when someone opened it on verified_on. The app opens no link without it"},
           "phone": {"type": ["string", "null"]},
+          "phone_line": {"type": "string", "minLength": 1, "description": "What the page says the phone line is for. A phone without it is shown to nobody"},
           "app": {"type": ["string", "null"], "description": "App name, not a link"},
           "verified_on": {"oneOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
-          "verification": {"enum": ["curl_ok", "read_from_official_page", null],
-                           "description": "curl_ok: the link answered our check. read_from_official_page: the link was read on the official site but refused our check. null: no link was confirmed"},
+          "verification": {"enum": ["page_read", "curl_ok", "read_from_official_page", null],
+                           "description": "page_read: someone opened the page and wrote down what it takes. curl_ok: the link answered our check. read_from_official_page: the link was read on the official site but refused our check. null: no link was confirmed"},
           "note": {"type": ["string", "null"]}
         }
       }

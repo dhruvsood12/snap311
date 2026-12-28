@@ -313,7 +313,7 @@ export async function open(t, { where = SF, check = CHECKED, classify = () => js
   }
   handlers.clear();
   setKeyboard();
-  answerCheck = () => json(check);
+  answerCheck = typeof check === 'function' ? check : () => json(check);
   answerPhoto = classify;
   first = photo('one', where);
   phoneIs('ios');
@@ -355,6 +355,7 @@ export async function open(t, { where = SF, check = CHECKED, classify = () => js
     text: () => shownText(live.html()),
     names: () => labels(live.html()),
     has: (label) => live.idOf(label) !== null,
+    buttons: live.buttons,
     grab(label) {
       assert.ok(live.idOf(label), `${label} is on screen`);
       return handlers.get(label);

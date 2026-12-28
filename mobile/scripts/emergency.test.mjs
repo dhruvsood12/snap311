@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { appModule } from './appModules.mjs';
 import { CARD_TOP, CHECKED, CLASSIFIED, alerts, asked, checkWith, dialFails, dialWith, example, hardware, json, log, open, opened, phoneIs, pressAlert, reports, turnApp } from './resultScreen.mjs';
 
 const POTHOLE = CLASSIFIED.top_k[0];
@@ -111,6 +113,86 @@ test('in another city the route and its 311 category follow the category on scre
   await assertWarned(screen, 'Los Angeles, category changed');
   assert.ok(screen.text().includes('MyLA311 lists this as \u201cReport a Sidewalk Problem\u201d.'));
   assert.ok(!screen.text().includes('Street Pavement Issues'));
+});
+
+const AT_LINE = {
+  where: { lat: 37.7081109, lng: -122.4861036 },
+  check: { ...CHECKED, jurisdiction: { id: 'sf', kind: 'adapter_city', name: 'San Francisco', county: 'San Francisco', near_boundary: true }, report_writer_on: true },
+};
+const LOST = "Couldn't find the city or county";
+const AGAIN = 'Try again';
+
+for (const [when, meanwhile, before] of [
+  ['the second lookup had failed', async () => {}, true],
+  ['the second lookup is still running and fails afterwards', async () => {}, false],
+  ['Try again was tapped, and that lookup fails too', (screen) => screen.press(AGAIN), true],
+]) {
+  test(`at a point only the server puts in San Francisco, an emergency about the first category arrives after ${when}: the card stays, with no Try again beside it`, async (t) => {
+    const { cityAt } = await appModule('place.ts');
+    assert.equal(cityAt(AT_LINE.where.lat, AT_LINE.where.lng), null, 'the app itself cannot place the point');
+    const screen = await writing(t, AT_LINE);
+    const late = [];
+    checkWith(() => (before && late.length === 0 ? (late.push(null), json({}, 500)) : new Promise((resolve) => late.push(resolve))));
+    await choose(screen, SIDEWALK_OPTION);
+    assert.equal(screen.has(AGAIN), before, 'with no report on screen, a failed lookup offers another try');
+    await meanwhile(screen);
+    forget();
+    await screen.answer(0, DANGER);
+    late.at(-1)?.(json({}, 500));
+    await assertWarned(screen, when);
+    assert.ok(isSidewalk(screen), "the heading keeps the resident's category");
+    assert.ok(screen.text().includes('Routed to City or county not found '), 'the card says the place is not known');
+    assert.ok(!screen.text().includes(LOST), 'and nothing asks for another try while the warning is up');
+  });
+}
+
+test('at a point only the server puts in San Francisco, a tap on Try again that lands just behind the emergency does nothing', async (t) => {
+  const screen = await writing(t, AT_LINE);
+  checkWith(() => json({}, 500));
+  await choose(screen, SIDEWALK_OPTION);
+  const tap = screen.grab(AGAIN);
+  const sent = asked.length;
+  forget();
+  await screen.answer(0, DANGER);
+  tap();
+  await screen.settle();
+  await assertWarned(screen, AGAIN);
+  assert.equal(asked.length, sent, 'and nothing new is sent');
+});
+
+const LA_ON = { ...example('context.response.la.json'), report_writer_on: true };
+for (const [name, more] of [
+  ['San Francisco', {}],
+  ['a point only the server puts in San Francisco', AT_LINE],
+  ['Los Angeles, with reports on', { where: { lat: 34.0537, lng: -118.2428 }, check: LA_ON }],
+  ['a point only the server puts in Los Angeles, with reports on', { where: { lat: 34.0195, lng: -118.4912 }, check: LA_ON }],
+]) {
+  test(`${name}: with the 911 card up, no button takes it away but Change category and Back, whatever the lookup did`, async (t) => {
+    for (const [lookup, answer] of [['answered', () => json(more.check ?? CHECKED)], ['failed', () => json({}, 500)], ['is still running', () => new Promise(() => {})]]) {
+      await t.test(`the lookup ${lookup}`, async (one) => {
+        const screen = await writing(one, more);
+        checkWith(answer);
+        await choose(screen, SIDEWALK_OPTION);
+        await screen.answer(0, DANGER);
+        await screen.pass(3000);
+        const buttons = screen.buttons();
+        assert.deepEqual([...buttons].sort(), [BACK, 'Call 911', CHANGE, 'Why this route'], 'every button on the page, so none is left out below');
+        for (const button of buttons.filter((label) => label !== CHANGE && label !== BACK)) {
+          await screen.press(button);
+          assert.ok(screen.text().includes(TITLE), `${button} took the 911 card away`);
+        }
+        assert.ok(!screen.buttons().some((label) => /again|Retry|Write|Use this/i.test(label)), String(screen.buttons()));
+      });
+    }
+  });
+}
+
+test('source guard: both failed-lookup cards wait while a report is there or being written, and no other button looks again', () => {
+  const code = readFileSync(new URL('../src/app/result.tsx', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(code.includes("{!placed && contextState === 'error' && !report && reportState !== 'loading' ? ("), 'the card for a place that was not found');
+  assert.ok(code.includes("{location && placed && (contextState === 'error' || contextState === 'skipped') && !report && reportState !== 'loading' ? ("), 'the card for a check that failed');
+  assert.equal(code.split('onPress: retryCheck').length - 1, 2, 'one button on each card');
+  assert.equal(code.split('retryCheck').length - 1, 3, 'the function and those two buttons, nothing else');
 });
 
 test('an emergency for the category on screen still says what Claude made of it', async (t) => {

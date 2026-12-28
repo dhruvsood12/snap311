@@ -17,11 +17,12 @@ from fastapi.testclient import TestClient
 
 from serve import claude_report as R
 from serve.tests.test_report_replies import message, text
-from serve.tests.test_report_v2 import SF_TEXT, StubClient, mock_sdk_client, transport_module
+from serve.tests.test_report_v2 import ALPINE, FONTANA, SF_TEXT, StubClient, mock_sdk_client, transport_module
 from serve.tests.test_report_v2 import request as sent_request
-from serve.tests.test_report_wiring import api, at, body, city, fresh_resolver, made, synthetic
+from serve.tests.test_report_wiring import NOT_YET, api, at, body, city, fresh_resolver, made, synthetic
 
-CITIES = {"sf": "sf", "la": "la", "sd": "sd_first_part", "fontana": "fontana", "fresno": "fresno_unincorporated"}
+CITIES = {"sf": "sf", "la": "la", "sd": "sd_first_part"}
+NO_REPORT = {"fontana": "fontana", "fresno": "fresno_unincorporated", "long_beach": "la_enclave"}
 ELSEWHERE = [name for name in CITIES if name != "sf"]
 LANGUAGES = ("en", "es", "zh-Hans", "fil", "vi", "ru")
 UNAVAILABLE = {"error": "report_unavailable", "detail": "the report writer is unavailable"}
@@ -98,7 +99,7 @@ def ask(api, synthetic, monkeypatch, caplog):
         monkeypatch.setattr(R, "_client", lambda timeout: kind(api_key="mock-transport", max_retries=0,
                                                               http_client=transport.Client(transport=answer)))
         with caplog.at_level(logging.INFO, logger="snap311"):
-            r = client.post("/report", json=body(*at(CITIES[place]), **over))
+            r = client.post("/report", json=body(*at({**CITIES, **NO_REPORT}[place]), **over))
         return r.status_code, r.json() if "json" in r.headers["content-type"] else r.text
     return post
 
@@ -196,7 +197,7 @@ def test_a_blank_description_gets_the_fixed_words_and_any_other_blank_text_stays
     assert status == 200 and answer["description"] == blank
 
 
-# ---------------------------------------------------------------- Los Angeles, San Diego and the other cities
+# ---------------------------------------------------------------- Los Angeles and San Diego
 
 
 CONTACTS = {"en": "The sticker says to call {}.", "es": "La pegatina dice que llame al {}.", "zh-Hans": "贴纸写着请拨打{}。",
@@ -226,7 +227,7 @@ def test_a_contact_in_one_text_replaces_that_one_in_its_own_language(ask, place,
             assert an_emergency(status, answer) == {**written(), field: fixed(language, place)[field]}, (field, contact)
 
 
-@pytest.mark.parametrize("place, name", [("la", "MyLA311"), ("sd", "Get It Done San Diego"), ("fontana", "Fontana")])
+@pytest.mark.parametrize("place, name", [("la", "MyLA311"), ("sd", "Get It Done San Diego")])
 def test_the_citys_own_service_and_the_requests_address_are_no_contacts(ask, place, name):
     """"311 4521" alone reads as a phone number, and so does "101 1450"."""
     text = f"El poste dice {name} 4521. Está en Unit 101 1450 W Sunset Blvd."
@@ -234,7 +235,7 @@ def test_the_citys_own_service_and_the_requests_address_are_no_contacts(ask, pla
     near = {"location": {"lat": lat, "lng": lng, "address": "Unit 101 1450 W Sunset Blvd"}}
     assert an_emergency(*ask(place, said(description=text), **near))["description"] == text
     assert an_emergency(*ask(place, said(description=text)))["description"] == DESCRIPTION["es"]
-    assert an_emergency(*ask("fontana", said(description="El poste dice MyLA311 4521.")))["description"] == DESCRIPTION["es"]
+    assert an_emergency(*ask("sd", said(description="El poste dice MyLA311 4521.")))["description"] == DESCRIPTION["es"]
 
 
 def test_a_san_francisco_jurisdiction_keeps_san_franciscos_words_and_contacts():
@@ -262,8 +263,7 @@ def steps_for(place):
     """Next steps that the department check takes for a streetlight, so only the fault under test is left."""
     if place == "sf":
         return GOOD["next_steps"]
-    pack = R.PACKS[{"la": "la", "sd": "sd"}.get(place, "ca_generic")]
-    named = (pack["types"].get("streetlight") or {}).get("department") or []
+    named = (R.PACKS[place]["types"].get("streetlight") or {}).get("department") or []
     return f"Es trabajo de {named[0]}." if named else "Use los datos de abajo."
 
 
@@ -293,6 +293,29 @@ def test_the_steps_elsewhere_are_san_franciscos_without_the_311(language):
     words = lambda t: re.findall(r"\w+?(?=311)|\w+", t.replace("。", " "))
     left = iter(words(ours["steps"]) if language != "zh-Hans" else ours["steps"])
     assert all(w in left for w in (words(ours["steps_elsewhere"]) if language != "zh-Hans" else ours["steps_elsewhere"]))
+
+
+# ---------------------------------------------------------------- the rest of California
+
+
+@pytest.mark.parametrize("place", list(NO_REPORT))
+@pytest.mark.parametrize("reply", [said(), said(title=HALF), '{"emergency": true}'], ids=["whole", "half an emoji", "a bare flag"])
+def test_elsewhere_in_california_there_is_no_report_and_no_warning_from_claude(ask, place, reply, monkeypatch, caplog):
+    """/report answers "not yet available" there before a client is built, even with every pack listed. So no answer can say
+    that there is an emergency, and none of the fixed words is sent. The app's link In danger? Call 911 is there anyway."""
+    built = []
+    assert ask(place, reply, kind=lambda **kwargs: built.append(kwargs)) == (503, NOT_YET)
+    assert built == [] and "an emergency" not in caplog.text
+
+
+@pytest.mark.parametrize("j", [FONTANA, ALPINE], ids=["Fontana", "Alpine County"])
+def test_the_writer_itself_follows_the_same_rule_for_such_a_place(monkeypatch, j):
+    """Only a direct call of write_report gets here."""
+    monkeypatch.setenv(R.V2_FLAG, "ca_generic")
+    client = StubClient(None)
+    client.content = [text(said(title=HALF, description="Pegatina: 909-555-0199."))]
+    out = R.write_report(sent_request(), client=client, jurisdiction=j)
+    assert an_emergency(200, out) == {**written(), "title": TITLE["es"], "description": DESCRIPTION["es"]}
 
 
 # ---------------------------------------------------------------- what stays an error
@@ -622,7 +645,7 @@ STEPS_AFTER_THE_REPLY = ["_read_report", "_for_the_card", "_category", "_body", 
 
 
 @pytest.mark.parametrize("log_fails", [False, True], ids=["the log works", "the log fails"])
-@pytest.mark.parametrize("place", ["sf", "la", "fontana"])
+@pytest.mark.parametrize("place", list(CITIES))
 @pytest.mark.parametrize("step", STEPS_AFTER_THE_REPLY)
 def test_whatever_fails_after_the_reply_the_warning_arrives(ask, monkeypatch, caplog, place, step, log_fails):
     """The step breaks once the reply is there, so nothing before the call is touched."""

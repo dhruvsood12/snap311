@@ -2,6 +2,6 @@
   "sf": {"pack_version": "1.0.0", "sha256": "b08d5d0c434b363198611cb2764a2607d543b46134eb873bcfd1f433bbadac3c"},
   "la": {"pack_version": "1.2.0", "sha256": "90effa72e86f95804db4b70625dda0ff5df6890302e96703d078072589969a6d"},
   "sd": {"pack_version": "1.1.0", "sha256": "ad5e210da2560edd70ce5fcb251b6351a0a2923998a97521b81f52f6073d81d4"},
-  "ca_generic": {"pack_version": "1.0.0", "sha256": "56f538590ec8df7995f3af60a52a02849f64530ae629f6aaf1be2e3ece116ff9"},
+  "ca_generic": {"pack_version": "1.1.0", "sha256": "b0ebe7dd401be8799f82bfbc4c19d689da6ea23c932974ab571c2859ef879bf4"},
   "caltrans": {"pack_version": "1.0.0", "sha256": "24fdd351c774973764d0f14332d5c8be0d1065a40fb495325ab0b3567ca2d675"}
 }

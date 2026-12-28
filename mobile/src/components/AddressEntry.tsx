@@ -6,7 +6,7 @@ import { LIMIT_SETTLE_MS, keyRefused, type TextSelection } from '../typingLimit'
 import { WAIT_SPEECH_MS, announce } from './announce';
 import { Text, TextInput } from './Text';
 import { GeoFix, geocodeAddress } from '../location';
-import { addressCityOnlyText, addressOutsideText, addressUnplacedText, cityAt, onlyCityName, trailingCity } from '../place';
+import { addressCityOnlyText, addressOutsideText, addressUnplacedText, cityAt, lastPartIs, onlyCityName, placeOnlyText, trailingCity } from '../place';
 import { hairline, radius, themed, useTheme } from '../theme';
 import { FOCUS_DELAY_MS, Label, SecondaryButton, TextLink, moveFocus } from './ui';
 
@@ -25,6 +25,7 @@ type Search =
   | { kind: 'found'; query: string; fixes: GeoFix[] }
   | { kind: 'not_found'; query: string }
   | { kind: 'outside'; query: string }
+  | { kind: 'place_only'; query: string }
   | { kind: 'unplaced'; query: string };
 
 const SEARCH_DELAY_MS = 700;
@@ -67,7 +68,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
     const found = await geocodeAddress(query);
     if (id === request.current) {
       setSearch(
-        found === 'outside' || found === 'unplaced' ? { kind: found, query } : found.length > 0 ? { kind: 'found', query, fixes: found } : { kind: 'not_found', query },
+        typeof found === 'string' ? { kind: found, query } : found.length > 0 ? { kind: 'found', query, fixes: found } : { kind: 'not_found', query },
       );
     }
   }
@@ -160,6 +161,8 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
       announce(addressOutsideText(search.query));
     } else if (Platform.OS === 'ios' && search.kind === 'unplaced') {
       announce(addressUnplacedText(search.query));
+    } else if (Platform.OS === 'ios' && search.kind === 'place_only') {
+      announce(placeOnlyText());
     }
   }, [search]);
 
@@ -214,7 +217,8 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
             ) : null}
             {current.kind === 'found'
               ? current.fixes.map((fix) => {
-                  const city = cityAt(fix.lat, fix.lng)?.name ?? '';
+                  const found = cityAt(fix.lat, fix.lng)?.name ?? fix.city ?? '';
+                  const city = lastPartIs(fix.address ?? '', found) ? '' : found;
                   return (
                     <Pressable
                       key={`${fix.lat},${fix.lng}`}
@@ -225,7 +229,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
                     >
                       <Text style={type.body}>
                         <Text style={styles.strong}>{fix.address}</Text>
-                        <Text style={styles.muted}>, {city}</Text>
+                        {city ? <Text style={styles.muted}>, {city}</Text> : null}
                       </Text>
                     </Pressable>
                   );
@@ -254,6 +258,7 @@ export function AddressEntry({ initial, onResolved, onUseText, locationLinks, on
             {current.kind === 'outside' ? (
               <Text style={[type.body, styles.result]}>{addressOutsideText(current.query)}</Text>
             ) : null}
+            {current.kind === 'place_only' ? <Text style={[type.body, styles.result]}>{placeOnlyText()}</Text> : null}
             {current.kind === 'unplaced' || (current.kind === 'not_found' && !typedOnly) ? (
               <Text style={[type.body, styles.result]}>{current.kind === 'unplaced' ? addressUnplacedText(current.query) : notFoundText(current.query)}</Text>
             ) : null}
