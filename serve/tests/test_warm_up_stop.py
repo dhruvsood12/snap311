@@ -104,17 +104,25 @@ def test_a_city_that_does_not_answer_never_holds_the_stop_up_and_the_log_says_so
     monkeypatch.setattr(appmod, "WARM_STOP_S", 0.5)
     slow = City(let_go)
     cities(sf=slow)
-    with caplog.at_level(logging.INFO, logger="snap311"), TestClient(appmod.app):
-        assert slow.asked.wait(WAIT_S)
-        asked_to_stop = time.monotonic()
-    took = time.monotonic() - asked_to_stop
-    running = slow.thread.is_alive()
-    let_go.set()
-    slow.thread.join(WAIT_S)
+    with caplog.at_level(logging.INFO, logger="snap311"):
+        with TestClient(appmod.app):
+            assert slow.asked.wait(WAIT_S)
+            asked_to_stop = time.monotonic()
+        took = time.monotonic() - asked_to_stop
+        running = slow.thread.is_alive()
+        let_go.set()
+        slow.thread.join(WAIT_S)
     said = [r.getMessage() for r in caplog.records if r.name == "snap311"]
     assert running and 0.5 <= took < 5
     assert "the city warm-up was still running 0.5 s after the stop; stopping without it" in said
     assert "sf city cache warmed" not in said
+
+
+def test_a_city_that_returns_no_thread_is_done_when_its_warm_up_returns(cities):
+    city = City()
+    cities(sf=city)
+    appmod._warm_city_cache()
+    assert city.asked.is_set() and city.thread is threading.current_thread()
 
 
 def test_a_shutdown_without_a_startup_does_nothing(monkeypatch):
@@ -185,16 +193,18 @@ def test_san_francisco_saves_every_label_in_order_and_asks_a_few_at_a_time(monke
 
 
 def test_a_failed_label_fails_san_franciscos_warm_up_and_ends_it(monkeypatch):
-    asked = []
+    """Two labels fail at the same moment. The first one in the list is the one that is raised."""
+    asked, both = [], threading.Barrier(2, timeout=WAIT_S)
 
     def fix_times(label):
         asked.append(label)
+        both.wait()
         raise TimeoutError(label)
 
     monkeypatch.setattr(citydata, "compute_fix_times", fix_times)
     with pytest.raises(TimeoutError, match="label 0"):
         citydata.warm_cache([f"label {i}" for i in range(40)], workers=2)
-    assert len(asked) <= 2 and not citydata.CACHE_PATH.exists()
+    assert len(asked) == 2 and not citydata.CACHE_PATH.exists()
 
 
 def test_san_francisco_asks_for_no_further_label_after_the_stop_and_saves_nothing(let_go, monkeypatch):
