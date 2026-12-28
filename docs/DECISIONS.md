@@ -729,7 +729,8 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
     - A short trip to the background while the phone is still opening the call can't be told from the call itself.
     - If the app is closed for good, everything that waits is gone, as before.
   - **Not part of it:** calls from the red card on Result and from the link *In danger? Call 911*. The late alert doesn't hear of them (#383).
-  - **Evidence:** `mobile/scripts/latewarning.test.mjs` has 309 tests, counting the steps inside a test. 152 of them fail on the code before the change (`65cbab1`). Ten of them go through every order of four or five steps and hold each moment against this rule. The whole mobile suite passed at `309ae33`: 1,564 tests, none skipped. The model isn't in the repo.
+  - **Evidence:** `mobile/scripts/latewarning.test.mjs` has 309 tests, counting the steps inside a test. 152 of them fail on the code before the change (`65cbab1`). Ten of them go through every order of four or five steps and hold each moment against this rule. The whole mobile suite passed at `309ae33`: 1,564 tests, none skipped.
+  - **What the model found in that code, on December 28, 2026:** no fault in 46 situations with one or two warnings, all searched to the end, and none in 5 bigger ones. Three more big ones were stopped after 1,500,000 states. They had shown no fault by then, but that proves nothing. The model also shows what ten seconds can't do: if a phone opens the call only after 12 seconds, the next alert can come up before it. The model isn't in the repo.
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
