@@ -248,15 +248,15 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 ## Since v2.0
 v2.0 was tagged on Dec 21 2026 on `a23cfc7`, and its own notes are on the [release page](https://github.com/dhruvsood12/snap311/releases/tag/v2.0). This section covers what merged after it: everything up to `0e8bc3e`, the merge of #330 (`git log --first-parent --oneline v2.0..0e8bc3e`), and then the live map's pull request (#340), which contains #323, and after it #342, with the server fixes for #302, #315, #322 and #328, called "the server fixes" below, and the map's fix for #335. What came after #342 changes only documentation, pictures, the script that draws the README's charts, the version number that About shows, and two fixes in the app, both of the late 911 alert: it could come up twice on Android, and a finger that was typing could press its buttons. The one exception is the server's new check of San Francisco reports for web addresses and phone numbers (#252). All of it is what v2.0.1 has on top of v2.0. The date, the commit and the notes of each version are on the [releases page](https://github.com/dhruvsood12/snap311/releases).
 
-**What v2.0.1's tag waits for** ([STATUS](STATUS.md), under "Now", has the details):
+**What was checked for v2.0.1 before its tag** ([STATUS](STATUS.md), under "Now", has the details):
 1. the live map, with a look at the Map tab in the iPhone Simulator: passed;
 2. the late 911 alert on Android, and TalkBack reading the Call 911 card's title, both on the emulator: passed;
-3. VoiceOver reading that title on Dhruv's iPhone: still open on Dec 26 at 21:08 UTC;
+3. VoiceOver reading that title on Dhruv's iPhone: passed, as Dhruv reported on December 28, 2026. Their message also names "the iphone check" as passed, and doesn't say what that covered.
 4. the late 911 alert while someone is typing, with its fix `b538ffb`, in Expo Go on one iPhone Simulator and one Android emulator: passed. No built app and no real phone was tried.
 
 The commit that gets the tag also has to pass one CI run on `main`, started by hand (Pre-deploy, above).
 
-**Only some of the changes to the app's screens listed here have been seen on a device** (#332). On the iPhone Simulator: the Call 911 card and the late 911 alert, taps on map pins, the cards of demo reports, the map's key folding when a card opens, and Los Angeles and San Diego without *Write my report*. On the Android emulator: the late 911 alert. On both, the alert was checked again with its last fix. TalkBack was heard on that emulator, reading the title of the Call 911 card ([what was seen and heard](evidence/v2/ios-911-2026-12-24/README.md)). What VoiceOver says is still open. The rest rests on tests and reviews.
+**Only some of the changes to the app's screens listed here have been seen on a device** (#332). On the iPhone Simulator: the Call 911 card and the late 911 alert, taps on map pins, the cards of demo reports, the map's key folding when a card opens, and Los Angeles and San Diego without *Write my report*. On the Android emulator: the late 911 alert. On both, the alert was checked again with its last fix. Screen readers were heard reading one thing, the title of the Call 911 card: TalkBack on an Android emulator, and VoiceOver on Dhruv's iPhone ([what was seen and heard](evidence/v2/ios-911-2026-12-24/README.md)). The rest rests on tests and reviews.
 
 **The report writer's default model is still Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`).
 

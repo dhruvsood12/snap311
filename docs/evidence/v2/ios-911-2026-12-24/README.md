@@ -1,15 +1,16 @@
-# The 911 warnings and the map on the iPhone Simulator and an Android emulator
+# The 911 warnings and the map on the iPhone Simulator, an Android emulator and an iPhone
 
-The sessions for #332. Parts 1 to 4 ran on an iPhone Simulator, parts 4 and 5 on an Android emulator, and parts 7 and 8 on the Simulator and the emulator. Part 6, VoiceOver on Dhruv's iPhone, is still to come:
+The sessions for #332. Parts 1 to 4 ran on an iPhone Simulator, parts 4 and 5 on an Android emulator, part 6 on Dhruv's iPhone, and parts 7 and 8 on the Simulator and the emulator:
 - **[Part 1](#part-1-the-911-warnings), the 911 card (#304, #305) and the late 911 alert (#317), at `5f025f9`:** every row passed on its first try. The camera row isn't here, because the Simulator can't show it.
 - **[Part 2](#part-2-the-map-pins-and-the-demo-places), the map pins (#318) and the demo places (#333), at `4d2f086`:** each pin that was tapped opened its own card, and a tap just above one opened nothing, which is right. The demo places read as they should. The session also found a fault, #335: with the key open, a place card covers the whole map.
 - **[Part 3](#part-3-the-key-fold-and-the-bubble), the fix for #335 and the last question about #318, at `6ed966c`:** the key folds and the map stays in view. No bubble shows over a tapped pin.
 - **[Part 4](#part-4-the-request-headers-and-the-911-rows-again), at `6ed966c`:** the app looked like no website to the server, on iOS and on Android (#322). Rows 1 and 4 of part 1 passed again on this version.
 - **[Part 5](#part-5-the-late-alert-and-talkback-on-android), Android:** the late 911 alert came up twice the first time (#317). That is fixed, and with the fix it came once, also after Android had paused the app. TalkBack read the title of the Call 911 card (#305).
+- **[Part 6](#part-6-voiceover-on-dhruvs-iphone), Dhruv's iPhone:** VoiceOver read the title of the Call 911 card (#305), as Dhruv reported on December 28, 2026. Their message also names "the iphone check" as passed, and doesn't say what that covered.
 - **[Part 7](#part-7-the-late-alert-while-someone-is-typing), iPhone Simulator and Android emulator:** at the largest text size on the iPhone, the late alert's buttons came up where keys had been a moment before (#317). That is fixed: if the keyboard is open or the cursor is in a text field, a press in the first 2.1 seconds doesn't count, and the alert comes again. With one of the iPhone's three largest text sizes and the phone sideways, the alert can hide its *Close* button (#362). That isn't fixed.
 - **[Part 8](#part-8-a-tap-while-another-finger-rests-on-the-screen), Android emulator and iPhone Simulator:** if one finger rests on the screen first, a second one's tap can be lost (#361). On the emulator, taps on *Change* were lost in 15 of 15 tries. The Simulator couldn't try that order. The cause is in React Native, and this isn't fixed.
 
-**The version number:** the checks at `995df58` in part 5, all of part 7, and part 8 on the Simulator and the emulator ran with an app whose About says v2.0.1. All the others ran with versions that still say v2.0.0, the others in part 5 among them. Nothing else in the app's code changed with the number. The fixes in [part 5](#part-5-the-late-alert-and-talkback-on-android) and [part 7](#part-7-the-late-alert-while-someone-is-typing) came after it. The design session (Claude) looked at About in the iPhone 17 Pro Simulator, in light mode, on December 24, 2026, between 12:25 and 12:34 UTC, at `b7bb576` with one change, the photo time limit of 180 seconds. The last paragraph of About ends with "v2.0.1" (`about-version.png`).
+**The version number:** the checks at `995df58` in part 5, all of part 7, and part 8 on the Simulator and the emulator ran with an app whose About says v2.0.1. All the others ran with versions that still say v2.0.0, the test copies of parts 5 and 6 among them. Nothing else in the app's code changed with the number. The fixes in [part 5](#part-5-the-late-alert-and-talkback-on-android) and [part 7](#part-7-the-late-alert-while-someone-is-typing) came after it. The design session (Claude) looked at About in the iPhone 17 Pro Simulator, in light mode, on December 24, 2026, between 12:25 and 12:34 UTC, at `b7bb576` with one change, the photo time limit of 180 seconds. The last paragraph of About ends with "v2.0.1" (`about-version.png`).
 
 <img src="about-version.png" width="200" alt="The end of the About screen in the iPhone Simulator, in light mode. The last paragraph names the data sources, says that Fixline isn't affiliated with any city or 311 service, and ends with v2.0.1.">
 
@@ -316,6 +317,29 @@ The line had been asked for once before, and was replaced after 12 ms, before it
 
 - **Not covered:** what TalkBack says when the phone's own late alert shows, any other screen, any other language, and a real Android phone.
 
+## Part 6: VoiceOver on Dhruv's iPhone
+
+| | |
+|---|---|
+| **App** | The test copy of part 5, "Fixline TEST", made from `6ed966ca6638ea332402372b670cb6db8c5c772f`, in Expo Go. It can't call anyone, and its answers are made up. The two fixes of the late alert, in parts 5 and 7, weren't in it. They don't touch the card |
+| **Device** | Dhruv's iPhone. Model and iOS version: not recorded |
+| **When** | Not recorded. Dhruv reported it on 2026-12-28 |
+| **Who** | Dhruv |
+
+**The title of the Call 911 card (#305):** on December 28, 2026, Dhruv reported that this check passed: VoiceOver read it when the card came. Their message:
+
+```text
+I did the iphone check and voiceover check they both passed
+```
+
+The steps they had been given said what should be heard: "Possible emergency. This looks dangerous. Call 911." The words they heard aren't written down, so this page doesn't say whether the title was read whole, or more than once.
+
+The message also names "the iphone check". It doesn't say what that covered, so nothing more is written about it here.
+
+**Whether a photo from the iPhone's own camera got to Result** isn't recorded.
+
+**This isn't counted as a full check on a real phone, or of VoiceOver.** The steps of a full run are in [PHONE_RUN](../../../PHONE_RUN.md).
+
 ## Part 7: the late alert while someone is typing
 
 | | |
@@ -554,7 +578,7 @@ A Claude agent read the source of React Native 0.88.1 and built a test rig. The 
 - **Not tried:** any 911 button, on purpose; the late 911 alert's buttons and the map's pins, with two fingers; the app's other buttons; a real phone; a screen reader.
 
 ## Not covered here
-- The camera row and everything VoiceOver says: a real iPhone.
+- The camera row, which needs a real iPhone, and what VoiceOver says beyond the title of the Call 911 card.
 - The live map's write protection (#251). It was checked on the live map itself ([STATUS](../../../STATUS.md#live)).
 - Nobody has tried Fixline on an iPhone in Low Power Mode. Preparing a photo may hang there ([STATUS](../../../STATUS.md#known-limitations)).
 - The other 911 rows at `6ed966c`, and all of them at `4d2f086`. No file of the card or the alert changed between `5f025f9` and either of them.
