@@ -189,8 +189,10 @@ export function RoutedCard({
   agency,
   label = 'Routed to',
   right,
+  nameRef,
 }: {
   name: string;
+  nameRef?: ComponentProps<typeof Text>['ref'];
   detail?: string | null;
   group: WorkGroup;
   why?: string | null;
@@ -216,7 +218,7 @@ export function RoutedCard({
       <View style={[styles.who, { alignItems: below ? 'flex-start' : 'center' }]}>
         <GroupTile group={group} />
         <View style={styles.whoText}>
-          <Text style={type.headline}>{name}</Text>
+          <Text ref={nameRef} style={type.headline}>{name}</Text>
           {detail ? <Text style={styles.whoDetail}>{detail}</Text> : null}
           <Text style={type.footnote}>{groupName(group)}</Text>
         </View>

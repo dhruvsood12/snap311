@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { appModule } from './appModules.mjs';
-import { labels } from './renderApp.mjs';
+import { labels, shownText } from './renderApp.mjs';
 import { checkWith, example, json, log, open } from './resultScreen.mjs';
 
 const { lastYearChecked, lastYearLine, missingYear } = await appModule('cityService.ts');
@@ -20,7 +20,14 @@ const FIVE = [['2026-12-30T10:00:00', 40], ['2026-12-29T10:00:00', 60], ['2026-1
 const NEVER = /records were checked|may already be closed|filed December|check incomplete/;
 
 const naive = (stamp) => Date.parse(`${stamp}Z`);
-const place = (id, name) => ({ jurisdiction: { id, kind: 'adapter_city', name, county: name, near_boundary: false } });
+const place = (id, name, kind = 'adapter_city') => ({ jurisdiction: { id, kind, name, county: name, near_boundary: false } });
+const FILING = { url: null, phone: null, app: null, verified_on: null };
+const elsewhere = (name, kind = 'ca_city') => ({
+  ...place('ca_generic', name, kind),
+  request_type: null,
+  filing: { name: kind === 'ca_unincorporated' ? `${name} County` : name, ...FILING },
+  report_writer_on: false,
+});
 
 function answer(now, cases, more = {}) {
   return {
@@ -86,6 +93,7 @@ test('the state: a Los Angeles answer whose newest record is from an earlier yea
   for (const id of ['sf', 'sd', 'ca_generic', 'outside_ca']) {
     assert.equal(lastYearChecked(answer(JAN, [DECEMBER], place(id, 'Elsewhere'))), null, id);
   }
+  assert.equal(lastYearChecked(answer(JAN, [DECEMBER], elsewhere('Los Angeles', 'ca_unincorporated'))), null, 'Los Angeles County, by its id and not its name');
 });
 
 test('the rounding of days_open never hides the state after midnight, and shows it at most 15 minutes early', () => {
@@ -177,13 +185,14 @@ for (const [id, name, where] of [
       phoneClock(t, '2027-01-05T17:00:00Z');
       const frames = [];
       for (const data_as_of of [LAST_RECORD, '2099-01-05T08:00:00']) {
-        const screen = await open(t, { where, check: answer(JAN, cases, { data_as_of, ...more, ...place(id, name) }) });
+        const screen = await open(t, { where, check: answer(JAN, cases, { data_as_of, ...more, ...(id === 'ca_generic' ? elsewhere(name) : place(id, name)) }) });
         frames.push([screen.html(), said()]);
         screen.gone();
         t.mock.timers.reset();
       }
       assert.doesNotMatch(JSON.stringify(frames), NEVER);
-      assert.ok(frames[0][0].includes(more.nearby_checked === false ? 'Duplicate check failed' : 'last 30 days'));
+      const expected = id === 'ca_generic' ? "Fixline can't check for open reports in Oakland." : more.nearby_checked === false ? 'Duplicate check failed' : 'last 30 days';
+      assert.ok(shownText(frames[0][0]).includes(expected), expected);
       assert.deepEqual(frames[0], frames[1]);
     });
   }
@@ -202,6 +211,7 @@ test('no report in the answer: the missing year is the phone\'s, by the date in 
     ['San Francisco', unchecked(place('sf', 'San Francisco')), '2027-01-05', null],
     ['San Diego', unchecked(place('sd', 'San Diego')), '2027-01-05', null],
     ['another California city', unchecked(place('ca_generic', 'Oakland')), '2027-01-05', null],
+    ['Los Angeles County, by its id and not its name', unchecked(elsewhere('Los Angeles', 'ca_unincorporated')), '2027-01-05', null],
   ]) {
     assert.equal(missingYear(body, today), year, why);
   }
@@ -268,6 +278,50 @@ test('Los Angeles in January, once a report can be written there: the tick box i
   assert.equal(said().at(-1), 'Duplicate check incomplete. Tick the box to file without it.');
   await screen.press('File without the check. I accept this may duplicate an open report.');
   assert.ok(screen.text().includes(CARD), 'ticking it changes no words');
+});
+
+for (const [clock, instant, now] of [['January 5', '2027-01-05T17:00:00Z', JAN], ['February 10, when nothing is asked in Los Angeles', '2027-02-10T17:00:00Z', '2027-02-10T09:00:00']]) {
+  test(`the rest of California and the three cities together, on ${clock}: only Los Angeles speaks of missing records, and only the other places say that Fixline can't check`, async (t) => {
+    const february = clock.startsWith('February');
+    const CANNOT = /can't check for open reports/;
+    for (const [why, where, body, expected, spoken] of [
+      ...(february ? [] : [['Los Angeles, a match', LA, answer(now, [DECEMBER]), `newest filed December 28 1 ${LINE}`, `1 open report within 75 m. ${LINE} ${OFF}`]]),
+      ['Los Angeles, no match', LA, answer(now, [], { nearby_checked: false }), CARD, `Duplicate check incomplete. ${OFF}`],
+      ['San Diego, a match', { lat: 32.7157, lng: -117.1611 }, answer(now, [[`${now.slice(0, 8)}03T09:00:00`, 11.2]], place('sd', 'San Diego')), `newest filed ${february ? 7 : 2} days ago, last 30 days 1`, null],
+      ['San Diego, no answer', { lat: 32.7157, lng: -117.1611 }, answer(now, [], { nearby_checked: false, ...place('sd', 'San Diego') }), 'Duplicate check failed Retry check', null],
+      ['San Francisco, nothing found', { lat: 37.7614, lng: -122.4313 }, answer(now, [], place('sf', 'San Francisco')), 'Same kind, last 30 days None', null],
+      ['Oakland', { lat: 37.8044, lng: -122.2712 }, answer(now, [], { nearby_checked: false, ...elsewhere('Oakland') }), "Fixline can't check for open reports in Oakland.", "Routed to Oakland. Fixline can't check for open reports in Oakland."],
+      ['Long Beach, inside the outline of Los Angeles on the phone', LA, answer(now, [], { nearby_checked: false, ...elsewhere('Long Beach') }), "Fixline can't check for open reports in Long Beach.", "Routed to Long Beach. Fixline can't check for open reports in Long Beach."],
+      ['Los Angeles County, which the server also names Los Angeles', { lat: 34.0239, lng: -118.172 }, answer(now, [], { nearby_checked: false, ...elsewhere('Los Angeles', 'ca_unincorporated') }), "Fixline can't check for open reports in Los Angeles County.", "Routed to Los Angeles County. Fixline can't check for open reports in Los Angeles County."],
+    ]) {
+      await t.test(why, async (one) => {
+        phoneClock(one, instant);
+        const screen = await open(one, { where, check: body });
+        const all = `${screen.text()} ${labels(screen.html()).join(' ')} ${said().join(' ')}`;
+        assert.ok(screen.text().includes(expected), screen.text());
+        if (spoken) {
+          assert.equal(said().at(-1), spoken);
+        }
+        assert.equal(NEVER.test(all), body.jurisdiction.id === 'la', all);
+        assert.equal(CANNOT.test(all), body.jurisdiction.id === 'ca_generic', all);
+      });
+    }
+  });
+}
+
+test('a point the phone cannot place, which the server puts in Los Angeles in January: the route is spoken first, then the line or the incomplete check', async (t) => {
+  const border = { lat: 36.7378, lng: -119.7871 };
+  for (const [body, spoken] of [
+    [answer(JAN, [DECEMBER]), `Routed to Los Angeles. 1 open report within 75 m. ${LINE} ${OFF}`],
+    [unchecked(), `Routed to Los Angeles. Duplicate check incomplete. ${OFF}`],
+  ]) {
+    await t.test(spoken, async (one) => {
+      phoneClock(one, '2027-01-05T17:00:00Z');
+      const screen = await open(one, { where: border, check: body });
+      assert.equal(said().at(-1), spoken);
+      assert.ok(!screen.has('Retry check') && !screen.has('Try again'), screen.text());
+    });
+  }
 });
 
 test('the line has the whole width to itself, in the size and color of the detail line', () => {

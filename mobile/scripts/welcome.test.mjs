@@ -74,11 +74,11 @@ const APPROVED = [
   },
   {
     title: 'You decide what gets sent',
-    body: "Fixline never files a report for you. Read the report or the details, then copy them into your city's 311 service (SF311, MyLA311 or Get It Done) if you want the city to see it. Fixline is not for emergencies. Call 911 if someone is in danger.",
+    body: "Fixline never files a report for you. Read the report or the details, then copy them into your city's 311 service, such as SF311, MyLA311 or Get It Done, if you want the city to see it. Fixline is not for emergencies. Call 911 if someone is in danger.",
   },
   {
     title: 'Your photo and location',
-    body: "To suggest the problem and write the report, Fixline sends your photo, location, address and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo, your phone or an address you type. Your phone's map service, Apple or Google, turns the location into an address, or a typed address into a location. Fixline's server checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles. In San Diego it searches its own daily copy of Get It Done data, so no location goes to the city.\n\nIf you add a report to the live map, the map keeps the problem type, department and place, rounded to about a hundred meters, and how the place was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when you added it, how many times people said they saw it too and, if one was found, the name of the area near the place. It never keeps the photo. Fixline doesn't send the address or the report's text to the live map. Reports on the map are hidden after ninety days and deleted within about a day after that.",
+    body: "To suggest the problem and write the report, Fixline sends your photo, location, address and any note you add to its server and to Claude, Anthropic's AI. Fixline doesn't save the photo. The location comes from the photo, your phone or an address you type. Your phone's map service, Apple or Google, turns the location into an address, or a typed address into a location. Fixline's server checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles. In San Diego it searches its own daily copy of Get It Done data, so no location goes to the city. Elsewhere in California, no city is asked.\n\nIf you add a report to the live map, the map keeps the problem type, department and place, rounded to about a hundred meters, and how the place was found: the photo, your phone or an address you typed. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when you added it, how many times people said they saw it too and, if one was found, the name of the area near the place. It never keeps the photo. Fixline doesn't send the address or the report's text to the live map. Reports on the map are hidden after ninety days and deleted within about a day after that.",
   },
 ];
 
@@ -116,8 +116,8 @@ test('the welcome copy follows the copy rules', async () => {
   assert.match(WELCOME_CARDS[2].body, /sends your photo, location, address and any note you add to its server and to Claude/, 'the location, the address and the note go with the photo (api/http.ts, serve/claude_report.py)');
   assert.match(WELCOME_CARDS[2].body, /Apple or Google/, 'the phone geocodes the location (location.ts)');
   assert.match(WELCOME_CARDS[2].body, /DataSF/, 'the server looks up nearby reports in DataSF (serve/citydata.py)');
-  assert.match(WELCOME_CARDS[2].body, /DataSF in San Francisco and MyLA311 in Los Angeles\. In San Diego it searches its own daily copy of Get It Done data, so no location goes to the city\./, 'each enabled city names its own open-data source (serve/cities/la.py, serve/cities/sd.py)');
-  assert.match(WELCOME_CARDS[1].body, /your city's 311 service \(SF311, MyLA311 or Get It Done\)/, 'each enabled city names its own 311 service, as its pack does');
+  assert.match(WELCOME_CARDS[2].body, /DataSF in San Francisco and MyLA311 in Los Angeles\. In San Diego it searches its own daily copy of Get It Done data, so no location goes to the city\. Elsewhere in California, no city is asked\./, 'each enabled city names its own open-data source (serve/cities/la.py, serve/cities/sd.py)');
+  assert.match(WELCOME_CARDS[1].body, /your city's 311 service, such as SF311, MyLA311 or Get It Done, if you want/, 'each enabled city names its own 311 service, as its pack does');
   assert.match(WELCOME_CARDS[2].body, /the report's language/, 'the live map keeps the report language (convex schema)');
   assert.match(WELCOME_CARDS[2].body, /how the place was found: the photo, your phone or an address you typed\./, 'the live map keeps where the location came from (location_source)');
   assert.match(WELCOME_CARDS[2].body, /how many open city reports were nearby, when you added it, how many times people said they saw it too and, if one was found, the name of the area near the place\. It never keeps the photo\./, 'the live map keeps the nearby open count, when it was added, its +1 count and any area name');
@@ -389,7 +389,7 @@ test("About's photo line matches the welcome and never claims the photo is never
   assert.doesNotMatch(code, /never stores? your photo/i, 'Fixline sends the photo to its server and to Claude');
   assert.match(
     code,
-    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address\. Fixline's server then checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles\. In San Diego it searches its own daily copy of the city's Get It Done data, so no location goes to the city for that check\. The live map never stores the photo\. It keeps the category, agency and location, rounded to about 100 meters, and how the location was found: the photo, your phone or an address you typed\. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added, how many times people said they saw it too and, if one was found, the name of the area near the location\. Fixline doesn't send the address or the report's text to the live map\. Reports on the map are hidden after 90 days and deleted within about a day after that\.",/,
+    /"It doesn't save your photo\. To suggest the problem and write the report, Fixline sends your photo, location, address and any note to its server and to Claude, Anthropic's AI\. Your phone's map service, Apple or Google, finds the address\. Fixline's server then checks the city's open data for similar reports nearby: DataSF in San Francisco and MyLA311 in Los Angeles\. In San Diego it searches its own daily copy of the city's Get It Done data, so no location goes to the city for that check\. Elsewhere in California, no city is asked\. The live map never stores the photo\. It keeps the category, agency and location, rounded to about 100 meters, and how the location was found: the photo, your phone or an address you typed\. It also keeps the report's language, how the decision was made, how many open city reports were nearby, when it was added, how many times people said they saw it too and, if one was found, the name of the area near the location\. Fixline doesn't send the address or the report's text to the live map\. Reports on the map are hidden after 90 days and deleted within about a day after that\.",/,
   );
 });
 
@@ -488,6 +488,7 @@ test('coverage rows for the enabled cities say what Fixline does in each, with n
     'San Francisco: Fixline suggests the problem, checks for open city reports nearby, writes the report and links to SF311. Photo accuracy is measured in this city.',
     "Los Angeles: Fixline suggests the problem, checks for open city reports nearby for most problems and links to MyLA311. From January 1 each year, the check is limited or off until Fixline has the city's new records. Photo accuracy is not measured in this city.",
     'San Diego: Fixline suggests the problem, checks for open city reports nearby for most problems and links to Get It Done. Photo accuracy is not measured in this city.',
+    "The rest of California: Fixline suggests the problem and names the city or county to report it to. It doesn't check for open reports or write a report there. Photo accuracy is not measured there.",
   ], 'design round 7 L4: no written-report claim for a city whose writer the server controls');
   const { appModule } = await import('./appModules.mjs');
   const { CITY_SERVICES } = await appModule('cityService.ts');
@@ -507,7 +508,8 @@ test('coverage rows follow the place gate: a city reads available exactly when p
     ['Los Angeles', { lat: 34.0537, lng: -118.2428, source: 'gps' }],
     ['San Diego', { lat: 32.7157, lng: -117.1611, source: 'gps' }],
   ];
-  assert.equal(rows.length, points.length);
+  assert.equal(rows.length, points.length + 1, 'one row a city, and one for the rest of California');
+  assert.equal(placeFix({ lat: 37.8044, lng: -122.2712, source: 'gps' }).kind, 'ready', 'which the gate opens too');
   for (const [name, point] of points) {
     const row = rows.find((text) => text.startsWith(`${name}: `));
     assert.ok(row, name);
@@ -518,7 +520,7 @@ test('coverage rows follow the place gate: a city reads available exactly when p
 
 test('place.ts decides readiness from the same list About reads, and About and the welcome name only cities the gate has opened', async () => {
   const { PLACE_CITIES } = await import('../src/place.ts');
-  assert.match(flat(source('place.ts')), /kind: PLACE_CITIES\.some\(\(city\) => city\.contains\(fix\.lat, fix\.lng\)\) \? 'ready' : 'outside'/);
+  assert.match(flat(source('place.ts')), /kind: cityAt\(fix\.lat, fix\.lng\) \|\| inCalifornia\(fix\.lat, fix\.lng\) \? 'ready' : 'outside'/);
   const open = PLACE_CITIES.map((city) => city.name);
   for (const path of ['app/(tabs)/about.tsx', 'app/welcome.tsx', 'welcome.ts']) {
     const text = source(path);
@@ -533,9 +535,11 @@ test('place.ts decides readiness from the same list About reads, and About and t
 
 test("About names each enabled city's 311 service and open-data source, as design wrote it (gate copy a)", () => {
   const code = source('app/(tabs)/about.tsx');
-  assert.match(code, /"Names the agency that usually handles that kind of problem in San Francisco, from the city's own 311 history\. In Los Angeles and San Diego, it names the category to pick in the city's own 311 service\.",/);
-  assert.match(code, /"It never files for you\. Copy the report or the details into your city's 311 service: SF311, MyLA311 or Get It Done\.",/);
-  assert.match(code, /311 photos kept out of training and tuning, \$\{perClass\} of each category\. [^`]*\(\$\{accuracy\.model_version\}, \$\{accuracy\.run_on\}\)\. It hasn't been measured in Los Angeles or San Diego\.`\}/);
+  assert.match(code, /"Names the agency that usually handles that kind of problem in San Francisco, from the city's own 311 history\. In Los Angeles and San Diego, it names the category to pick in the city's own 311 service\. Elsewhere in California, it names the city or county\.",/);
+  assert.match(code, /"It never files for you\. Copy the report or the details into your city's 311 service, such as SF311, MyLA311 or Get It Done\.",/);
+  assert.match(code, /'Routing can be wrong\. Every result lists the signals behind it\.',\n  "It doesn't tell state highways and freeways apart from local streets\. Caltrans usually looks after those\.",/);
+  assert.match(code, /311 photos kept out of training and tuning, \$\{perClass\} of each category\. [^`]*\(\$\{accuracy\.model_version\}, \$\{accuracy\.run_on\}\)\. Accuracy hasn't been measured outside San Francisco\.`\}/);
+  assert.doesNotMatch(code, /been measured in Los Angeles/);
   assert.match(flat(code), /Data: DataSF 311 Cases, MyLA311 Cases and San Diego's Get It Done requests\. Grew out of Cal Hacks 13\.0, Oct 2026\. Not affiliated with any city or 311 service\./);
   assert.doesNotMatch(code, /sf311\.org or the SF311 app|Data: DataSF 311 Cases\. /);
 });
@@ -671,7 +675,8 @@ test('every city the gate has not opened has a not available row, and every city
   const { coverageRows } = await import('../src/coverage.ts');
   for (const live of [['sf'], ['sf', 'la'], ['sf', 'la', 'sd']]) {
     const rows = coverageRows(live);
-    assert.equal(rows.length, 3);
+    assert.equal(rows.length, 4);
+    assert.match(rows[3], /^The rest of California: .* Photo accuracy is not measured there\.$/);
     assert.equal(rows.filter((row) => /not available in this version/.test(row)).length, 3 - live.length);
     assert.equal(rows.filter((row) => /not measured in this city/.test(row)).length, 2);
     assert.doesNotMatch(rows[0], /not measured/);
@@ -999,14 +1004,14 @@ test('release polish S2: Welcome and About promise a written report only where F
   );
   assert.equal(
     WELCOME_CARDS[1].body,
-    "Fixline never files a report for you. Read the report or the details, then copy them into your city's 311 service (SF311, MyLA311 or Get It Done) if you want the city to see it. Fixline is not for emergencies. Call 911 if someone is in danger.",
+    "Fixline never files a report for you. Read the report or the details, then copy them into your city's 311 service, such as SF311, MyLA311 or Get It Done, if you want the city to see it. Fixline is not for emergencies. Call 911 if someone is in danger.",
   );
   const about = source('app/(tabs)/about.tsx');
   const does = about.slice(about.indexOf('const DOES = ['), about.indexOf('];', about.indexOf('const DOES = [')));
   const doesNot = about.slice(about.indexOf('const DOES_NOT = ['), about.indexOf('];', about.indexOf('const DOES_NOT = [')));
   assert.ok(does.includes(`\n  "Where the city's data allows, checks for open city reports of the same kind within 75 m, and how long similar problems usually take to fix.",\n`));
   assert.ok(does.includes(`\n  "Where Fixline can, Claude writes the report in your language, with an English copy for the city, and flags anything dangerous. Where it can't yet, it says so.",\n`));
-  assert.ok(doesNot.includes(`\n  "It never files for you. Copy the report or the details into your city's 311 service: SF311, MyLA311 or Get It Done.",\n`));
+  assert.ok(doesNot.includes(`\n  "It never files for you. Copy the report or the details into your city's 311 service, such as SF311, MyLA311 or Get It Done.",\n`));
   const { coverageRows } = await import('./appModules.mjs').then(({ appModule }) => appModule('coverage.ts'));
   const [sf, la, sd] = coverageRows(['sf', 'la', 'sd']);
   assert.equal(sf, 'San Francisco: Fixline suggests the problem, checks for open city reports nearby, writes the report and links to SF311. Photo accuracy is measured in this city.', 'the SF row is unchanged');

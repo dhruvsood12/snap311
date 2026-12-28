@@ -1,7 +1,7 @@
-import type { Filing, Jurisdiction, NearbyReport, RequestType } from './api/types';
-import { lastYearText, outsideCaliforniaText, retryOrCopyText, writerOffText } from './a11yText';
+import type { CityContext, Filing, Jurisdiction, NearbyReport, RequestType } from './api/types';
+import { type CheckNews, checkNews, countyText, findingPlaceText, lastYearText, linkText, noLinkText, outsideCaliforniaText, placeLostText, placeNews, reportPageText, retryOrCopyText, writerOffText } from './a11yText';
 import { agencyTitle } from './categories';
-import { type FilingPlan, filingPlan, routeDetailText, routeWhyText, safeUrl } from './filing';
+import { type FilingPlan, filingPlan, pageNames, routeDetailText, routeWhyText, safeUrl } from './filing';
 import { type CityId, PLACE_CITIES, type Point, cityAt, pacificDate } from './place';
 
 export type CityService = {
@@ -96,7 +96,32 @@ export function pickerSourceText(service: CityService, label: unknown) {
   return types ? `${service.channel}: ${types}` : `Not listed in ${service.channel}`;
 }
 
-export function routeTexts(plan: FilingPlan, where: { id: string } | null | undefined, requestType: RequestType | null | undefined, label: string) {
+export function covered(jurisdiction: Pick<Jurisdiction, 'id'> | null | undefined) {
+  return PLACE_CITIES.some((city) => city.id === jurisdiction?.id);
+}
+
+export function elsewhereOf(city: CityAnswer | null | undefined): 'city' | 'county' | null {
+  const where = city?.jurisdiction;
+  if (!where || covered(where) || where.kind === 'outside_ca') {
+    return null;
+  }
+  return where.kind === 'ca_unincorporated' ? 'county' : 'city';
+}
+
+export function answerFor(context: CityContext): CityContext {
+  if (!context.jurisdiction || covered(context.jurisdiction)) {
+    return context;
+  }
+  return { ...context, address: null, nearby_open: [], nearby_checked: false, fix_time: null, request_type: null, report_writer_on: false };
+}
+
+export function routeTexts(plan: FilingPlan, where: { id: string; kind?: Jurisdiction['kind'] } | null | undefined, requestType: RequestType | null | undefined, label: string) {
+  if (where?.kind === 'outside_ca') {
+    return { detail: null, why: null };
+  }
+  if (where?.kind === 'ca_city' || where?.kind === 'ca_unincorporated') {
+    return { detail: null, why: [where.kind === 'ca_unincorporated' && countyText(), plan.url ? linkText(plan.place) : noLinkText(plan.place)].filter(Boolean).join(' ') };
+  }
   const service = cityServiceOf(where?.id);
   return service
     ? { detail: null, why: serviceWhyText(service, label) }
@@ -122,31 +147,55 @@ export function resultPlan(city: CityAnswer | null | undefined, location: Point 
   return { place: here.name, name: service.channel, url: safeUrl(service.url), phone: null, phoneLabel: null, tel: null, app: null, general: false, outside: false };
 }
 
+export function isSanFrancisco(city: CityAnswer | null | undefined, location: Point | null | undefined) {
+  if (city?.jurisdiction) {
+    return city.jurisdiction.id === 'sf';
+  }
+  return !location || cityAt(location.lat, location.lng)?.id === 'sf';
+}
+
+export function placeKnown(city: CityAnswer | null | undefined, location: Point | null | undefined) {
+  return isSanFrancisco(city, location) || resultPlan(city, location) !== null;
+}
+
 export function contextFits(context: { jurisdiction?: Jurisdiction | null }, location: Point | null | undefined) {
   if (context.jurisdiction || !location) {
     return true;
   }
-  return cityAt(location.lat, location.lng)?.id === 'sf';
+  return isSanFrancisco(null, location);
 }
 
 export function offersReport(context: (CityAnswer & { report_writer_on?: boolean }) | null, location: Point | null) {
   if (!location) {
     return true;
   }
-  return routeCityId(context, location) === 'sf' ? context?.report_writer_on !== false : context?.report_writer_on === true;
+  const id = routeCityId(context, location);
+  if (id === 'sf') {
+    return context?.report_writer_on !== false;
+  }
+  return PLACE_CITIES.some((city) => city.id === id) && context?.report_writer_on === true;
 }
 
-export function noReportText(city: CityAnswer | null, location: Point | null, failed: boolean) {
+export function noReportText(city: CityAnswer | null, location: Point | null, failed: boolean, label: string | null = null) {
+  if (!placeKnown(city, location)) {
+    return failed ? placeLostText() : findingPlaceText();
+  }
   const plan = resultPlan(city, location);
   if (plan?.outside) {
     return outsideCaliforniaText();
+  }
+  if (plan?.url && elsewhereOf(city)) {
+    return reportPageText(plan.place, pageNames(city?.filing, label));
   }
   const place = plan?.place ?? 'San Francisco';
   const channel = cityServiceOf(routeCityId(city, location))?.channel ?? plan?.name ?? 'SF311';
   return failed ? retryOrCopyText(place, channel) : writerOffText(place, channel);
 }
 
-export function noLiveCheck(context: { nearby_checked: boolean; request_type?: RequestType | null }) {
+export function noLiveCheck(context: { nearby_checked: boolean; request_type?: RequestType | null; jurisdiction?: Jurisdiction | null }) {
+  if (context.jurisdiction && !covered(context.jurisdiction)) {
+    return true;
+  }
   return (
     context.nearby_checked === false &&
     Object.prototype.hasOwnProperty.call(context, 'request_type') &&
@@ -180,10 +229,10 @@ export function missingYear(context: CheckAnswer & { nearby_checked: boolean }, 
 }
 
 export function noCheckText(plan: FilingPlan | null, jurisdictionId: string | null | undefined) {
-  const generic = !!jurisdictionId && !PLACE_CITIES.some((city) => city.id === jurisdictionId);
+  const generic = !!jurisdictionId && !covered({ id: jurisdictionId });
   const place = plan && !plan.outside ? plan.place : null;
   if (generic) {
-    return place ? `Fixline can't check open city reports in ${place}.` : "Fixline can't check open city reports here.";
+    return place ? `Fixline can't check for open reports in ${place}.` : "Fixline can't check for open reports here.";
   }
   return place
     ? `Fixline can't check open city reports for this kind of problem in ${place}.`
@@ -194,10 +243,39 @@ export function noCheckLine(context: CityAnswer, location: Point | null | undefi
   return noCheckText(resultPlan(context, location), context.jurisdiction?.id);
 }
 
-export function routedName(location: Point | null | undefined, agency: string | null) {
-  const here = location ? cityAt(location.lat, location.lng) : null;
-  if (here && here.id !== 'sf') {
-    return here.name;
+export function routedName(location: Point | null | undefined, agency: string | null, city: CityAnswer | null = null) {
+  if (isSanFrancisco(city, location)) {
+    return agency ? agencyTitle(agency) : null;
   }
-  return agency ? agencyTitle(agency) : null;
+  const plan = resultPlan(city, location);
+  return plan && !plan.outside ? plan.place : null;
+}
+
+export function checkStarts(location: Point | null, radius: number, retry: boolean): CheckNews {
+  return placeKnown(null, location) ? checkNews({ state: 'loading' }, radius, retry) : placeNews('finding', retry);
+}
+
+export function checkFails(city: CityContext | null, location: Point | null, radius: number, retry: boolean): CheckNews {
+  if (!placeKnown(city, location)) {
+    return placeNews('lost', retry);
+  }
+  const incomplete = !!city && missingYear(city) !== null;
+  return checkNews({ state: 'error', incomplete }, radius, retry, offersReport(city, location) ? null : noReportText(city, location, !incomplete));
+}
+
+export function elsewhereNews(context: CityAnswer, location: Point | null): CheckNews | null {
+  const plan = elsewhereOf(context) ? resultPlan(context, location) : null;
+  return plan && { focus: null, speech: [`Routed to ${plan.place}. ${noCheckLine(context, location)}`] };
+}
+
+export function withRoute(news: CheckNews, city: CityAnswer | null, location: Point | null, agency: () => string | null): CheckNews {
+  if (placeKnown(null, location) || !city?.jurisdiction) {
+    return news;
+  }
+  const name = routedName(location, isSanFrancisco(city, location) ? agency() : null, city);
+  if (!name) {
+    return news;
+  }
+  const [line, ...rest] = news.speech;
+  return { ...news, speech: [line ? `Routed to ${name}. ${line}` : `Routed to ${name}.`, ...rest] };
 }

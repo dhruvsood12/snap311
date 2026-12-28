@@ -82,6 +82,7 @@ const CALL = 'In danger? Call 911';
 const DANGER = `${HINT} ${CALL}`;
 const CHECKING = 'Checking open city reports nearby…';
 const COPY = 'Copy details for the city';
+const PLAIN = 'Copy details';
 const WRITES = 'Claude writes it in English, with an English copy for the city.';
 const CITIES = [
   { id: 'la', place: 'Los Angeles', channel: 'MyLA311', url: 'https://myla311.lacity.gov', call: 'Call 311, Inside Los Angeles', called: 'Call 311 Inside Los Angeles' },
@@ -460,29 +461,20 @@ function otherPlace(place, name, more = {}) {
 
 const LIVE_TYPE = { request_type: { name: 'x', department: null, authority_group: 'streets', live_check: true } };
 
-test("a point the app counts as San Francisco but the server places in another city: the server's no decides, and a city with no named service is told directly", async (t) => {
-  for (const [state, more, line] of [
-    ['no', {}, "Fixline can't write reports for Daly City yet. Copy the details and report the problem to Daly City directly."],
-    ['the check failed', LIVE_TYPE, 'Retry the check above, or copy the details and report the problem to Daly City directly.'],
-  ]) {
-    await t.test(state, async (one) => {
-      const screen = await open(one, 'daly', () => json(otherPlace('Daly City', 'Daly City', more)));
-      assert.equal(screen.footer(), `${line} ${COPY} Open Daly City ${DANGER}`);
-      assert.equal(screen.has('Retry check'), state === 'the check failed');
-      assert.equal(reports(), 0);
-    });
-  }
-});
-
-test("a place whose 311 service has its own name keeps today's lines", async (t) => {
-  for (const [state, more, line] of [
-    ['no', {}, "Fixline can't write reports for Fontana yet. Copy the details and file them with Fontana 311."],
-    ['the check failed', LIVE_TYPE, 'Retry the check above, or copy the details and file them with Fontana 311.'],
-  ]) {
-    await t.test(state, async (one) => {
-      const screen = await open(one, 'la', () => json(otherPlace('Fontana', 'Fontana 311', more)));
-      assert.equal(screen.footer(), `${line} ${COPY} Open Fontana 311 ${DANGER}`);
-    });
+test("a point the app counts as one of its cities but the server places in another: the server decides, nothing is checked there, so nothing fails, and no link or report is offered", async (t) => {
+  for (const [where, place] of [['daly', 'Daly City'], ['la', 'Fontana']]) {
+    for (const [state, more] of [['no', {}], ['a type marked as checked', LIVE_TYPE], ['a yes', { report_writer_on: true }], ['city data that is not its own', { nearby_checked: true, nearby_open: NEARBY, fix_time: example('context.response.la.json').fix_time }]]) {
+      await t.test(`${place}, ${state}`, async (one) => {
+        const screen = await open(one, where, () => json(otherPlace(place, place, more)));
+        assert.equal(screen.footer(), `Fixline can't write reports for ${place} yet. Copy the details and report the problem to ${place} directly. ${COPY} ${DANGER}`);
+        for (const label of ['Retry check', 'Write my report', TICK, ...RADIOS, `Open ${place}`]) {
+          assert.ok(!screen.has(label), label);
+        }
+        assert.doesNotMatch(screen.text(), /Usually fixed in about|within 75 m/);
+        assert.equal(said.at(-1), `Routed to ${place}. Fixline can't check for open reports in ${place}.`);
+        assert.equal(reports(), 0);
+      });
+    }
   }
 });
 
@@ -498,12 +490,13 @@ test('a point at the border that the app takes for San Diego and the server plac
   const button = screen.idOf(COPY);
   waiting[0](outside);
   await screen.hear();
-  assert.equal(screen.footer(), `Fixline only knows where to report problems in California. ${COPY} ${DANGER}`);
-  assert.equal(heights(screen.html(), COPY), '52');
-  assert.equal(screen.idOf(COPY), button);
+  assert.equal(screen.footer(), `Fixline only knows where to report problems in California. ${PLAIN} ${DANGER}`, 'no city was found, so the button promises none');
+  assert.equal(heights(screen.html(), PLAIN), '52');
+  assert.ok(button, 'the button was there from the first frame');
+  assert.equal(screen.idOf(PLAIN), button, 'one and the same button, before and after');
   assert.doesNotMatch(screen.text().replace(DANGER, ''), /can't write reports|Open |Call \d/);
-  assert.equal(said.at(-1), "Fixline can't check open city reports here. Fixline only knows where to report problems in California.");
-  await screen.press(COPY);
+  assert.equal(said.at(-1), "Fixline can't check for open reports here. Fixline only knows where to report problems in California.");
+  await screen.press(PLAIN);
   assert.equal(copied[0], 'Category: Pothole or street pavement damage\nLocation: 200 Main St (32.54240, -117.03000)\nNote: By the gate');
   assert.equal(reports(), 0);
   assert.deepEqual(photoReads, []);
@@ -512,7 +505,21 @@ test('a point at the border that the app takes for San Diego and the server plac
 test('outside California the plain line wins even if the check counts as failed', async (t) => {
   const outside = { id: 'outside_ca', kind: 'outside_ca', name: 'Outside California', county: null, near_boundary: false };
   const screen = await open(t, 'border', () => json(otherPlace('Outside California', 'Outside California', { ...LIVE_TYPE, jurisdiction: outside })));
-  assert.ok(screen.footer().startsWith(`Fixline only knows where to report problems in California. ${COPY} `));
+  assert.equal(screen.footer(), `Fixline only knows where to report problems in California. ${PLAIN} ${DANGER}`);
+});
+
+test('outside California, a tap on Copy details just before the answer still reads Copied after it, on the same button', async (t) => {
+  const outside = { id: 'outside_ca', kind: 'outside_ca', name: 'Outside California', county: null, near_boundary: false };
+  const waiting = [];
+  const screen = await open(t, 'border', late(waiting));
+  const button = screen.idOf(COPY);
+  await screen.tap(COPY);
+  waiting[0](otherPlace('Outside California', 'Outside California', { jurisdiction: outside }));
+  await screen.soon();
+  assert.equal(screen.footer(), `Fixline only knows where to report problems in California. Copied ${DANGER}`);
+  await screen.hear();
+  await screen.hear();
+  assert.equal(screen.idOf(PLAIN), button);
 });
 
 function late(waiting) {

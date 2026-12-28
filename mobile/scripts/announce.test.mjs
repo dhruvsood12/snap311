@@ -155,8 +155,13 @@ test('no announcement text uses an em dash or the old product name', () => {
     aboutStepLabel: [1, 'Reads your photo.'],
     inScreenOrder: ['Among its top 3.', 'Detail', '91%'],
     mapLoadedText: [[{ count: 2 }]],
+    placeLostBody: ['The server returned 500'],
+    noLinkText: ['Oakland'],
+    nearBoundaryText: ['Oakland'],
+    writerOffText: ['Oakland', 'Oakland'],
+    retryOrCopyText: ['Los Angeles', 'MyLA311'],
   };
-  const skip = new Set(['sortPlaces', 'checkNews', 'reportTally']);
+  const skip = new Set(['sortPlaces', 'checkNews', 'placeNews', 'reportTally']);
   const fns = Object.entries(texts).filter(([name, value]) => typeof value === 'function' && !skip.has(name));
   assert.ok(fns.length >= 16);
   for (const [name, fn] of fns) {
@@ -341,21 +346,23 @@ test('optionLabel skips an empty source', () => {
 test('address result names start with the visible text and say what a tap does (gate copy d)', () => {
   assert.equal(texts.addressFoundLabel?.('2121 Mission St', 'San Francisco'), '2121 Mission St, San Francisco. Use this address');
   assert.equal(texts.addressFoundLabel?.('200 N Spring St', 'Los Angeles'), '200 N Spring St, Los Angeles. Use this address');
+  assert.equal(texts.addressFoundLabel?.('Lake Merritt, Oakland', ''), 'Lake Merritt, Oakland. Use this address', 'no city to add, so no comma for one');
   assert.equal(texts.addressNotFoundLabel?.('123 Fake Lane'), '123 Fake Lane, not found, use as typed');
 });
 
 test('source guard: each address result row is named by its a11yText builder and shows the same words', () => {
   const code = readFileSync(join(SRC, 'components', 'AddressEntry.tsx'), 'utf8').replace(/\s+/g, ' ');
   const rows = [
-    { builder: 'addressFoundLabel', args: 'fix.address, city', value: 'fix.address', suffix: ', \\{city\\}', sample: ['2121 Mission St', 'San Diego'], shown: '2121 Mission St, San Diego' },
+    { builder: 'addressFoundLabel', args: 'fix.address, city', value: 'fix.address', suffix: ', \\{city\\}', only: 'city', sample: ['2121 Mission St', 'San Diego'], shown: '2121 Mission St, San Diego' },
     { builder: 'addressNotFoundLabel', args: 'current.query', value: 'current.query', suffix: '([^<{]*)', sample: ['123 Fake Lane'], shown: null },
   ];
-  for (const { builder, args, value, suffix, sample, shown } of rows) {
+  for (const { builder, args, value, suffix, only, sample, shown } of rows) {
     const v = value.replace(/\./g, '\\.');
     const a = args.replace(/\./g, '\\.');
+    const [open, close] = only ? [`\\{${only} \\? `, ' : null\\}'] : ['', ''];
     const row = code.match(
       new RegExp(
-        `accessibilityLabel=\\{${builder}\\(${a}\\)\\}[^<]*<Text style=\\{type\\.body\\}> <Text style=\\{styles\\.strong\\}>\\{${v}\\}</Text> <Text style=\\{styles\\.muted\\}>${suffix}</Text> </Text>`,
+        `accessibilityLabel=\\{${builder}\\(${a}\\)\\}[^<]*<Text style=\\{type\\.body\\}> <Text style=\\{styles\\.strong\\}>\\{${v}\\}</Text> ${open}<Text style=\\{styles\\.muted\\}>${suffix}</Text>${close} </Text>`,
       ),
     );
     assert.ok(row, `${builder}: the row must be named by ${builder}(${args}) and show ${value}, then its suffix`);
@@ -363,7 +370,7 @@ test('source guard: each address result row is named by its a11yText builder and
     const visible = shown ?? sample[0] + row[1];
     assert.ok(name.startsWith(visible), `${builder}: "${name}" must start with the visible "${visible}"`);
   }
-  assert.match(code, /current\.fixes\.map\(\(fix\) => \{ const city = cityAt\(fix\.lat, fix\.lng\)\?\.name \?\? ''; return \( <Pressable key=\{`\$\{fix\.lat\},\$\{fix\.lng\}`\}/, 'each found row names the city that contains its match, from PLACE_CITIES');
+  assert.match(code, /current\.fixes\.map\(\(fix\) => \{ const found = cityAt\(fix\.lat, fix\.lng\)\?\.name \?\? fix\.city \?\? ''; const city = lastPartIs\(fix\.address \?\? '', found\) \? '' : found; return \( <Pressable key=\{`\$\{fix\.lat\},\$\{fix\.lng\}`\}/, 'each found row names the city that contains its match, from PLACE_CITIES, unless the part after the last comma of the typed text is that city');
   assert.match(code, /announce\(matchesText\(search\.fixes\.length\)\);/, 'iOS hears how many matches there are');
 });
 
@@ -434,19 +441,21 @@ test('source guard: the duplicate check announces its result where it arrives, n
   const effect = code.slice(start, code.indexOf('}, [selected, contextAttempt]);', start));
   assert.match(
     effect,
-    /setContextState\('ready'\); tell\( checkNews\( \{ state: 'ready', count: result\.nearby_open\.length, capped: result\.nearby_open\.length >= NEARBY_MAX, note: lastYearLine\(result\) \}, NEARBY_RADIUS_M, retry, unavailable\(false\), \), \);/,
+    /setContextState\('ready'\); settle\( checkNews\( \{ state: 'ready', count: result\.nearby_open\.length, capped: result\.nearby_open\.length >= NEARBY_MAX, note: lastYearLine\(result\) \}, NEARBY_RADIUS_M, retry, unavailable\(false\), \), \);/,
     'a ready check must announce its count right after the state changes',
   );
   const errors = effect.split("setContextState('error');").length - 1;
   assert.equal(errors, 2, 'the check fails in two places: nearby_checked false and a rejected request');
   assert.equal(
-    [...effect.matchAll(/setContextState\('error'\); (?:const incomplete = missingYear\(result\) !== null; tell\(checkNews\(\{ state: 'error', incomplete \}, NEARBY_RADIUS_M, retry, unavailable\(!incomplete\)\)\)|tell\(checkNews\(\{ state: 'error' \}, NEARBY_RADIUS_M, retry, offersReport\(null, location\) \? null : noReportText\(null, location, true\)\)\));/g)].length,
+    [...effect.matchAll(/setContextState\('error'\); (?:settle\(checkFails\(known|tell\(checkFails\(null), location, NEARBY_RADIUS_M, retry\)\);/g)].length,
     errors,
     'each failure must be announced right after the state changes, and say whether the tick box is there',
   );
-  assert.ok(effect.includes('const known = fits ? result : null; const unavailable = (failed: boolean) => (offersReport(known, location) ? null : noReportText(known, location, failed));'), 'what is said and what is shown come from the same answer');
-  assert.ok(code.includes("const noReportLine = checking ? CHECKING_HINT : noReportText(city, location, contextState === 'error' && !missing);"), 'and from the same words');
-  assert.equal(code.split("checkNews({ state: 'error'").length - 1, 2, 'unticking the box must not announce the failure again');
+  assert.ok(effect.includes('const known = fits ? answerFor(result) : null; setContext(known); const unavailable = (failed: boolean) => (offersReport(known, location) ? null : noReportText(known, location, failed));'), 'what is said and what is shown come from the same answer');
+  assert.ok(code.includes("const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error' && !missing, selected);"), 'and from the same words');
+  assert.equal(code.split('checkFails(').length - 1, 2, 'unticking the box must not announce the failure again');
+  const service = readFileSync(join(SRC, 'cityService.ts'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(service, /const incomplete = !!city && missingYear\(city\) !== null; return checkNews\(\{ state: 'error', incomplete \}, radius, retry, offersReport\(city, location\) \? null : noReportText\(city, location, !incomplete\)\);/, 'and the failure says whether the tick box is there');
   assert.equal(code.split("checkNews( { state: 'ready'").length - 1, 1, 'announce the count once, when the check arrives');
   assert.doesNotMatch(code, /duplicateCheck(Start|Failed)?Text\(/, 'the duplicate check speaks only through checkNews');
 });

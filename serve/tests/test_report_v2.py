@@ -225,8 +225,9 @@ def test_v2_prompt_names_the_citys_service_departments_and_channels():
 
 
 def test_filing_and_request_type_come_from_the_packs():
-    example = json.loads((EX / "context.response.ca_generic.json").read_text(encoding="utf-8"))
-    assert R.filing_for(FONTANA, "pavement_defect") == example["filing"]
+    listed = next(p for p in R.PACKS["ca_generic"]["places"] if p["name"] == "Fontana")
+    assert R.filing_for(FONTANA, "pavement_defect") == {"name": "Fontana", "url": listed["web"], "phone": listed["phone"],
+                                                        "app": listed["app"], "verified_on": listed["verified_on"]}
     assert R.filing_for(LONG_BEACH) == {"name": "Long Beach", "url": None, "phone": None, "app": None, "verified_on": None}
     assert R.filing_for(NO_COUNTY) == {"name": "Nowhereville", "url": None, "phone": None, "app": None, "verified_on": None}
     county = next(p for p in R.PACKS["ca_generic"]["places"] if p["kind"] == "county" and p["name"] == "Alpine")

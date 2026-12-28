@@ -1663,3 +1663,31 @@ def test_january_keeps_the_limit_on_checks_in_flight(monkeypatch):
         hung.release()
     assert len(hung.entered) == la.LIVE_SLOTS == 3
     assert all(b["nearby_checked"] is False and b["nearby_open"] == [] for b in bodies)
+
+
+@pytest.mark.parametrize("match", [True, False])
+def test_in_january_only_los_angeles_answers_from_last_years_records(la_dispatch, monkeypatch, match):
+    """Los Angeles, San Diego and places without city data (Long Beach, Los Angeles County), through /context."""
+    from fastapi.testclient import TestClient
+
+    from serve import app as appmod
+    from serve.tests.test_contracts import validate
+
+    at(monkeypatch, "2027-01-05T09:00:00")
+    write_cache({la.META_KEY: {"computed": "2027-01-05T08:50:00", "newest": LAST_NEWEST}})
+    calls = []
+    q = point("la")
+    shift = {"geolocation__latitude__s": f"{q['lat'] + 0.0001:.6f}", "geolocation__longitude__s": f"{q['lng']:.6f}"}
+    monkeypatch.setattr(la, "_soql", by_dataset(calls, {"2cy6-i7zn": [{**DECEMBER[0], **shift}] if match else []}))
+    client = TestClient(appmod.app)
+    bodies = {name: client.get("/context", params=point(name)).json()
+              for name in ("la", "sd_first_part", "la_enclave", "la_unincorporated")}
+    for body in bodies.values():
+        validate(body, "context.response.schema.json")
+    assert open_checks(calls) == ["2cy6-i7zn"]
+    ours = bodies.pop("la")
+    assert ours["nearby_checked"] is match and len(ours["nearby_open"]) == match
+    assert ours["data_as_of"] == LAST_NEWEST
+    assert [b["jurisdiction"]["id"] for b in bodies.values()] == ["sd", "ca_generic", "ca_generic"]
+    for body in bodies.values():
+        assert body["nearby_open"] == [] and body["nearby_checked"] is False and body["data_as_of"] != LAST_NEWEST

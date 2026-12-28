@@ -19,9 +19,9 @@ export const CONTACT =
 
 export const CONTACT_LINK: PolicyLink = { label: 'snap311 issues on GitHub', url: 'https://github.com/dhruvsood12/snap311/issues' };
 
-export const PRIVACY_UPDATED = 'Last updated: December 24, 2026';
+export const PRIVACY_UPDATED = 'Last updated: December 28, 2026';
 
-export const TERMS_UPDATED = 'Last updated: December 21, 2026';
+export const TERMS_UPDATED = 'Last updated: December 28, 2026';
 
 export const MAP_BACKEND_DESCRIBED = '6f2f47f';
 
@@ -57,8 +57,8 @@ export const PRIVACY: PolicyDocument = {
   updated: PRIVACY_UPDATED,
   intro: [
     'In this policy, "we" means Dhruv Sood, who runs Fixline. It explains what Fixline collects, who receives it, how long it is kept and what you can do about it.',
-    'Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and who usually handles it, and it can draft a report for you. You decide whether to file the report with your city. Fixline never files anything for you.',
-    "This policy covers the Fixline app and its server. It doesn't cover your city's website or app, which have their own policies.",
+    'Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and where to report it, and it can draft a report for you. You decide whether to file the report with your city. Fixline never files anything for you.',
+    "This policy covers the Fixline app and its server. It doesn't cover the websites and apps where you file a report, which have their own policies.",
   ],
   sections: [
     {
@@ -105,15 +105,15 @@ export const PRIVACY: PolicyDocument = {
             'Our server, when you tap +1 this report: which map entry it is. Our server passes that on to Convex.',
             'Anthropic, which makes Claude, only when you tap Write my report: our server sends the photo, the street address, the location to about 1 meter, your note, the report language, the suggested categories, your choice and the city data found nearby. Anthropic gets this from our server, not from your phone, so it does not get your IP address. For how long Anthropic keeps what we send, see How long we keep it.',
             "DataSF, San Francisco's open-data service: for a point in San Francisco, our server sends the location being checked and the kind of problem, to find similar open reports nearby and the nearest address in city records. DataSF does not get your photo, your note or your IP address.",
-            "Los Angeles and San Diego open data: for a point in Los Angeles, our server sends a small area around it and the kind of problem to the city's open-data service, which publishes MyLA311 cases, to find similar open reports nearby. Los Angeles does not get your photo, your note or your IP address. For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent.",
+            "Los Angeles and San Diego open data: for a point in Los Angeles, our server sends a small area around it and the kind of problem to the city's open-data service, which publishes MyLA311 cases, to find similar open reports nearby. Los Angeles does not get your photo, your note or your IP address. For a point in San Diego, our server searches its own daily copy of the city's public Get It Done file, so nothing about you is sent. For a point anywhere else in California, nothing is sent to a city. Our server finds the city or county from its own copy of a public boundary map.",
             "Convex, which runs the live map service: only what The live map, below, describes. Our server sends it what you add to the map, so Convex doesn't get your IP address with that. Convex does see your IP address when the app connects to the map to show it.",
-            "Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type. If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added. To find or check the address, the app may also send what you typed again with the full name of the city you named, a city's name by itself, or a point the service found. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.",
+            "Apple or Google, through your phone's geocoding service: your location, or the location saved in a photo, to find its street address. When you type an address, the app sends what you type, as you type. If you didn't name the city, it may also send it once for each city Fixline covers, with that city's name added. To find or check the address, the app may also send what you typed again with the full name of the city you named, a city's or county's name by itself, or a point the service found. On iPhone this is Apple's service. On Android it is the service your phone provides, usually Google's.",
             'Apple Maps on iPhone, or Google Maps on Android: the map area you look at, to draw the live map.',
             'A tunnel service, such as Cloudflare, may carry traffic between the app and our server. If one is used, it can see that traffic and your IP address.',
             "Expo: for now, Fixline runs inside Expo Go, an app made by Expo. Expo Go loads Fixline's code from a development server that we run. Fixline's own code sends nothing to Expo. Expo's policy covers Expo Go itself.",
           ],
         },
-        "Nothing goes to your city's 311 service unless you file the report yourself. Fixline can open the city's website for you. Once you file, the city's own policy applies.",
+        "Nothing goes to your city's 311 service unless you file the report yourself. Fixline can open the city's or county's page for reporting problems for you. Some of these pages are run by another company. Once you file, the policy of the page you use applies.",
       ],
     },
     DEPLOY_DEPENDENT_MAP_SECTION,
@@ -170,7 +170,7 @@ export const PRIVACY: PolicyDocument = {
       body: [
         {
           bullets: [
-            'Location access is optional. If you say no, you can type an address in San Francisco, Los Angeles or San Diego instead. Fixline needs a location or an address to route a report.',
+            'Location access is optional. If you say no, you can type an address in California instead. Fixline needs a location or an address to route a report.',
             'Nothing goes to Anthropic unless you tap Write my report.',
             'Nothing goes on the live map unless you tap Add to map.',
             "You can turn off camera, photo and location access in your phone's settings. While Fixline runs inside Expo Go, these settings belong to Expo Go.",
@@ -258,7 +258,7 @@ export const TERMS: PolicyDocument = {
       id: 'what',
       heading: 'What Fixline is',
       body: [
-        "Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and who usually handles it, checks public city data and can draft a report for you to file. This version works in San Francisco, Los Angeles and San Diego. Where Fixline can't draft a report yet, it says so.",
+        "Fixline is a free app. You photograph a street problem. Fixline suggests what kind of problem it is and where to report it, checks public city data and can draft a report for you to file. This version works in California. It checks for open city reports in San Francisco, Los Angeles and San Diego. Elsewhere it only names the city or county and, for some, links to its page for reporting problems. Where Fixline can't draft a report yet, it says so. Fixline doesn't tell state highways and freeways apart from local streets. Caltrans usually looks after those, not the city or county.",
       ],
     },
     {
@@ -284,7 +284,7 @@ export const TERMS: PolicyDocument = {
       id: 'you-file',
       heading: 'You decide whether to file',
       body: [
-        "Fixline never files a report or contacts a city for you. It gives you text to copy and a link to the city's own website. Whether you file, and what you send, is up to you.",
+        "Fixline never files a report or contacts a city for you. It gives you text to copy and, for some places, a link to the city's or county's page for reporting problems. Whether you file, and what you send, is up to you.",
       ],
     },
     {

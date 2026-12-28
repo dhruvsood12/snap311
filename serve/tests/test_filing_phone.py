@@ -65,6 +65,19 @@ def test_generic_places_keep_their_filing_and_get_no_label():
                    "verified_on": fontana["verified_on"]}
 
 
+def test_a_generic_filing_carries_takes_exactly_when_the_pack_has_them():
+    listed = pack("ca_generic")["places"]
+    assert sum(1 for p in listed if p.get("takes")) == 12
+    for p in listed:
+        city_kind = p["kind"] == "city"
+        j = SimpleNamespace(id="ca_generic", kind="ca_city" if city_kind else "ca_unincorporated", name=p["name"], county=p["name"],
+                            county_fips=p["fips"])
+        out = packs.filing(j, "graffiti")
+        assert out["name"] == (p["name"] if city_kind else f"{p['name']} County")
+        assert out["url"] == p["web"] and out.get("takes") == p.get("takes"), p["name"]
+        assert "phone_label" not in out
+
+
 def test_every_offered_phone_is_a_pack_line_marked_for_the_label():
     for pack_id, doc in packs.PACKS.items():
         if doc["kind"] != "adapter_city":

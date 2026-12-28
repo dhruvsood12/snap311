@@ -63,10 +63,10 @@ RESOLVE_FAILED_LINE = "report could not resolve a point: RuntimeError; the v1 Sa
 RESOLVE_LINE = "report could not resolve a point: {}; the v1 San Francisco box fallback is in effect for it"
 FLAG_LINE = "report could not read REPORT_V2_CITIES: RuntimeError"
 EVERY_PACK = "la,sd,ca_generic,sf"
+REAL_BOUNDARIES = resolver.BOUNDARIES_PATH
 LA_JURISDICTION = {"id": "la", "kind": "adapter_city", "name": "Los Angeles", "county": "Los Angeles", "near_boundary": False}
 SF_JURISDICTION = {"id": "sf", "kind": "adapter_city", "name": "San Francisco", "county": "San Francisco",
                    "near_boundary": False}
-GENERIC_STEPS = "Contact the county directly, using the filing details shown below the report."
 
 
 class Stub(StubClient):
@@ -761,15 +761,15 @@ def test_only_the_report_unavailable_type_answers_not_yet(api, synthetic, made, 
 
 
 def place_ts_rule():
-    """inSanFrancisco as mobile/src/place.ts writes it, read from the file: SF_BOUNDS, MARIN_HEADLANDS, each comparison
+    """inV1SanFranciscoBox as mobile/src/place.ts writes it, read from the file: SF_BOUNDS, MARIN_HEADLANDS, each comparison
     and the Marin Headlands exclusion, as a Python function. No number or operator here is a copy of the app's."""
     text = (ROOT / "mobile" / "src" / "place.ts").read_text()
     number = r"(-?\d+(?:\.\d+)?)"
     bounds = re.search(rf"export const SF_BOUNDS = \{{ south: {number}, north: {number}, west: {number}, east: {number} \}};",
                        text)
     marin = re.search(rf"const MARIN_HEADLANDS = \{{ south: {number}, east: {number} \}};", text)
-    rule = re.search(r"export function inSanFrancisco\(lat: number, lng: number\) \{\s*return \((.*?)\);\s*\}", text, re.S)
-    assert bounds and marin and rule, "inSanFrancisco in mobile/src/place.ts changed shape"
+    rule = re.search(r"export function inV1SanFranciscoBox\(lat: number, lng: number\) \{\s*return \((.*?)\);\s*\}", text, re.S)
+    assert bounds and marin and rule, "inV1SanFranciscoBox in mobile/src/place.ts changed shape"
     named = dict(zip(("south", "north", "west", "east"), map(float, bounds.groups())))
     marin_south, marin_east = map(float, marin.groups())
     ops = {">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt}
@@ -780,7 +780,7 @@ def place_ts_rule():
     rest = exclude.sub("", compare.sub("", rule[1])).replace("Number.isFinite(lat)", "").replace("Number.isFinite(lng)", "")
     assert excluded and sorted((v, k) for v, _, k in clauses) == [("lat", "north"), ("lat", "south"), ("lng", "east"),
                                                                   ("lng", "west")]
-    assert rest.replace("&&", "").split() == [], "inSanFrancisco has a clause this test does not read"
+    assert rest.replace("&&", "").split() == [], "inV1SanFranciscoBox has a clause this test does not read"
 
     def in_sf(lat, lng):
         point = {"lat": lat, "lng": lng}
@@ -903,30 +903,45 @@ def test_two_resolver_failure_classes_warn_once_each(api, synthetic, made, spies
                                      (logging.WARNING, RESOLVE_LINE.format("OSError"))]
 
 
-@pytest.mark.parametrize("name", ["san_bernardino_unincorporated", "la_unincorporated", "fresno_unincorporated"])
-def test_a_listed_generic_pack_runs_v2_end_to_end_for_an_unincorporated_point(api, synthetic, made, spies, city,
-                                                                             monkeypatch, name):
-    monkeypatch.setenv(R.V2_FLAG, "ca_generic")
-    made.answer = report(next_steps=GENERIC_STEPS)
-    stubs = capture_stubs(monkeypatch, made)
+ANY_FLAG = ["", "ca_generic", EVERY_PACK, "ca_generic,outside_ca,caltrans", "oakland,Oakland,alameda", "*"]
+
+
+@pytest.mark.parametrize("flag", ANY_FLAG)
+@pytest.mark.parametrize("name", ["fontana", "la_enclave", "san_bernardino_unincorporated", "la_unincorporated",
+                                  "fresno_unincorporated"])
+def test_no_flag_opens_the_writer_for_a_city_or_county_outside_the_three(api, synthetic, made, spies, city, monkeypatch,
+                                                                         flag, name):
+    monkeypatch.setenv(R.V2_FLAG, flag)
     lat, lng = at(name)
-    sent_body = body(lat, lng, chosen_label="graffiti")
-    r = api.post("/report", json=sent_body)
-    assert r.status_code == 200, r.text
-    out = r.json()
-    validate(out, "report.response.schema.json")
-    place = resolver.Boundaries(synthetic_collection()).resolve(lat, lng)
-    assert (place.id, place.kind) == ("ca_generic", "ca_unincorporated")
-    [write] = spies["write"]
-    j = write["jurisdiction"]
-    assert j == {**place.to_contract(), "county_fips": place.county_fips}
-    assert only_call(made, stubs)["messages"] == R.build_messages_v2(sent_body, write["context"], j)
-    assert spies["context"] == [("graffiti", lat, lng, True)] and city == []
-    assert out["jurisdiction"] == place.to_contract()
-    assert out["filing"] == packs.filing(place, "graffiti")
-    assert out["request_type"] == packs.request_type("ca_generic", "graffiti")
-    assert out["pack_version"] == packs.pack_version("ca_generic")
-    assert spies["contacts"] == [j] * len(R.TEXT_FIELDS)
+    r = api.post("/report", json=body(lat, lng, chosen_label="graffiti"))
+    assert r.status_code == 503 and r.json() == NOT_YET
+    assert_no_call(made, spies, city)
+    assert no_budget_used()
+    seen = api.get("/context", params={"label": "graffiti", "lat": lat, "lng": lng}).json()
+    assert seen["jurisdiction"]["id"] == "ca_generic" and seen["report_writer_on"] is False
+    assert seen["nearby_checked"] is False and seen["nearby_open"] == [] and seen["fix_time"] is None
+    assert city == []
+
+
+@pytest.mark.skipif(not REAL_BOUNDARIES.exists(), reason="the boundary file is not in serve/cache/")
+@pytest.mark.parametrize("flag", ANY_FLAG)
+@pytest.mark.parametrize("name, point, answer", [
+    ("Oakland", (37.8044, -122.2712), ("ca_city", "Oakland")),
+    ("Oakland, in the v1 box", (37.825, -122.341), ("ca_city", "Oakland")),
+    ("Daly City, in the v1 box", (37.708, -122.45), ("ca_city", "Daly City")),
+    ("unincorporated Alameda County", (37.6955, -122.0754), ("ca_unincorporated", "Alameda")),
+    ("unincorporated East Los Angeles", (34.0239, -118.172), ("ca_unincorporated", "Los Angeles")),
+])
+def test_report_for_a_real_point_elsewhere_in_california_makes_no_claude_call_whatever_the_flag_holds(
+        api, made, spies, city, monkeypatch, flag, name, point, answer):
+    monkeypatch.setenv(R.V2_FLAG, flag)
+    assert resolver.available()
+    place = resolver.resolve(*point)
+    assert (place.kind, place.name) == answer
+    r = api.post("/report", json=body(*point, chosen_label="graffiti"))
+    assert r.status_code == 503 and r.json() == NOT_YET
+    assert_no_call(made, spies, city)
+    assert no_budget_used()
 
 
 def test_two_flag_read_failure_classes_warn_once_each(api, synthetic, made, spies, city, monkeypatch, caplog):
