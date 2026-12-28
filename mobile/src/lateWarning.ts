@@ -18,7 +18,7 @@ function typing() {
 }
 
 function tooEarly() {
-  return performance.now() < heldUntil;
+  return heldUntil > 0 && performance.now() < heldUntil;
 }
 
 function show() {
@@ -31,7 +31,7 @@ function show() {
   latest += 1;
   const mine = latest;
   const again = () => {
-    if (mine === latest) {
+    if (owed && mine === latest) {
       ask();
     }
   };

@@ -686,7 +686,14 @@ for (const os of ['ios', 'android']) {
 const HOLD = 2100;
 const SECONDS = `${HOLD / 1000} seconds`;
 let steady = 5000;
-Object.defineProperty(performance, 'now', { configurable: true, value: () => steady });
+let clockReads = 0;
+Object.defineProperty(performance, 'now', {
+  configurable: true,
+  value: () => {
+    clockReads += 1;
+    return steady;
+  },
+});
 const pass = (ms) => {
   steady += ms;
 };
@@ -825,6 +832,18 @@ for (const os of ['ios', 'android']) {
     });
   }
 
+  test(`${os}, nobody is typing: no press waits for the clock, not on the first alert and not on the one that comes back after a failed call`, async (t) => {
+    const warnAway = await phone(t, os, {});
+    clockReads = 0;
+    warnAway();
+    dialWith(() => Promise.reject(new Error('Unable to open URL: tel:911')));
+    await pressAlert(CALL);
+    assertAlert(2, 'back after the failed call');
+    await pressAlert(CLOSE);
+    gone('closed');
+    assert.deepEqual([opened, clockReads], [['tel:911'], 0], 'the clock is left alone');
+  });
+
   for (const [name, state] of [['only a cursor: the keyboard is just coming up, or it is a hardware one', { cursor: true }], ['only a keyboard', { visible: true }]]) {
     test(`${os}, ${name}: that is typing too`, async (t) => {
       const warnAway = await phone(t, os, state);
@@ -929,7 +948,7 @@ for (const os of ['ios', 'android']) {
     ['a text', () => Promise.reject('no telephone')],
     ['nothing', () => Promise.reject()],
   ]) {
-    test(`${os}, the call fails with ${name} while a field has the cursor: the alert comes back once and holds nothing, since the person has read it and chosen`, async (t) => {
+    test(`${os}, the call fails with ${name} while a field has the cursor: the alert comes back once and holds nothing, since Call 911 has just been pressed`, async (t) => {
       const warnAway = await phone(t, os);
       warnAway();
       pass(HOLD);
@@ -999,6 +1018,30 @@ for (const button of [CLOSE, CALL]) {
     gone('called');
   });
 }
+
+test('Android, two alerts are up, Call 911 counts on one and Close comes early on the other: nothing is owed any more, so no third alert comes (#360)', async (t) => {
+  const warnAway = await phone(t, 'android');
+  warnAway();
+  tap(CALL);
+  held(2, 'the first early call');
+  tellApp('background');
+  tellApp('active');
+  const [older, newer] = showing();
+  assert.deepEqual([alerts.length, showing().length], [3, 2], 'a return before the second alert is drawn: two are up');
+  const press = (alert, text) => {
+    alert.up = false;
+    alert.buttons.find((button) => button.text === text).onPress();
+  };
+  press(older, CALL);
+  assert.deepEqual([opened, showing().length], [['tel:911'], 1], 'the second early call counts, and the other alert is still up');
+  press(newer, CLOSE);
+  assert.equal(alerts.length, 3, 'no third alert');
+  gone('and nothing is left');
+  warnAway();
+  assertAlert(4, 'a later warning still comes');
+  tap(CLOSE);
+  assertAlert(5, 'and is held as ever');
+});
 
 test(`a late emergency over the Report screen while the note is being typed: Close is held for ${SECONDS}, and the note stays as it was`, async (t) => {
   const screen = await writing(t);
