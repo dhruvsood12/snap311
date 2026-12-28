@@ -11,7 +11,7 @@ Added on December 24, 2026. The dated entries below are the record. They aren't 
 - [2026-12-02](#2026-12-02): the test was run once, and nothing was changed after it.
 - [2026-12-17](#2026-12-17): San Francisco, Los Angeles and San Diego get full support, each category as it was measured.
 - [2026-12-17](#2026-12-17): the public map gets rounded points and no encampments. On [2026-12-19](#2026-12-19) it was decided to keep it live, with no delay.
-- [2026-12-17](#2026-12-17): no written reports in Los Angeles and San Diego until an evaluation passes, confirmed on [2026-12-19](#2026-12-19), Q4. The first run failed ([Open](#open)). The second, entered on 2026-12-23, isn't final. Since [2026-12-24](#2026-12-24), #339 has to be fixed first as well. It was, on [2026-12-27](#2026-12-27).
+- [2026-12-17](#2026-12-17): no written reports in Los Angeles and San Diego until an evaluation passes, confirmed on [2026-12-19](#2026-12-19), Q4. The first run failed ([Open](#open)). The second, entered on 2026-12-23, isn't final. Since [2026-12-24](#2026-12-24), #339 has to be fixed first as well. The fix was decided on [2026-12-27](#2026-12-27) and came after v2.0.2.
 - [2026-12-18](#2026-12-18): in reports outside San Francisco, contacts come from the city's file and not from Claude.
 - [2026-12-19](#2026-12-19): the app keeps the name Fixline.
 - [2026-12-19](#2026-12-19): the map's pins show the kind of work, not the agency.
@@ -664,8 +664,9 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **The filter is in v2.0.1.** Earlier releases don't have it. The coordinator decided on 2026-12-26 that it goes in before the tag. Until then it was planned for after v2.0.1.
 
 ## 2026-12-27
-- **DECIDED (2026-12-27): once Claude's answer says that a photo shows an emergency, the warning arrives (#339).** The rules are the coordinator's. The code is in `serve/claude_report.py` (`write_report`, `_rescued`), and its tests are in `serve/tests/test_report_emergency.py`.
+- **DECIDED (2026-12-27): once Claude's answer says that a photo shows an emergency, a fault on our server no longer holds the warning back (#339).** The rules are the coordinator's. The code is in `serve/claude_report.py` (`write_report`, `_rescued`), and its tests are in `serve/tests/test_report_emergency.py`.
   - **Where:** in San Francisco, and in Los Angeles and San Diego once their reports are on. Elsewhere in California Fixline writes no report (#263), so Claude never sees the photo and there is no warning from it. The link *In danger? Call 911* is on the result page there too.
+  - **Only as far as the phone.** This is about what our server sends. On the phone, a warning can still be missed (#317, #359) or lost (#379). `docs/STATUS.md`, Known limitations, has those.
   - **What was wrong.** After Claude's answer had arrived, our own checks could still throw all of it away, and the resident saw "Couldn't write the report" instead of the red *Call 911* card.
     - In San Francisco too, five ways: half an emoji in any field, JSON that isn't exactly our schema, no model name in the reply, an error when closing the connection, and a contract file that can't be read. Half an emoji in a text fails where the answer is read (`_read_report`). Only one in the model's name reaches `_checked`, which the issue had named.
     - In Los Angeles and San Diego, where reports are off, also a contact in the text. The department check never refused an emergency.
@@ -681,7 +682,7 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **A category that isn't ours becomes `not_a_311_issue`.** The app knows it, and it names no department that Claude didn't name. The classifier's guess would have looked like Claude's own answer.
   - **The contract file is read once, at the start.** If it's missing or broken, the server doesn't start and says why, as with `contracts/categories.json` and the list of web endings.
   - **What doesn't change:** a refusal by Claude, `max_tokens`, `schema_enforcement_failed` and a timeout stay a 503, because there is no answer to rescue. An answer that is no emergency is refused as before. The request to Claude and the contract are the same.
-  - **v2.0.1 and earlier releases don't have it.**
+  - **v2.0.2 and earlier releases don't have it.**
 
 ## 2026-12-28
 - **APPROVED (2026-12-28): four wordings for the rest of California, so that change goes in with its links to 12 report pages, right after v2.0.1 is tagged.** Dhruv answered (a), (b) and (c) at 10:57 UTC, in the side chat: "a - yes b - yes c - yes". Then he answered (d) at 11:16 UTC, in the coordinator's session: "Yes, both". The coordinator relayed both.
@@ -708,6 +709,9 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **What is still open:** the cap bounds one upload at about half a GB, on top of the model. The security review measured up to 523 MB for the same WebP with the model's own copy counted. Decoding in turn also means a big upload holds the model's lock for up to about half a second, so 30 of them from one caller could make everyone else wait 10 to 15 s: that is the review's estimate, not a measurement. Nothing was measured on a server smaller than this Mac, or on Linux. A 9.5 MB PNG made of tiny text chunks takes about a second to open, which the security review measured and this change doesn't address.
   - **No model choice changed.** An image inside both caps reaches the model exactly as before, and nothing here read the test set.
   - **Evidence:** `serve/tests/test_image_pixels.py`, whose tests failed before each change, and the PR's description for the commands and their output.
+- **APPROVED (2026-12-28): v2.0.2, with what had merged after v2.0.1.** The question was whether to release it. Dhruv typed the answer in the side chat at 14:35:35 UTC: "yes make the v2.0.2 release". The head session and the coordinator read it in the transcript.
+  - **What goes in:** v2.0.1 (`ddb6d0e`), the rest of California (#375, `07cab6f`) and the size limit for photos (#377, `eaac827`). One commit on top sets the version number and updates the pages.
+  - **What doesn't:** none of January's branches. #339 (a 911 warning that is lost in a few rare faults on the server), #240 (the Los Angeles check from January 1, 2027) and the others wait for January. So v2.0.2 has both of these limits, as v2.0.1 does.
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
