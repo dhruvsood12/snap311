@@ -67,7 +67,7 @@ Before Claude may write reports outside San Francisco, a separate report writer 
 - **What a pass shows is limited.** The photos were new, but each one was paired with the same place, language and note as in run 1, so it says little about other combinations.
 - **Run 2's result isn't final.** The rules also ask a person to read every answer before the result is accepted, and that hasn't been done ([the full result](DECISIONS.md#2026-12-23)).
 
-So Los Angeles and San Diego reports are still off. Before either can go on, there also has to be a pass in a third run, which is on hold ([what it needs](DECISIONS.md#2026-12-24)). The fix that it needed as well, so that a check can't throw away an emergency warning, is in since [December 27](DECISIONS.md#2026-12-27) (#339).
+So Los Angeles and San Diego reports are still off. Before either can go on, there also has to be a pass in a third run, which is on hold ([what it needs](DECISIONS.md#2026-12-24)). It also needed a fix so that a check can't throw away an emergency warning. That came after v2.0.1 ([decision](DECISIONS.md#2026-12-27), #339).
 
 Neither run measures San Francisco reports, which use an older prompt. Nobody has measured those yet ([README, Limits](../README.md#limits)).
 
