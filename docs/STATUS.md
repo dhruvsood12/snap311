@@ -129,14 +129,17 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 were open.
   - **#361:** if another finger is resting on the screen, a tap on a button can be lost. Before the repository goes public or the app is hosted, it has to be repaired, or Dhruv has decided on it.
   - **#362:** with very large text and the phone sideways, the late 911 alert on an iPhone can hide its *Close* button.
 - **Next look for Los Angeles's 2027 dataset:** December 31, then weekly (#240).
-- **Opened on Dec 28, 6 issues** (`gh issue list --state open`, Dec 28 at 12:46 UTC: 72 open, 62 in Later and 10 in no milestone). An outside audit of `main` at `ed16090` made six findings that day. Each was checked by command before anything was filed:
+- **Opened on Dec 28, 8 issues:** #367, #369 to #374 and #376 (`gh issue list`, Dec 28 at 12:58 UTC: 73 open, 63 in Later and 10 in no milestone). Five of them, #370 to #374, come from an outside audit of `main` at `ed16090`, which made six findings that day. Each was checked by command before anything was filed:
   - **Finding 1, the image that is small on the wire and huge in memory:** confirmed and fixed by the pull request that brings these lines (Known limitations, security, below; `docs/DECISIONS.md`, 2026-12-28). What the fix leaves open is #374: 30 big uploads from one caller can make the others wait, and a PNG of tiny text chunks takes about a second to open.
   - **#370:** `/classify` answers 200 to a location that isn't on the globe, such as `lat=999` or `lat=nan`. Confirmed. It does no harm while the model doesn't use the location.
   - **#371:** the API never closes a stalled connection, and nothing limits how many there are. Confirmed with 400 local connections held for 20 s, with one correction to the audit: on a route with a limit, all but the caller's limit get a 429 at once. The issue says what a Cloudflare tunnel covers, and that nothing was run through one.
   - **#331, a comment, no new issue:** `npm audit --omit=dev` in `mobile/` reports 3 high, all from `domutils`. Confirmed. No upgrade inside the allowed versions fixes it.
   - **#372:** 27 of the 29 files in `mobile/scripts/*.test.mjs` read source files as text: 1,390 pattern checks against 61 renders. Confirmed. The issue proposes which to replace first, starting with `a11y.test.mjs`.
   - **#373:** the repo has no ESLint, ruff or mypy. Confirmed. The issue proposes ruff first, then ESLint, then mypy on `serve/`.
-  - **#369,** in no milestone, is not from the audit: a server test failed once on GitHub.
+  - **Not from the audit:**
+    - **#367:** on the iPhone, the map draws pins and rings 8 to 11 points to the right of and below their place. v2.0.1 has it.
+    - **#369,** in no milestone: a server test failed once on GitHub, when the API was stopped right after its start.
+    - **#376:** right at the line of San Francisco, Los Angeles or San Diego, nobody is told that the city could be wrong.
   - **Closed on Dec 28:** #332, at 11:53:34 UTC.
 
 ### Release
