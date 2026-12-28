@@ -56,6 +56,7 @@ REPORT_FAILURE_REASONS = {
     "ReportSchemaNotEnforced": "Claude stopped with schema_enforcement_failed",
     "ReportStopReason": "Claude stopped for a reason other than end_turn",
     "ReportUnreadable": "Claude's answer was not a report",
+    "ReportTwoFlags": "Claude's answer had two emergency flags, so a real warning may be lost",
 }
 REPORT_FAILURE_DEFAULT = "the report writer failed"
 REPORT_FAILURE_UNPRINTABLE = logfilter.UNPRINTABLE
@@ -827,7 +828,8 @@ def report(body: dict, request: Request):
     _report_v2_open; then write_report gets the jurisdiction, so its pack fields, its contact gate and its department
     check run. San Francisco's context loses any "jurisdiction" key before write_report sees it, since write_report
     would route on it: v1 runs with v1's messages and answer whatever the context holds. write_report cuts the contacts
-    from a San Francisco answer (filter_sf_report)."""
+    from a San Francisco answer (filter_sf_report). Once Claude's answer says that the photo shows an emergency,
+    write_report returns a report whatever fails after that (issue #339). What counts as saying so is in _emergency_said."""
     problem = _report_request_problem(body)
     if problem:
         return JSONResponse(status_code=problem[0], content={"error": "bad_request", "detail": problem[1]})

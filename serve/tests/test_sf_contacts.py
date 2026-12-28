@@ -212,7 +212,7 @@ def test_a_language_tag_gets_the_nearest_words_and_english_otherwise(tag, langua
 def test_the_fixed_words_exist_in_all_six_languages_and_carry_no_contact():
     assert set(R.SF_WORDS) == set(LANGUAGES)
     for language, words in R.SF_WORDS.items():
-        assert set(words) == {"note", "gone", "advice", "title", "description", "steps"}
+        assert set(words) == {"note", "gone", "advice", "title", "description", "steps", "steps_elsewhere"}
         assert R.contact_tokens(" ".join(words.values()), SF) == {"urls": [], "phones": []}, language
         assert all(words[mark][0] == "[" and words[mark][-1] == "]" for mark in ("note", "gone")) and words["note"] != words["gone"]
         assert len(words["title"]) <= R.TITLE_MAX
