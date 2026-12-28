@@ -663,11 +663,11 @@ function ruleKeeper(os, isTyping) {
   const meaning = new Map();
   let calls = 0;
   let says = 'active';
-  let lastCall = null;
   const answer = (warnings) => {
     const left = open.filter((warning) => !warnings.includes(warning));
     heldOnce = left.length === open.length && heldOnce;
     open = left;
+    afterCall = afterCall && open.length > 0;
   };
   const callIsOver = () => {
     call = null;
@@ -691,12 +691,11 @@ function ruleKeeper(os, isTyping) {
         answer(early ? all.filter((warning) => !fresh.includes(warning)) : all);
         heldOnce = false;
         callFrom = 0;
-        call = { alert, left: false, since: clock.now };
-        lastCall = call;
+        call = { left: false, since: clock.now };
       }
     },
-    callFails() {
-      const { all } = meaning.get(lastCall.alert);
+    callFails(alert) {
+      const { all } = meaning.get(alert);
       for (const warning of all) {
         warning.words = TITLE;
       }
@@ -773,9 +772,10 @@ for (const os of ['ios', 'android']) {
     markLater(LATER_WORDS);
     await phone(t, os, NOBODY);
     let failDial = null;
+    let from = null;
     dialWith(() => ({
       catch: (again) => {
-        failDial = again;
+        failDial = { from, again };
       },
     }));
     const rule = ruleKeeper(os, false);
@@ -796,6 +796,7 @@ for (const os of ['ios', 'android']) {
       const [alert] = showing();
       if (alert && isOpen) {
         rule.pressed(alert, text);
+        from = alert;
         press(alert, text);
       }
     };
@@ -809,11 +810,11 @@ for (const os of ['ios', 'android']) {
       call: () => push(CALL),
       dialFails: () => {
         if (failDial) {
-          const again = failDial;
+          const failing = failDial;
           failDial = null;
           left = rule.owes() ? left : !isOpen;
-          rule.callFails();
-          again();
+          rule.callFails(failing.from);
+          failing.again();
         }
       },
       takenDown: () => {
@@ -1332,127 +1333,132 @@ test(`a late emergency over the Report screen while the note is being typed: Clo
 });
 
 for (const os of ['ios', 'android']) {
-  test(`${os}, someone types, whatever happens then, in any order: never two alerts, never none while a warning is open and no call is on its way, a press on Close counts once the time is over, and 911 is called for the second early press at the latest and never without one`, async (t) => {
-    const { warnAway, LATER_WORDS } = await freshModule('lateWarning.ts');
-    markLater(LATER_WORDS);
-    await phone(t, os);
-    let failDial = null;
-    dialWith(() => ({
-      catch: (again) => {
-        failDial = again;
-      },
-    }));
-    const rule = ruleKeeper(os, true);
-    let isOpen = true;
-    let told = true;
-    let flying = null;
-    const turn = (state) => {
-      rule.appIs(state);
-      turnApp(state);
-    };
-    const lands = () => {
-      if (flying) {
-        const { alert, text, heard } = flying;
-        flying = null;
-        rule.pressed(alert, text);
-        heard();
-      }
-    };
-    const push = (text) => {
-      if (isOpen && showing().length && !flying) {
-        flying = { alert: showing()[0], text, heard: finger(text) };
-        if (os === 'android') {
-          lands();
+  const ORDERS = [
+    ["someone types, whatever happens then, in any order: never two alerts, never none while a warning is open and no call is on its way, a press on Close counts once the time is over, and 911 is called for the second early press at the latest and never without one", TYPING, ['arrives'], 5],
+    ['nobody types, whatever happens then, in any order: 911 is called for every press and never without one, and the rest as if somebody typed (#379)', NOBODY, ['arrives'], 5],
+    ['a second call is on its way ten seconds after a first one that has not said yet whether it could start, whatever happens then, in any order (#379)', NOBODY, ['arrives', 'call', 'lands', 'tenSeconds', 'arrives', 'call', 'lands'], 4],
+    ['a second call is on its way after a short trip out of the app, and the first one has not said yet whether it could start, whatever happens then, in any order (#379)', NOBODY, ['arrives', 'call', 'lands', 'told', 'opened', 'arrives', 'call', 'lands'], 4],
+  ];
+  for (const [title, keys, START, LENGTH] of ORDERS) {
+    test(`${os}, ${title}`, async (t) => {
+      const { warnAway, LATER_WORDS } = await freshModule('lateWarning.ts');
+      markLater(LATER_WORDS);
+      await phone(t, os, keys);
+      let dialling = [];
+      let from = null;
+      dialWith(() => ({
+        catch: (again) => {
+          dialling.push({ from, again });
+        },
+      }));
+      const fails = (call) => {
+        if (call) {
+          dialling = dialling.filter((other) => other !== call);
+          rule.callFails(call.from);
+          call.again();
         }
-      }
-    };
-    const steps = {
-      arrives: () => {
-        rule.lands();
-        warnAway();
-      },
-      close: () => push(CLOSE),
-      call: () => push(CALL),
-      lands,
-      time: () => {
-        pass(HOLD / 2);
-        rule.timePasses(isOpen);
-      },
-      dialFails: () => {
-        if (failDial) {
-          const again = failDial;
-          failDial = null;
-          rule.callFails();
-          again();
+      };
+      const rule = ruleKeeper(os, keys === TYPING);
+      let isOpen = true;
+      let told = true;
+      let flying = null;
+      const turn = (state) => {
+        rule.appIs(state);
+        turnApp(state);
+      };
+      const lands = () => {
+        if (flying) {
+          const { alert, text, heard } = flying;
+          flying = null;
+          from = alert;
+          rule.pressed(alert, text);
+          heard();
         }
-      },
-      paused: () => {
-        if (isOpen) {
-          isOpen = false;
-          told = false;
-          pausePhone();
+      };
+      const push = (text) => {
+        if (isOpen && showing().length && !flying) {
+          flying = { alert: showing()[0], text, heard: finger(text) };
+          if (os === 'android') {
+            lands();
+          }
         }
-      },
-      told: () => {
-        isOpen = false;
-        told = true;
-        turn('background');
-      },
-      ...(os === 'ios' && {
-        inactive: () => {
+      };
+      const steps = {
+        arrives: () => {
+          rule.lands();
+          warnAway();
+        },
+        close: () => push(CLOSE),
+        call: () => push(CALL),
+        lands,
+        time: () => {
+          pass(HOLD / 2);
+          rule.timePasses(isOpen);
+        },
+        dialFails: () => fails(dialling.at(-1)),
+        ...(START.length > 1 && { firstDialFails: () => fails(dialling[0]) }),
+        paused: () => {
           if (isOpen) {
             isOpen = false;
-            turn('inactive');
+            told = false;
+            pausePhone();
           }
         },
-      }),
-      opened: () => {
-        if (!isOpen) {
-          if (!told) {
-            told = true;
-            turn('background');
+        told: () => {
+          isOpen = false;
+          told = true;
+          turn('background');
+        },
+        ...(os === 'ios' && {
+          inactive: () => {
+            if (isOpen) {
+              isOpen = false;
+              turn('inactive');
+            }
+          },
+        }),
+        opened: () => {
+          if (!isOpen) {
+            if (!told) {
+              told = true;
+              turn('background');
+            }
+            isOpen = true;
+            turn('active');
           }
-          isOpen = true;
-          turn('active');
+        },
+        tenSeconds: () => {
+          pass(WAIT);
+          rule.timePasses(isOpen);
+        },
+      };
+      const names = Object.keys(steps);
+      const take = (name, path) => {
+        steps[name]();
+        const wrong = rule.look(isOpen, flying !== null);
+        if (wrong) {
+          assert.fail(`${path.join(', ')}: ${wrong}, the app ${isOpen ? 'open' : 'away'}`);
         }
-      },
-      tenSeconds: () => {
-        pass(WAIT);
-        rule.timePasses(isOpen);
-      },
-    };
-    const names = Object.keys(steps);
-    const take = (name, path) => {
-      steps[name]();
-      const wrong = rule.look(isOpen, flying !== null);
-      if (wrong) {
-        assert.fail(`${path.join(', ')}: ${wrong}, the app ${isOpen ? 'open' : 'away'}`);
+      };
+      const END = ['opened', 'lands', 'tenSeconds', 'time', 'time', 'close', 'lands', 'time', 'time', 'close', 'lands', 'arrives', 'close', 'lands', 'time', 'time', 'close', 'lands'];
+      let runs = 0;
+      for (let code = 0; code < names.length ** LENGTH; code += 1) {
+        rule.forget();
+        const path = [];
+        for (const name of [...START, ...orderOf(names, LENGTH, code), ...END]) {
+          path.push(name);
+          take(name, path);
+        }
+        if (rule.owes() || showing().length || watching()) {
+          assert.fail(`${path.join(', ')}: every alert has been up for the whole time and was closed, and something is left`);
+        }
+        take('tenSeconds', path);
+        dialling = [];
+        runs += 1;
       }
-    };
-    const LENGTH = 5;
-    const END = ['opened', 'lands', 'tenSeconds', 'time', 'time', 'close', 'lands', 'time', 'time', 'close', 'lands', 'arrives', 'close', 'lands', 'time', 'time', 'close', 'lands'];
-    let runs = 0;
-    for (let code = 0; code < names.length ** LENGTH; code += 1) {
-      rule.forget();
-      const path = ['arrives'];
-      take('arrives', path);
-      for (const name of orderOf(names, LENGTH, code)) {
-        path.push(name);
-        take(name, path);
-      }
-      for (const name of END) {
-        path.push(name);
-        take(name, path);
-      }
-      if (rule.owes() || showing().length || watching()) {
-        assert.fail(`${path.join(', ')}: every alert has been up for the whole time and was closed, and something is left`);
-      }
-      take('tenSeconds', path);
-      failDial = null;
-      runs += 1;
-    }
-    assert.equal(runs, os === 'ios' ? 161051 : 100000, 'every order of 5 steps from 10 after the first warning, and from 11 on an iPhone');
-  });
+      assert.equal(runs, { 5: { ios: 161051, android: 100000 }, 4: { ios: 20736, android: 14641 } }[LENGTH][os], 'every order of the steps');
+    });
+  }
 }
 
 for (const os of ['ios', 'android']) {
@@ -1565,6 +1571,18 @@ for (const [name, vanish] of [
     assert.equal(alerts.length, 2);
   });
 }
+
+test('Android, an alert that has been up for minutes comes back on each return, and Close on it counts at once: no call has been made, so nothing follows one (#379, points 9 and 13)', async (t) => {
+  const warnAway = await phone(t, 'android', NOBODY);
+  warnAway();
+  for (const asks of [2, 3]) {
+    pass(120000);
+    leaveAndReturn();
+    assertAlert(asks, 'it is asked for again');
+  }
+  tap(CLOSE);
+  gone('answered');
+});
 
 test('an iPhone keeps the alert that is up while the person is away, so a warning that lands meanwhile comes after the answer to it (#379, point 6)', async (t) => {
   const warnAway = await phone(t, 'ios', NOBODY);
@@ -2109,6 +2127,19 @@ test('Android, Call 911 on a left-over alert when nothing is open any more: the 
   assertAlert(3, 'once');
 });
 
+test('Android, Call 911 on a left-over alert when nothing is open any more, and a warning lands when the person is back from that call: its alert comes at once (#379, point 13)', async (t) => {
+  const warnAway = await phone(t, 'android', NOBODY);
+  warnAway();
+  tellApp('background');
+  tellApp('active');
+  const [older, newer] = showing();
+  press(newer, CLOSE);
+  press(older, CALL);
+  leaveAndReturn();
+  warnAway();
+  assertAlert(3, 'the app has been away, so the wait for the call is over');
+});
+
 test('Android, Close on a left-over alert that answers nothing any more does not give Call 911 a second hold (#379, point 12)', async (t) => {
   const warnAway = await phone(t, 'android', NOBODY);
   warnAway();
@@ -2217,6 +2248,113 @@ for (const os of ['ios', 'android']) {
   });
 }
 
+for (const os of ['ios', 'android']) {
+  test(`${os}, a warning lands while the person is still on the phone: on return its alert follows the call, so Close is held on it (#379, point 9)`, async (t) => {
+    const warnAway = await phone(t, os, NOBODY);
+    warnAway();
+    tap(CALL);
+    turnApp('background');
+    pass(120000);
+    warnAway();
+    pass(120000);
+    assert.equal(alerts.length, 1);
+    turnApp('active');
+    assertAlert(2, 'on return');
+    pass(HOLD - 1);
+    tap(CLOSE);
+    assertAlert(3, `${HOLD - 1} ms after it came up`);
+    pass(1);
+    tap(CLOSE);
+    gone('answered');
+  });
+
+  test(`${os}, a call fails at once, and more happens in the ten seconds after the press: the wait for that call is over and holds nothing any more (#379, points 10 and 14)`, async (t) => {
+    const warnAway = await phone(t, os, NOBODY);
+    warnAway();
+    dialWith(noCall);
+    await pressAlert(CALL);
+    pass(9000);
+    warnAway();
+    tap(CLOSE);
+    assertAlert(3, 'a second warning, up for the first time after nine seconds');
+    pass(HOLD - 1);
+    tap(CLOSE);
+    assertAlert(4, `${HOLD - 1} ms after it came up`);
+    pass(1);
+    tap(CLOSE);
+    gone('ten seconds after the press nothing has started the time again');
+  });
+}
+
+test('Android, Call 911 on a left-over alert that answers nothing any more is an answer all the same: for a new warning Call 911 is held once again while somebody types (#379, point 12)', async (t) => {
+  const warnAway = await phone(t, 'android', NOBODY);
+  warnAway();
+  tellApp('background');
+  tellApp('active');
+  const [older, newer] = showing();
+  press(newer, CLOSE);
+  setKeyboard(TYPING);
+  warnAway();
+  press(alerts[2], CALL);
+  assert.deepEqual([alerts.length, opened], [4, []], 'held once');
+  press(older, CALL);
+  assert.deepEqual(opened, ['tel:911']);
+  warnAway();
+  leaveAndReturn();
+  assertAlert(5, 'back from the call, with a third warning that is new');
+  tap(CALL);
+  assertAlert(6, 'held once for it');
+  assert.deepEqual(opened, ['tel:911']);
+  tap(CALL);
+  assert.deepEqual(opened, ['tel:911', 'tel:911']);
+});
+
+for (const os of ['ios', 'android']) {
+  for (const state of ['active', ...(os === 'ios' ? ['inactive'] : []), 'background']) {
+    test(`${os}, a first call says late that it could not start, while a second one is under way and the app is ${state}: ${state === 'active' ? 'one alert for the first warning' : 'no alert until the app is active again, then one'}, and the second call is asked for once (#379, point 14)`, async (t) => {
+      const warnAway = await phone(t, os, NOBODY);
+      warnAway();
+      let sayNo = null;
+      dialWith(() => new Promise((resolve, reject) => {
+        sayNo = reject;
+      }));
+      tap(CALL);
+      dialWith(async () => true);
+      warnAway();
+      pass(WAIT + HOLD);
+      assertAlert(2, 'the second warning');
+      await pressAlert(CALL);
+      assert.deepEqual([opened, showing().length], [['tel:911', 'tel:911'], 0], 'the second call is under way');
+      if (state !== 'active') {
+        turnApp(state);
+      }
+      sayNo(new Error('Unable to open URL: tel:911'));
+      await settle();
+      if (state !== 'active') {
+        pass(60000);
+        assert.equal(alerts.length, 2, 'nothing is asked for while the phone asks or calls');
+        turnApp('active');
+      }
+      assertAlert(3, 'the first warning, which nobody has answered after all');
+      pass(HOLD);
+      await settle();
+      assertAlert(3, 'once');
+      assert.deepEqual(opened, ['tel:911', 'tel:911'], 'and nothing calls again or takes the call back');
+      tap(CLOSE);
+      gone('answered');
+    });
+  }
+
+  test(`${os}, a warning comes while the phone has no name for the app's state: the alert is asked for, because waiting could lose it`, async (t) => {
+    const warnAway = await phone(t, os, NOBODY);
+    tellApp('unknown');
+    warnAway();
+    assertAlert(1, 'at once');
+    tap(CLOSE);
+    gone('answered');
+  });
+}
+
 const FIRST = 'today';
 const LATER = 'later';
 const shownWords = () => alerts.map((alert) => (alert.title === LATER_TITLE ? LATER : FIRST));
@@ -2227,6 +2365,18 @@ async function justStarted(t, os) {
   assert.ok(LATER_WORDS, 'the words for a later warning are one value of their own');
   markLater(LATER_WORDS);
   return warnAway;
+}
+
+for (const os of ['ios', 'android']) {
+  test(`${os}, the app has just been started, and somebody types when its first late warning comes: the first Call 911 is held and the second one calls (#379, points 8 and 12)`, async (t) => {
+    const warnAway = await justStarted(t, os);
+    setKeyboard(TYPING);
+    warnAway();
+    tap(CALL);
+    held(2, 'nobody has answered anything yet, and that counts like the time after an answer');
+    tap(CALL);
+    assert.deepEqual(opened, ['tel:911']);
+  });
 }
 
 test('the words for a later warning are a value of their own, and today it holds the same words as ever (#379, point 16)', async () => {
