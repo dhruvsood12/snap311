@@ -29,7 +29,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from serve import logfilter, mapwrite, overrides, packs
-from serve.classifier import LABELS, BadImage, StubClassifier, make_classifier
+from serve.classifier import LABELS, MAX_IMAGE_PIXELS, BadImage, StubClassifier, TooManyPixels, make_classifier
 from serve.geo import resolver
 from serve.hostcheck import HostCheck, allowed_names
 
@@ -690,6 +690,9 @@ async def classify(image: UploadFile = File(...), lat: float | None = Form(None)
     latlng = (lat, lng) if lat is not None and lng is not None else None
     try:
         return await run_in_threadpool(classifier.classify, data, latlng)
+    except TooManyPixels as e:
+        log.warning("classify: image over the pixel cap: %s", type(e).__name__)
+        raise HTTPException(413, f"image has more than {MAX_IMAGE_PIXELS // 1_000_000} megapixels")
     except BadImage as e:
         log.warning("classify: unreadable image: %s", type(e).__name__)
         raise HTTPException(400, "could not read the image (send JPEG, PNG or WebP)")

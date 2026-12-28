@@ -661,6 +661,17 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **The server keeps no word of the report afterward.** The filter reads the answer and the address word by word, so it empties its caches when it ends, as the check for the other cities does (#328).
   - **The filter is in v2.0.1.** Earlier releases don't have it. The coordinator decided on 2026-12-26 that it goes in before the tag. Until then it was planned for after v2.0.1.
 
+## 2026-12-28
+- **DECIDED (2026-12-28): `/classify` refuses an image of more than 25,000,000 pixels before it decodes it** (`MAX_IMAGE_PIXELS` and `_open` in `serve/classifier.py`). An outside audit of `main` at `ed16090` reported the problem, and it was reproduced first.
+  - **The problem:** the 10 MB upload limit counts bytes, not pixels. A 13000 x 13000 gray PNG is 193,875 bytes. On `main` at `ddb6d0e` the real-model server answered it with a 200 after 2.5 s, and its memory peaked at 1,568 MB, against 866 MB for a 1280 x 960 photo sent just before (`ps` sampled every 10 ms around each `curl`). Pillow's own check refuses only above 178,956,970 pixels, which is about 13377 x 13377. The decode ran outside the model's lock, so several of these could decode at once.
+  - **What phones send:** the app resizes every photo to at most 1280 pixels on its long side (`MAX_SIDE` in `mobile/src/photo.ts`), which is at most 1.64 megapixels. Someone who sends a camera file straight to the API sends 12.2 megapixels (4032 x 3024) or 24.5 (5712 x 4284, the default on recent iPhones).
+  - **The cap is 25 megapixels,** so both of those pass and the app's own photos are about 15 times under it. A 48.8 megapixel file (8064 x 6048) is refused and has to be resized first.
+  - **What a refused upload gets:** a 413 with `image has more than 25 megapixels`. The check reads the image's header and no pixel. The stub classifier refuses the same uploads.
+  - **What it costs at the cap:** decoding 5712 x 4284 adds about 94 MB for the length of the call, and 5000 x 5000 gray adds about 96 MB (peak RSS of a script that decodes one image, on this Mac).
+  - **What is still open:** decodes aren't limited to one at a time, so many callers at once can each hold up to about 100 MB. One caller gets 30 requests a minute. Nothing was measured on a server smaller than this Mac.
+  - **No model choice changed.** An image under the cap reaches the model exactly as before, and nothing here read the test set.
+  - **Evidence:** `serve/tests/test_image_pixels.py`, which failed before the change, and the PR's description for the commands and their output.
+
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the open Dependabot alert on `plist` in Expo's build tooling (#292; the first scan's 11 are all fixed, `docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
