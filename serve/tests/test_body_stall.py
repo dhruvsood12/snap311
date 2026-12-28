@@ -369,3 +369,7 @@ def test_a_real_server_answers_408_over_the_socket_and_closes_it(api_on_loopback
     assert status == b"HTTP/1.1 408 Request Timeout" and json.loads(body) == STALLED
     assert b"connection: close" in headers.lower().split(b"\r\n")
     assert BODY_STALL_S <= took <= BODY_STALL_S + 3
+
+
+def test_a_stall_inside_an_exception_group_is_recognised():
+    assert appmod._from_body_limit(ExceptionGroup("read", [ValueError("other"), appmod._BodyStalled()]))
