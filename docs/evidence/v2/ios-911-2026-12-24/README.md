@@ -6,7 +6,7 @@ The sessions for #332. Parts 1 to 4 ran on an iPhone Simulator, parts 4 and 5 on
 - **[Part 3](#part-3-the-key-fold-and-the-bubble), the fix for #335 and the last question about #318, at `6ed966c`:** the key folds and the map stays in view. No bubble shows over a tapped pin.
 - **[Part 4](#part-4-the-request-headers-and-the-911-rows-again), at `6ed966c`:** the app looked like no website to the server, on iOS and on Android (#322). Rows 1 and 4 of part 1 passed again on this version.
 - **[Part 5](#part-5-the-late-alert-and-talkback-on-android), Android:** the late 911 alert came up twice the first time (#317). That is fixed, and with the fix it came once, also after Android had paused the app. TalkBack read the title of the Call 911 card (#305).
-- **[Part 6](#part-6-voiceover-on-dhruvs-iphone), Dhruv's iPhone:** VoiceOver read the title of the Call 911 card (#305), as Dhruv reported on December 28, 2026. Their message also names "the iphone check" as passed, and doesn't say what that covered.
+- **[Part 6](#part-6-voiceover-on-dhruvs-iphone), Dhruv's iPhone:** VoiceOver read the title of the Call 911 card (#305), as Dhruv reported on December 28, 2026. Their message also names "the iphone check" as passed, and doesn't say what that covered. A second message, on December 29, reports several reports and a VoiceOver check on two iPhones, all of which worked.
 - **[Part 7](#part-7-the-late-alert-while-someone-is-typing), iPhone Simulator and Android emulator:** at the largest text size on the iPhone, the late alert's buttons came up where keys had been a moment before (#317). That is fixed: if the keyboard is open or the cursor is in a text field, a press in the first 2.1 seconds doesn't count, and the alert comes again. With one of the iPhone's three largest text sizes and the phone sideways, the alert can hide its *Close* button (#362). That isn't fixed.
 - **[Part 8](#part-8-a-tap-while-another-finger-rests-on-the-screen), Android emulator and iPhone Simulator:** if one finger rests on the screen first, a second one's tap can be lost (#361). On the emulator, taps on *Change* were lost in 15 of 15 tries. The Simulator couldn't try that order. The cause is in React Native, and this isn't fixed.
 
@@ -338,7 +338,10 @@ The message also names "the iphone check". It doesn't say what that covered, so 
 
 **Whether a photo from the iPhone's own camera got to Result** isn't recorded.
 
-**This isn't counted as a full check on a real phone, or of VoiceOver.** The steps of a full run are in [PHONE_RUN](../../../PHONE_RUN.md).
+**A second message, on December 29, 2026:** Dhruv reported that they had tested several reports and run the app in Expo Go, that everything worked, and that their VoiceOver check had passed. All of it was on real iPhones, theirs and a second one.
+
+- **Counted as:** the app and VoiceOver, used by hand on two iPhones, passed as a whole.
+- **Not written down:** the app's version, the models and iOS versions, and the results of single steps. So a line elsewhere that asks for one certain thing on a real phone, such as the late alert over the camera, stays open until somebody names it. The steps are in [PHONE_RUN](../../../PHONE_RUN.md).
 
 ## Part 7: the late alert while someone is typing
 
