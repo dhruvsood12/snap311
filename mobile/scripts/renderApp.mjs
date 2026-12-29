@@ -178,6 +178,7 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
   let live = true;
   let effectsHeld = false;
   let framesHeld = false;
+  let batched = false;
   const late = [];
 
   const slot = (make) => {
@@ -189,9 +190,18 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
   };
   const schedule = () => {
     dirty = true;
-    if (!busy && !framesHeld) {
-      flush();
+    if (busy || framesHeld) {
+      return;
     }
+    if (!batched) {
+      flush();
+      return;
+    }
+    queueMicrotask(() => {
+      if (live && dirty && !busy && !framesHeld) {
+        flush();
+      }
+    });
   };
   const state = (initial, reduce) => {
     const hook = slot(() => ({ value: !reduce && typeof initial === 'function' ? initial() : initial }));
@@ -249,7 +259,7 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
     }
     const { type, props: given } = node;
     if (type === Fragment) {
-      visit(given.children, path, out, owner);
+      visit(given.children, node.key === null || node.key === undefined ? path : `${path}#${node.key}`, out, owner);
       return;
     }
     if (typeof type === 'string') {
@@ -262,7 +272,10 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
       throw new Error(`liveApp cannot render ${String(type?.$$typeof ?? type)}`);
     }
     const id = `${path}/${type.name}${node.key === null || node.key === undefined ? '' : `#${node.key}`}`;
-    const instance = instances.get(id) ?? { hooks: [] };
+    if (instances.has(id) && instances.get(id).type !== type) {
+      replace(id);
+    }
+    const instance = instances.get(id) ?? { hooks: [], type };
     instances.set(id, instance);
     seen.add(id);
     instance.cursor = 0;
@@ -290,6 +303,20 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
   function unmount(instance) {
     for (const hook of instance.hooks) {
       hook?.cleanup?.();
+    }
+  }
+
+  function replace(id) {
+    for (const [at, instance] of [...instances]) {
+      if (at === id || (at.startsWith(id) && './#'.includes(at[id.length]))) {
+        unmount(instance);
+        instances.delete(at);
+        sizes.delete(at);
+        if (nodes.has(at)) {
+          nodes.get(at).ref.current = null;
+          nodes.delete(at);
+        }
+      }
     }
   }
 
@@ -388,6 +415,9 @@ export async function liveApp(path, name, props = {}, measure = () => null) {
         throw new Error(`liveApp: nothing to press is labelled ${label}`);
       }
       act(() => part.props.onPress());
+    },
+    batch() {
+      batched = true;
     },
     holdEffects() {
       effectsHeld = true;

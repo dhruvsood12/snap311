@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { appModule, stubModule } from './appModules.mjs';
+import { LINK, assertLinkInBar } from './linkInBar.mjs';
 import { liveApp, screen as phone, shownText } from './renderApp.mjs';
 import { CHECKED, alerts, checkWith, dialFails, dialWith, example, json, open, opened, phoneIs, reports } from './resultScreen.mjs';
 
@@ -15,7 +16,6 @@ stubModule('expo-image-picker', {
   launchImageLibraryAsync: async () => ({ canceled: true }),
 });
 
-const LINK = 'In danger? Call 911';
 const CITIES = [
   ['San Francisco', { where: { lat: 37.7614, lng: -122.4313 } }],
   ['Los Angeles', { where: { lat: 34.0537, lng: -118.2428 }, check: { ...example('context.response.la.json'), report_writer_on: false } }],
@@ -28,16 +28,6 @@ const settle = async () => {
 };
 
 const pressables = (html) => [...html.matchAll(/<div(?: data-label="([^"]*)")?(?: data-role="([^"]*)")?[^>]*data-minh="(\d+)"[^>]*>/g)].map((match) => ({ label: match[1], role: match[2], height: Number(match[3]), at: match.index }));
-
-function assertLast(html, why) {
-  assert.equal(shownText(html).split(LINK).length - 1, 1, `${why}: shown once`);
-  assert.ok(shownText(html).endsWith(LINK), `${why}: the last thing on the page`);
-  const last = pressables(html).at(-1);
-  assert.equal(shownText(html.slice(last.at)), LINK, `${why}: the last control`);
-  assert.equal(last.role, 'link', why);
-  assert.equal(last.label, undefined, `${why}: its name is its text`);
-  assert.ok(last.height >= 48, why);
-}
 
 for (const [scale, header] of [[1, 'the usual header'], [2, 'the compact header']]) {
   test(`Report: the 911 link comes straight after the heading, with and without a photo, with no location and while an address is typed, in ${header} (#305)`, async (t) => {
@@ -103,17 +93,18 @@ for (const [os, order] of [['android', ['Cancel', 'Choose photo', 'Take photo']]
 }
 
 for (const [name, more] of CITIES) {
-  test(`Result in ${name}: the 911 link is the last thing on the page before a report, whatever the check says (#305)`, async (t) => {
+  test(`Result in ${name}: the 911 link is in the bar at the top before a report, whatever the check says, and in the category list too (#305, #384)`, async (t) => {
     const screen = await open(t, more);
-    assertLast(screen.html(), 'settled');
+    assertLinkInBar(screen.html(), 'settled');
     opened.length = 0;
     screen.tap(LINK);
     assert.deepEqual(opened, ['tel:911']);
     await screen.press('Change category');
-    assert.ok(!screen.has(LINK), 'not in the category list');
+    assert.ok(screen.text().includes('What is this?'));
+    assertLinkInBar(screen.html(), 'the category list');
   });
 
-  test(`Result in ${name}: the 911 link is there while the check runs and after it fails`, async (t) => {
+  test(`Result in ${name}: the 911 link is in the bar while the check runs and after it fails`, async (t) => {
     for (const check of [() => new Promise(() => {}), () => json({}, 500)]) {
       await t.test(String(check), async (one) => {
         const screen = await open(one, more);
@@ -121,7 +112,7 @@ for (const [name, more] of CITIES) {
         await screen.press('Change category');
         await screen.press('Damaged sidewalk, Image model, 0.11');
         await screen.press('Use this category');
-        assertLast(screen.html(), String(check));
+        assertLinkInBar(screen.html(), String(check));
       });
     }
   });
@@ -136,13 +127,13 @@ for (const [name, where, check] of [
   ['unincorporated East Los Angeles', { lat: 34.0239, lng: -118.172 }, at('ca_unincorporated', 'Los Angeles', 'Los Angeles')],
   ['a point just past the state line', { lat: 38.96, lng: -119.943 }, at('outside_ca', 'Outside California', null)],
 ]) {
-  test(`Result in ${name}: the 911 link is the last thing on the page while the place is looked up, after that fails, on another try and once the place is found`, async (t) => {
+  test(`Result in ${name}: the 911 link is in the bar while the place is looked up, after that fails, on another try and once the place is found`, async (t) => {
     const answers = [() => json({}, 500), () => new Promise((resolve) => late.push(resolve)), () => json(check)];
     const late = [];
     const screen = await open(t, { where, check: () => new Promise((resolve) => late.push(resolve)) });
     const look = (state, text) => {
       assert.ok(screen.text().includes(text), `${state}: ${screen.text()}`);
-      assertLast(screen.html(), state);
+      assertLinkInBar(screen.html(), state);
       opened.length = 0;
       screen.tap(LINK);
       assert.deepEqual(opened, ['tel:911'], state);
@@ -164,26 +155,27 @@ for (const [name, where, check] of [
   });
 }
 
-test('Result: the 911 link stays last while a report is written, after an error and once it is written, and goes when the report is an emergency (#305)', async (t) => {
+test('Result: the 911 link stays in the bar while a report is written, after an error, once it is written, and beside the red card when the report is an emergency (#305, #384)', async (t) => {
   const report = { ...example('report.response.json'), language: 'en' };
   const screen = await open(t, { check: CHECKED });
   await screen.press('Write my report');
-  assertLast(screen.html(), 'writing');
+  assertLinkInBar(screen.html(), 'writing');
   await screen.answer(0, { error: 'x' }, 500);
   await screen.pass(1000);
-  assertLast(screen.html(), 'after an error');
+  assertLinkInBar(screen.html(), 'after an error');
   await screen.press('Try again');
   await screen.answer(1, report);
   await screen.pass(1000);
   assert.ok(screen.has('Copy report'));
-  assertLast(screen.html(), 'written');
+  assertLinkInBar(screen.html(), 'written');
   await screen.press('Change category');
   await screen.press('Damaged sidewalk, Image model, 0.11');
   await screen.press('Use this category');
   await screen.press('Write my report');
   await screen.answer(2, { ...report, emergency: true });
   await screen.pass(1000);
-  assert.ok(!screen.has(LINK) && screen.has('Call 911'));
+  assert.ok(screen.has('Call 911'));
+  assertLinkInBar(screen.html(), 'the red card');
   assert.equal(reports.length, 3);
 });
 
@@ -202,29 +194,29 @@ for (const [name, fail, reason] of [
       }
       await screen.pass(fail ? 1000 : 46000);
       assert.ok(screen.text().includes(`Couldn't write the report ${reason}`), `${name}, attempt ${attempt + 1}`);
-      assertLast(screen.html(), `${name}, failed`);
+      assertLinkInBar(screen.html(), `${name}, failed`);
       opened.length = 0;
       screen.tap(LINK);
       assert.deepEqual(opened, ['tel:911']);
       await screen.press('Try again');
       assert.equal(reports.length, attempt + 2, 'the next request is running');
       assert.ok(!screen.text().includes("Couldn't write the report"));
-      assertLast(screen.html(), `${name}, trying again`);
+      assertLinkInBar(screen.html(), `${name}, trying again`);
     }
   });
 }
 
-test('Result in Los Angeles: when the server turns a report down with a late "not yet", the 911 link is still last (#305)', async (t) => {
+test('Result in Los Angeles: when the server turns a report down with a late "not yet", the 911 link is still in the bar (#305)', async (t) => {
   const screen = await open(t, { where: { lat: 34.0537, lng: -118.2428 }, check: { ...example('context.response.la.json'), report_writer_on: true } });
   await screen.press('Write my report');
   await screen.answer(0, { error: 'report_unavailable', detail: 'the report writer is not yet available for this city' }, 503);
   await screen.pass(1000);
   assert.ok(screen.text().includes("Fixline can't write reports for Los Angeles yet."));
   assert.ok(!screen.has('Try again'));
-  assertLast(screen.html(), 'not yet');
+  assertLinkInBar(screen.html(), 'not yet');
 });
 
-test('Result: the 911 link is still last once the failed check is ticked past, and on a report that is not a city issue (#305)', async (t) => {
+test('Result: the 911 link is still in the bar once the failed check is ticked past, and on a report that is not a city issue (#305)', async (t) => {
   await t.test('ticked past', async (one) => {
     const screen = await open(one);
     checkWith(() => json({}, 500));
@@ -232,7 +224,7 @@ test('Result: the 911 link is still last once the failed check is ticked past, a
     await screen.press('Damaged sidewalk, Image model, 0.11');
     await screen.press('Use this category');
     await screen.press('File without the check. I accept this may duplicate an open report.');
-    assertLast(screen.html(), 'ticked past');
+    assertLinkInBar(screen.html(), 'ticked past');
   });
   await t.test('not a city issue', async (one) => {
     const screen = await open(one);
@@ -240,7 +232,7 @@ test('Result: the 911 link is still last once the failed check is ticked past, a
     await screen.answer(0, { ...example('report.response.json'), language: 'en', category: 'not_a_311_issue' });
     await screen.pass(1000);
     assert.ok(screen.text().includes("doesn't look like a city issue"));
-    assertLast(screen.html(), 'not a city issue');
+    assertLinkInBar(screen.html(), 'not a city issue');
   });
 });
 
@@ -259,10 +251,20 @@ test('on a phone that cannot place a call, the 911 link does nothing more on Res
   assert.deepEqual(alerts, []);
 });
 
-test('Result: no 911 link while the photo is identified or after that fails, since Report shows it one step back', async (t) => {
-  for (const classify of [() => new Promise(() => {}), () => json({}, 500)]) {
-    await t.test(String(classify), async (one) => {
-      assert.ok(!(await open(one, { classify })).has(LINK));
+test('Result: the 911 link is in the bar while the photo is identified, after that fails, when the list comes by itself and when the photo is gone (#380)', async (t) => {
+  for (const [name, more, shows] of [
+    ['identifying', { classify: () => new Promise(() => {}) }, 'Identifying…'],
+    ['failed', { classify: () => json({}, 500) }, "Couldn't identify this photo"],
+    ['the model is not sure', { classify: () => json(example('classify.response.abstain.json')) }, 'What is this?'],
+    ['no photo', { gone: true }, 'Photo no longer loaded'],
+  ]) {
+    await t.test(name, async (one) => {
+      const screen = await open(one, more);
+      assert.ok(screen.text().includes(shows), screen.text());
+      assertLinkInBar(screen.html(), name);
+      opened.length = 0;
+      screen.tap(LINK);
+      assert.deepEqual(opened, ['tel:911']);
     });
   }
 });

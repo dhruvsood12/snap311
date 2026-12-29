@@ -37,6 +37,7 @@ import {
   classifyFailedText,
   emergencyText,
   findingPlaceText,
+  missingRecordsText,
   nearBoundaryText,
   offMapText,
   placeLostBody,
@@ -44,16 +45,17 @@ import {
   placeLostTitle,
   reportFailedText,
   reportWrittenText,
+  shownMeters,
   writerOffText,
   writingReportText,
 } from '../a11yText';
 import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo, groupOf } from '../categories';
 import { AddToMap, type SaveRun, type SaveState } from '../components/AddToMap';
 import { announce } from '../components/announce';
-import { DangerLink } from '../components/DangerLink';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { LangText } from '../components/LangText';
+import { ResultBar } from '../components/ResultBar';
 import {
   AckBox,
   CategoryHeader,
@@ -71,7 +73,7 @@ import {
   stamp,
   useElapsed,
 } from '../components/ResultParts';
-import { clock } from '../elapsed';
+import { clock, monthDay } from '../elapsed';
 import {
   Card,
   DestructiveButton,
@@ -82,7 +84,6 @@ import {
   SecondaryButton,
   SectionHead,
   TextLink,
-  TitleBar,
   moveFocus,
 } from '../components/ui';
 import {
@@ -102,6 +103,8 @@ import {
   elsewhereNews,
   elsewhereOf,
   isSanFrancisco,
+  lastYearLine,
+  missingYear,
   noCheckLine,
   noLiveCheck,
   noReportText,
@@ -138,7 +141,7 @@ type Timing = { started: number; prepared: number | null; failed: number | null;
 
 const NEARBY_RADIUS_M = 75;
 const NEARBY_MAX = 5;
-const TITLE = 'Result, step\u00A02\u00A0of\u00A02';
+const STEP = 'Step\u00A02\u00A0of\u00A02';
 const SF_FILE_HINT = 'We never file for you. Paste the report into sf311.org or the SF311 app.';
 const SF_FAILED_HINT = 'Try again, or copy the details and file them on sf311.org yourself.';
 const CHECKING_HINT = 'Checking open city reports nearby…';
@@ -406,7 +409,7 @@ function Loaded({ token }: { token: string | undefined }) {
   if (!input) {
     return (
       <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
-        <TitleBar title={TITLE} onBack={goBack} />
+        <ResultBar onBack={goBack} />
         <EmptyState icon="camera" title="Photo no longer loaded" message="Go back and choose or take the photo again." />
       </SafeAreaView>
     );
@@ -678,7 +681,7 @@ function Result({ input }: { input: IdentifyRequest }) {
             setContextState('ready');
             settle(
               checkNews(
-                { state: 'ready', count: result.nearby_open.length, capped: result.nearby_open.length >= NEARBY_MAX },
+                { state: 'ready', count: result.nearby_open.length, capped: result.nearby_open.length >= NEARBY_MAX, note: lastYearLine(result) },
                 NEARBY_RADIUS_M,
                 retry,
                 unavailable(false),
@@ -920,20 +923,26 @@ function Result({ input }: { input: IdentifyRequest }) {
   const accuracy = input.accuracy ?? null;
   const where = input.address || (location ? placeText(undefined, location) : null);
   const placeLine = where
-    ? `${where}${accuracy ? `, ±${accuracy} m` : ''}, ${SOURCE_LABEL[source]}`
+    ? `${where}${accuracy ? `, ±${shownMeters(accuracy)}` : ''}, ${SOURCE_LABEL[source]}`
     : 'No location';
   const failedAfter = timing.failed ? timing.failed - timing.started : 0;
   const timedOut = timing.timedOut;
-  const headerRight = classifying
+  const time = classifying
     ? clock(elapsed)
     : error
       ? clock(failedAfter)
       : stamp(new Date(timing.started));
-  const headerColor = classifying ? colors.accentText : error ? colors.danger : undefined;
+  const timeColor = classifying ? colors.accentText : error ? colors.danger : undefined;
+  const stepLine = (
+    <View style={[styles.stepLine, classifying || error ? null : styles.stepAbove]}>
+      <Label>{STEP}</Label>
+      <Text style={[styles.time, timeColor ? { color: timeColor } : null]}>{time}</Text>
+    </View>
+  );
 
   const shell = (body: ReactNode) => (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
-      <TitleBar title={TITLE} right={headerRight} rightColor={headerColor} onBack={leave} />
+      <ResultBar onBack={leave} />
       {usingMock ? (
         <Label color={colors.accentText} style={styles.mock}>
           Mock data: no model or Claude call
@@ -944,7 +953,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   );
 
   const locationStep: Step = location
-    ? { label: `Location: ${SOURCE_LABEL[source]}${accuracy ? `, ±${accuracy} m` : ''}`, state: 'done' }
+    ? { label: `Location: ${SOURCE_LABEL[source]}${accuracy ? `, ±${shownMeters(accuracy)}` : ''}`, state: 'done' }
     : { label: 'Location: typed address, no map point', state: 'done' };
 
   if (classifying || error) {
@@ -967,7 +976,7 @@ function Result({ input }: { input: IdentifyRequest }) {
       },
       placeKnown(null, location)
         ? {
-            label: `Open city reports within ${NEARBY_RADIUS_M} m`,
+            label: `Open city reports within ${shownMeters(NEARBY_RADIUS_M)}`,
             state: location ? after : 'skipped',
             note: location ? undefined : 'no map point',
           }
@@ -978,6 +987,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     if (error) {
       return shell(
         <ScrollView key="classify-error" style={styles.grow} contentContainerStyle={styles.body}>
+          {stepLine}
           <FaultCard
             titleRef={heading}
             kicker={`${timedOut ? 'Timed out' : 'Failed'}, attempt ${classifyAttempt + 1}`}
@@ -999,6 +1009,7 @@ function Result({ input }: { input: IdentifyRequest }) {
 
     return shell(
       <ScrollView key="classify-loading" style={styles.grow} contentContainerStyle={styles.body}>
+        {stepLine}
         <View style={styles.identRow}>
           <Thumb uri={photoUri} />
           <View style={styles.grow}>
@@ -1035,6 +1046,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     const pendingInfo = pending ? describeCategory(pending, classification) : null;
     return shell(
       <ScrollView key="pick" style={styles.grow} contentContainerStyle={styles.scroll}>
+        {stepLine}
         <View style={styles.pickHead}>
           {classification.abstain ? (
             <View style={styles.inline}>
@@ -1137,6 +1149,8 @@ function Result({ input }: { input: IdentifyRequest }) {
   const nearest = closest(nearby);
   const newest = nearby[0];
   const hasDuplicate = nearby.length > 0;
+  const lastYear = context ? lastYearLine(context) : null;
+  const missing = context ? missingYear(context) : null;
   const contextSettled = !location || contextState === 'ready' || contextState === 'none' || contextState === 'skipped';
   const canWrite = contextSettled && (!hasDuplicate || duplicate !== null);
   const canReport = offersReport(context, location);
@@ -1154,7 +1168,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const mapped = !!report && onMap(report.category);
   const fileHint = plan ? fileHintText(plan) : sf ? SF_FILE_HINT : NO_REPORT_HINT;
   const failedHint = plan ? reportFailedHintText(plan) : sf ? SF_FAILED_HINT : '';
-  const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error', selected);
+  const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error' && !missing, selected);
   const copyLabel = !placed || plan?.outside ? COPY_DETAILS_NO_PLACE : elsewhere === 'county' ? COPY_DETAILS_COUNTY : COPY_DETAILS;
   const details = detailsText(
     {
@@ -1208,7 +1222,7 @@ function Result({ input }: { input: IdentifyRequest }) {
       ? {
           key: 'Location',
           value: LOCATION_SOURCE_NAME[source],
-          detail: accuracy ? `±${accuracy} m` : (input.address ?? ''),
+          detail: accuracy ? `±${shownMeters(accuracy)}` : (input.address ?? ''),
           mark: '✓',
         }
       : { key: 'Location', value: 'Text only', detail: 'no map point', mark: '–' },
@@ -1243,6 +1257,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         revealEmergency('size');
       }}
     >
+      {stepLine}
       <CategoryHeader
         titleRef={heading}
         uri={photoUri}
@@ -1272,7 +1287,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         <GroupedList style={styles.check}>
           <View style={styles.dupLoading}>
             <ActivityIndicator color={colors.textMuted} />
-            <Text ref={checkingText} style={type.bodyMuted}>Checking open city reports within {NEARBY_RADIUS_M} m…</Text>
+            <Text ref={checkingText} style={type.bodyMuted}>Checking open city reports within {shownMeters(NEARBY_RADIUS_M)}…</Text>
           </View>
         </GroupedList>
       ) : null}
@@ -1287,9 +1302,10 @@ function Result({ input }: { input: IdentifyRequest }) {
               radius={NEARBY_RADIUS_M}
               detail={
                 nearest && newest
-                  ? `${nearby.length >= NEARBY_MAX ? `Closest of the ${NEARBY_MAX} newest` : 'Nearest'} ${Math.round(nearest.distance_m)} m, newest filed ${days(newest.days_open)} ago, last 30 days`
+                  ? `${nearby.length >= NEARBY_MAX ? `Closest of the ${NEARBY_MAX} newest` : 'Nearest'} ${shownMeters(Math.round(nearest.distance_m))}, newest filed ${lastYear ? monthDay(newest.requested_at) : `${days(newest.days_open)} ago, last 30 days`}`
                   : 'Same kind, last 30 days'
               }
+              note={lastYear}
             />
           ) : null}
           {contextState === 'none' ? (
@@ -1349,9 +1365,14 @@ function Result({ input }: { input: IdentifyRequest }) {
         <View style={styles.section}>
           <FaultCard
             compact
-            kicker="Duplicate check failed"
-            body={`Couldn't check for open reports nearby${contextError ? ` (${contextError})` : ''}. Neighbors may already have reported this.`}
-            action={{ label: 'Retry check', onPress: retryCheck }}
+            kicker={missing ? 'Duplicate check incomplete' : 'Duplicate check failed'}
+            body={
+              missing
+                ? missingRecordsText(missing)
+                : `Couldn't check for open reports nearby${contextError ? ` (${contextError})` : ''}. Neighbors may already have reported this.`
+            }
+            bodyRef={missing ? noCheckMessage : undefined}
+            action={missing ? undefined : { label: 'Retry check', onPress: retryCheck }}
             actionRef={retryLink}
           >
             {canReport ? (
@@ -1476,11 +1497,6 @@ function Result({ input }: { input: IdentifyRequest }) {
             {reportState === 'error' && notYetLine ? <Text style={[type.small, styles.center]}>{NO_REPORT_HINT}</Text> : null}
           </>
         ) : null}
-        {report?.emergency ? null : (
-          <View style={styles.danger}>
-            <DangerLink centered />
-          </View>
-        )}
       </View>
     </ScrollView>,
   );
@@ -1493,6 +1509,9 @@ const useStyles = themed(({ colors, type }) =>
     mock: { paddingHorizontal: 16, paddingBottom: 4 },
     body: { flexGrow: 1, paddingTop: 8, paddingHorizontal: 16, gap: 16 },
     scroll: { flexGrow: 1, paddingTop: 8, paddingHorizontal: 16 },
+    stepLine: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: space.md },
+    stepAbove: { marginBottom: space.margin },
+    time: { ...type.note, fontWeight: '500' },
     identRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
     inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     pickHead: { gap: 6, paddingBottom: 14 },
@@ -1507,7 +1526,6 @@ const useStyles = themed(({ colors, type }) =>
     },
     footer: { marginTop: 'auto', paddingTop: 16, paddingBottom: 14, gap: 10 },
     center: { textAlign: 'center' },
-    danger: { alignItems: 'center' },
     section: { paddingTop: 20 },
     check: { marginTop: space.roomy },
     near: { paddingTop: space.sm },

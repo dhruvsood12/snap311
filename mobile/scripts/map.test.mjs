@@ -712,21 +712,21 @@ test('the card count names the grouping radius of the data it reads: 160 m on #1
   assert.equal(mapRadius([]), null, 'with no places there is no row to read the grouping radius from');
   const counts = (data) => Object.fromEntries(readPlaces(data.clusters).map((place) => [place.id, placeCount(place, NOW)]));
   assert.deepEqual(counts(PUBLIC), {
-    k97pubpothole: { count: '3 reports within 160 m', time: 'first 3 d ago', spoken: '3 reports within 160 meters, first 3 days ago' },
+    k97pubpothole: { count: '3 reports within 160\u00A0m', time: 'first 3 d ago', spoken: '3 reports within 160 meters, first 3 days ago' },
     k97pubgraffiti: { count: '1 report', time: 'yesterday', spoken: '1 report, yesterday' },
-    k97pubvehicle: { count: '2 reports within 160 m', time: 'first 8 d ago', spoken: '2 reports within 160 meters, first 8 days ago' },
+    k97pubvehicle: { count: '2 reports within 160\u00A0m', time: 'first 8 d ago', spoken: '2 reports within 160 meters, first 8 days ago' },
     k97publight: { count: '1 report', time: '46 d ago', spoken: '1 report, 46 days ago' },
     k97pubsewer: { count: '1 report', time: 'today', spoken: '1 report, today' },
   });
   assert.deepEqual(counts(V1), {
-    j57v1pothole: { count: '3 reports within 75 m', time: 'first 3 d ago', spoken: '3 reports within 75 meters, first 3 days ago' },
+    j57v1pothole: { count: '3 reports within 75\u00A0m', time: 'first 3 d ago', spoken: '3 reports within 75 meters, first 3 days ago' },
     j57v1vehicle: { count: '1 report', time: '2 d ago', spoken: '1 report, 2 days ago' },
-    j57v1graffiti: { count: '2 reports within 75 m', time: 'first 2 d ago', spoken: '2 reports within 75 meters, first 2 days ago' },
+    j57v1graffiti: { count: '2 reports within 75\u00A0m', time: 'first 2 d ago', spoken: '2 reports within 75 meters, first 2 days ago' },
     j57v1light: { count: '1 report', time: '46 d ago', spoken: '1 report, 46 days ago' },
   });
   const code = readFileSync(MAP, 'utf8').replace(/\s+/g, ' ');
   assert.match(code, /const radius = mapRadius\(clusters\);/);
-  assert.match(code, /\{radius === null \? null : \( <Text style=\{type\.small\}>Number on a pin = reports within \{radius\} m\. A ring groups nearby places; tap it to zoom in\.<\/Text> \)\}/);
+  assert.match(code, /\{radius === null \? null : \( <Text style=\{type\.small\}>Number on a pin = reports within \{shownMeters\(radius\)\}\. A ring groups nearby places; tap it to zoom in\.<\/Text> \)\}/);
   assert.doesNotMatch(code, /within 75 m/);
   const card = readFileSync(join(dirname(CLIENT), 'components', 'ClusterCard.tsx'), 'utf8').replace(/\s+/g, ' ');
   assert.match(card, /const count = placeCount\(cluster\);/);
@@ -912,7 +912,7 @@ test('v1 rows are never read as #160: 75 m and the saved fields, shown by Pacifi
     const first = typeof row.first_reported_at === 'number' ? ['3 d ago', '3 days ago'] : ['today', 'today'];
     assert.deepEqual(
       placeCount(place, NOW),
-      { count: '3 reports within 75 m', time: `first ${first[0]}`, spoken: `3 reports within 75 meters, first ${first[1]}` },
+      { count: '3 reports within 75\u00A0m', time: `first ${first[0]}`, spoken: `3 reports within 75 meters, first ${first[1]}` },
       name,
     );
     assert.equal(place.shape, 'v1', name);
@@ -939,7 +939,7 @@ test('#160 rows are never read as v1: 160 m, Pacific days and only the public fi
     assert.equal(placeAgency(place.latest), 'PW - Street and Sewer Repair', name);
     assert.equal(placeAddress(place.latest), null, name);
     assert.deepEqual([pinMarkOf(place.latest).glyph, pinMarkOf(place.latest).name], ['groupStreets', 'Streets and sidewalks'], name);
-    assert.deepEqual(placeCount(place, NOW), { count: '3 reports within 160 m', time: 'first 3 d ago', spoken: '3 reports within 160 meters, first 3 days ago' }, name);
+    assert.deepEqual(placeCount(place, NOW), { count: '3 reports within 160\u00A0m', time: 'first 3 d ago', spoken: '3 reports within 160 meters, first 3 days ago' }, name);
     assert.deepEqual(placeCount(row, NOW), placeCount(place, NOW), `${name}: the raw row reads the same as the place`);
   }
 });
@@ -1586,7 +1586,7 @@ test('render: a v1 row with a minute-level time and an exact point shows its Pac
     assert.equal(roundCoord(Number(lng)), Number(lng), label);
   }
   assert.ok(pins.some(([, label, lat, lng]) => label.startsWith('Pothole') && Number(lat) === 37.781 && Number(lng) === -122.421), 'the pothole saved at 37.78116, -122.42067 shows at 37.781, -122.421');
-  assert.equal(placeCount({ ...V1.clusters[0], last_reported_at: V1.clusters[0].last_reported_at }, NOW).count, '3 reports within 75 m', 'grouping on v1 is still 75 m');
+  assert.equal(placeCount({ ...V1.clusters[0], last_reported_at: V1.clusters[0].last_reported_at }, NOW).count, '3 reports within 75\u00A0m', 'grouping on v1 is still 75 m');
 });
 
 function sfAgencyWords(authorities) {
@@ -1672,7 +1672,7 @@ test('render: outside San Francisco no list row, pin label or card says an SF ag
 test('a v1 row with a broken time never throws: NaN, Infinity or a time past the Date range hides the time and shows the rest', async () => {
   const { readPlaces, placeCount } = await appModule('mapPlace.ts');
   const { labels } = await import('./renderApp.mjs');
-  const hidden = { count: '3 reports within 75 m', time: null, spoken: '3 reports within 75 meters' };
+  const hidden = { count: '3 reports within 75\u00A0m', time: null, spoken: '3 reports within 75 meters' };
   for (const bad of [NaN, Infinity, -Infinity, 1e20, -1e20, 8.64e15]) {
     const row = { ...V1.clusters[0], first_reported_at: bad, last_reported_at: bad, latest: { ...V1.clusters[0].latest, _creationTime: bad } };
     const [place] = readPlaces([row]);

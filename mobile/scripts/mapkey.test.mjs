@@ -126,6 +126,7 @@ async function summaryHost(fontScale) {
     demoShareText: texts.demoShareText,
     totalsNoun: texts.totalsNoun,
     demoKeyText: texts.demoKeyText,
+    shownMeters: texts.shownMeters,
     Icon: 'Icon',
     Text: 'Text',
     View: 'View',

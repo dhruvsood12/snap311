@@ -378,7 +378,7 @@ v2.0.2 is v2.0.1 (`ddb6d0e`) with two more pull requests, both merged on Decembe
 - **A 911 warning can still be missed** (#317, #359), or be lost in a few rare faults on the server (#339). A second one can be lost if it arrives just as the first late alert is being closed (#379). On Android, a late 911 alert can, in rare cases, come up once more after it was answered (#317, #360). Nobody can tell from the alert whether it's new. If anyone is in danger, call 911. Only if you know that nobody is, press *Close* again. [STATUS](STATUS.md#known-limitations) has all of these.
 
 ## Next version
-What is on its way into the release after v2.0.2. It has no number and no date yet.
+What is on its way into the release after v2.0.2. It isn't released, and it has no number and no date yet. Two changes to the 911 warnings and the 911 link stand here. The other fixes after v2.0.2 are in [STATUS](STATUS.md#now-dec-23-2026), under "After v2.0.2".
 
 **The late 911 alert: a second warning is no longer lost behind the first** (#379, and with it #360). That's the phone's own alert, which comes when Claude flags a danger after you've left that report's page. The [rule](DECISIONS.md#2026-12-28) says what it does and why.
 - **A second warning gets its own alert.** If you have two reports on the way and Claude flags both, the second alert comes after you've answered the first. In v2.0.2 and v2.0.1 the second warning can be lost. For now both alerts have the same words, so the second can look like the first one again. If anyone is in danger, call 911.
@@ -387,13 +387,20 @@ What is on its way into the release after v2.0.2. It has no number and no date y
 - **After *Call 911* nothing gets in the way of the call.** The next alert comes when you're back in the app, or once the app has stayed in front for 10 seconds. If the call couldn't start, one comes at once, as before.
 - **A press on an alert that was left over doesn't bring up one more** on Android (#360).
 - **What it costs:** you can see two alerts about the same thing, and the same warning can come up twice if you press *Call 911* on it within 2.1 seconds. The rest is in [STATUS](STATUS.md#known-limitations), with the rare cases that are left.
-- **A warning can still be missed** as before, if Fixline is closed or in the background when Claude answers (#317), in one rare case on the iPhone, after which every later warning stays silent too until the app is started again (#359), and after a few rare faults on the server (#339).
+- **A warning can still be missed** as before, if Fixline is closed or in the background when Claude answers (#317), in one rare case on the iPhone, after which every later warning stays silent too until the app is started again (#359), and if Claude's answer is broken in a way that the server can't tell from the text on a sign (#339).
 
-**What has been checked:** the app's tests and a model of both phones. No phone and no simulator has shown any of it yet.
+**What has been checked of the late alert:** the app's tests and a model of both phones. No phone and no simulator has shown any of it yet.
 
-**What has to be looked at before the tag,** on the iPhone Simulator and the Android emulator, only in the test copy that can't call anyone:
+**What has to be looked at in the late alert before the tag,** on the iPhone Simulator and the Android emulator, only in the test copy that can't call anyone:
 1. **The title "Another possible emergency"** on Android, 360 dp wide, at 200 % text, if the alert for a later warning gets words of its own by then. If "emergency" is cut off, the title goes back to design.
 2. **Two alerts, one after the other,** on each phone: the second comes after *Close* on the first, and *Close* doesn't count on it for 2.1 seconds.
 3. **A warning that is still owed comes back after another alert of the app has replaced it** (#360), on Android.
 
 These checks can't show how long a phone takes to open a call. Never press *Call 911* to test it.
+
+**The link *In danger? Call 911* stands at the top right on every view of Result** (#380, #384):
+- **What was wrong:** v2.0.1 and v2.0.2 don't have it while a photo is being identified, after that failed, or on the list of categories. On the finished result it was at the very end. In v2.0.2, if the result was short, that was exactly where *Cancel* or *Use this category* had been a moment before, so a finger could land on it and open the phone's call screen. For v2.0.1 that wasn't worked out.
+- **What is new:** it stands in the bar at the top, opposite the back arrow, and doesn't scroll. It's there beside the red *Call 911* card too. "Step 2 of 2" and the time are now the first line of the page. With large text on a phone held upright, the bar shows only the arrow and the link. On the iPhone, the page of Report starts 4 points lower.
+- **What can still happen** ([STATUS](STATUS.md#known-limitations)): the link can come up under your finger if you turn the phone just as you press a button on Result. It can also on a small, old Android phone with the largest text, if *Identify* is tapped twice quickly while the keyboard is open.
+- **A distance no longer breaks before its "m"** at large text, as in "within 75 m" (#380).
+- **Not checked:** no phone has shown any of this. The places of the buttons and the link are calculated.

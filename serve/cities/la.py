@@ -2,17 +2,32 @@
 
 Datasets: MyLA311 publishes one cases dataset per calendar year. The pack names `dataset`, the dataset of
 `dataset_year`; `next_year_dataset`, the year after's, null until its id is known; and `history_dataset`, last
-year's. The year comes from the clock and the pack, never from the data. In a year the pack has no dataset for,
-the open check answers unchecked.
+year's. The year comes from the clock and the pack, never from the data.
+
+A year without its own dataset, as from January 1 until the city publishes the new one and the pack names it: while
+the NEARBY_DAYS window still reaches into last year (Jan 1 to Jan 30), the open check reads last year's dataset
+alone. An open case found there is shown. An empty answer is unchecked, never none, because a case of this year would
+be missing from it. From Jan 31 the open check asks nothing and is unchecked. The app tells this state by
+data_as_of, which is then in last year, while requested_at plus days_open is the server's clock.
+
+Put the new id into the pack only once that dataset goes back to January 1 and its newest record is from the new year
+and less than STALE_DATA_DAYS old. Until then last year's dataset does more. From then on it no longer answers alone,
+so an empty or older new one turns every open check off, and last year's open cases disappear. Nothing here can see
+that a dataset starts late: with a first record from January 10, an empty answer would count although the cases before
+it are missing.
 
 Open check: a lat/lng box on the geolocation columns (the point column is empty, so never within_circle), then
 haversine within RADIUS_M, last NEARBY_DAYS days, the pack's open statuses. "Reported" counts as open only while
 closeddate is null: the city sets closeddate on a case it refers on. It reads this year's dataset, and also
 history_dataset while the NEARBY_DAYS window starts before Jan 1 (Jan 1 to Jan 30), merged by case id; either
 failing answers unchecked. It runs only when this year's dataset's newest record is known, not after now and less
-than STALE_DATA_DAYS old; at most LIVE_SLOTS checks are in flight, and a request waits at most LIVE_JOIN_S for one.
-The whole lookup, DNS, connect, TLS and every read of both queries included, ends within TIMEOUT_LIVE_S of wall
-time, so a slot is free again by then. Otherwise, or on any failure, the body is unchecked.
+than STALE_DATA_DAYS old. Last year's dataset alone can never pass that rule, so its age is measured at the end of
+its year instead: its newest record before Jan 1 must be from that year's last STALE_DATA_DAYS day(s), Dec 31. A
+record in it dated this year is not looked at for that (_newest_bound). The rule shows that the dataset ran to the
+end of the year. It doesn't show that the city still updates it.
+At most LIVE_SLOTS checks are in flight, and a request waits at most LIVE_JOIN_S for one. The whole lookup, DNS,
+connect, TLS and every read of both queries included, ends within TIMEOUT_LIVE_S of wall time, so a slot is free
+again by then. Otherwise, or on any failure, the body is unchecked.
 
 Fix time: whole-day histograms of Closed cases from this year's dataset and history_dataset, last 12 months,
 computed off the request path and cached in CACHE_PATH. A request only reads the cache. In a year the pack has no
@@ -36,7 +51,12 @@ Known limits:
 - The box is sized at 111,320 m per degree, haversine at R = 6,371 km, so the box reaches about 74.92 m north,
   south, east and west of the point: a case between 74.92 m and 75 m along those lines is missed.
 - In January the open check trusts that the city still updates last year's dataset: a December case closed in
-  January is only right there if it does. This is not measured.
+  January is only right there if it does. This is not measured. A hint against it, from one day
+  (docs/evidence/v2/la_mapping_check.json, 2026-12-17): 94,721 of the 2025 dataset's 1,740,712 cases (5.4%) still
+  had a status that reads as open, against 102,207 of 2,280,976 (4.5%) in the 2026 one.
+- The 2025 dataset's newest record was from 2025-12-31 12:59:54 and the 2026 one starts on 2026-01-01 00:00:31 (same
+  file). If that repeats, cases from the afternoon of Dec 31 are in neither dataset, and until Jan 30 an empty answer
+  can miss one.
 - A hung DNS lookup cannot be cancelled: its thread runs on, holding one of DNS_SLOTS, and a lookup that finds
   every DNS slot held fails at once. serve/area_name.py's lookups have a pool of their own (dns_pool).
 """
@@ -347,14 +367,24 @@ def _spec(label: str) -> dict[str, Any] | None:
     return _PACK["types"].get(label)
 
 
-def _year_dataset(now: datetime) -> str | None:
-    """The pack's cases dataset for now's calendar year, or None when it has none."""
-    year = _LIVE["dataset_year"]
-    if now.year == year:
+def _dataset_of(year: int) -> str | None:
+    """The pack's cases dataset for a calendar year, or None when it has none."""
+    first = _LIVE["dataset_year"]
+    if year == first:
         return _LIVE["dataset"]
-    if now.year == year + 1:
+    if year == first + 1:
         return _LIVE.get("next_year_dataset")
     return None
+
+
+def _year_dataset(now: datetime) -> str | None:
+    """The pack's cases dataset for now's calendar year, or None when it has none."""
+    return _dataset_of(now.year)
+
+
+def _last_year_dataset(now: datetime) -> str | None:
+    """Last year's dataset while the NEARBY_DAYS window starts before Jan 1, else None."""
+    return _dataset_of(now.year - 1) if now - timedelta(days=NEARBY_DAYS) < datetime(now.year, 1, 1) else None
 
 
 def _dataset_name(dataset: str) -> str:
@@ -366,9 +396,13 @@ def _dataset_name(dataset: str) -> str:
 
 
 def _open_check_datasets(now: datetime) -> list[str]:
-    """This year's dataset, then history_dataset while the NEARBY_DAYS window starts before Jan 1."""
+    """This year's dataset, then history_dataset while the NEARBY_DAYS window starts before Jan 1. In a year the pack
+    has no dataset for, last year's alone while the window reaches into it."""
     current = _year_dataset(now)
     if not current:
+        last_year = _last_year_dataset(now)
+        if last_year:
+            return [last_year]
         raise LookupError(f"the pack has no MyLA311 cases dataset for {now.year}")
     history = _LIVE.get("history_dataset")
     if history and history != current and now - timedelta(days=NEARBY_DAYS) < datetime(now.year, 1, 1):
@@ -380,7 +414,8 @@ def _meta_dataset(now: datetime) -> str:
     """The dataset whose newest record dates the body: this year's, else the newest the pack has for an earlier
     year."""
     earlier = _LIVE.get("next_year_dataset") if now.year > _LIVE["dataset_year"] + 1 else None
-    return _year_dataset(now) or earlier or _LIVE.get("history_dataset") or _LIVE["dataset"]
+    return (_year_dataset(now) or _dataset_of(now.year - 1) or earlier or _LIVE.get("history_dataset")
+            or _LIVE["dataset"])
 
 
 def _no_dataset_reason(year: int) -> str:
@@ -610,10 +645,19 @@ def _refresh_label(label: str) -> None:
         _store({label: entry})
 
 
+def _newest_bound(dataset: str) -> datetime:
+    """The latest createddate that may date dataset: now, or the last second of last year for last year's dataset. One
+    record in it dated in January would otherwise date the whole body in this year, and hide last year's open cases."""
+    now = _now()
+    if dataset == _dataset_of(now.year - 1):
+        return datetime(now.year, 1, 1) - timedelta(seconds=1)
+    return now
+
+
 def _fetch_newest(dataset: str, timeout: float = TIMEOUT_STATS_S) -> str | None:
-    """The newest createddate in dataset that is not after now, so a record dated in the future never counts."""
+    """The newest createddate in dataset that is not after _newest_bound, so a record dated later never counts."""
     rows = _soql(dataset, {"$select": f"max({_F['created']}) as newest",
-                           "$where": f"{_F['created']} <= '{_iso(_now())}'"}, timeout)
+                           "$where": f"{_F['created']} <= '{_iso(_newest_bound(dataset))}'"}, timeout)
     newest = _parse_ts(rows[0].get("newest")) if rows and isinstance(rows[0], dict) else None
     return _iso(newest) if newest else None
 
@@ -631,14 +675,14 @@ def _refresh_meta(dataset: str) -> None:
 
 def _newest_record(dataset: str) -> datetime | None:
     """The cached newest record of dataset, refreshed off the request path when it is missing, an hour old, for
-    another dataset or after now. None until a usable one is cached. An entry without a dataset is the pack's
-    `dataset`'s."""
+    another dataset or after _newest_bound. None until a usable one is cached. An entry without a dataset is the
+    pack's `dataset`'s."""
     with _lock:
         meta = _load_cache().get(META_KEY)
     newest = None
     if isinstance(meta, dict) and meta.get("dataset", _LIVE["dataset"]) == dataset:
         newest = _parse_ts(meta.get("newest"))
-    if newest is not None and newest > _now():
+    if newest is not None and newest > _newest_bound(dataset):
         newest = None
     if newest is None or not _is_fresh(meta, META_TTL_S):
         _refresh_async(META_KEY, lambda: _refresh_meta(dataset))
@@ -668,27 +712,32 @@ def _warn_once(key: str, msg: str, *args: Any) -> None:
 
 
 def _live_data_ok(dataset: str | None, newest: datetime | None) -> bool:
-    """False when the pack has no dataset for this year, until that dataset's newest record is known, when the
-    record is from an earlier year, or when it is more than STALE_DATA_DAYS old. All but the second are logged
-    once."""
+    """False until dataset's newest record is known, when that record is not from the dataset's year, or when it is
+    more than STALE_DATA_DAYS old. dataset None is a year the pack has no dataset for: the same then holds for
+    _last_year_dataset, with its age measured at the end of its year, and False when there is none. All but the
+    first are logged once."""
     now = _now()
+    year = now.year
     if dataset is None:
-        _warn_once(f"no-dataset:{now.year}",
-                   "la: the pack has no MyLA311 cases dataset for %d (%s): open checks answer unchecked until a "
-                   "pack update names it", now.year, _no_dataset_reason(now.year))
-        return False
+        _warn_once(f"no-dataset:{year}",
+                   "la: the pack has no MyLA311 cases dataset for %d (%s): until a pack update names it, open checks "
+                   "answer unchecked, except for an open case found in last year's dataset, which is asked until "
+                   "Jan 30", year, _no_dataset_reason(year))
+        dataset = _last_year_dataset(now)
+        if dataset is None:
+            return False
+        now, year = datetime(year, 1, 1), year - 1
     if newest is None:
         return False
-    if newest.year < now.year:
+    if newest.year != year:
         _warn_once(f"rollover:{_iso(newest)}",
-                   "la: newest record in %s (%s) is %s, but it is %d now: the pack's dataset for %d holds "
-                   "an earlier year, so open checks answer unchecked",
-                   dataset, _dataset_name(dataset), _iso(newest), now.year, now.year)
+                   "la: newest record in %s (%s) is %s, but the pack gives it the year %d: open checks answer "
+                   "unchecked", dataset, _dataset_name(dataset), _iso(newest), year)
         return False
     if now - newest > timedelta(days=STALE_DATA_DAYS):
         _warn_once(f"stale:{dataset}:{_iso(newest)}",
-                   "la: newest record in %s is %s, more than %d day(s) old: open checks answer unchecked",
-                   dataset, _iso(newest), STALE_DATA_DAYS)
+                   "la: newest record in %s is %s, more than %d day(s) before %s: open checks answer unchecked",
+                   dataset, _iso(newest), STALE_DATA_DAYS, _iso(now))
         return False
     return True
 
@@ -758,6 +807,8 @@ class LAAdapter:
         return self._body(label, None, None, live=False)
 
     def _body(self, label: str, lat: Any, lng: Any, live: bool) -> dict[str, Any]:
+        """An empty answer counts only in a year the pack has a dataset for, read from the clock after the answer: a
+        check that began before midnight on Dec 31 never says none in January."""
         try:
             ft = _cached_fix_time(label)
         except Exception:
@@ -772,7 +823,7 @@ class LAAdapter:
             spec = _spec(label)
             if live and spec and spec.get("live_check") and _live_data_ok(current, newest):
                 found = _live_check(label, float(lat), float(lng))
-                if found is not None:
+                if found is not None and (found or _year_dataset(_now())):
                     nearby, checked = found, True
         except Exception:
             nearby, checked = [], False

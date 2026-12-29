@@ -2,7 +2,7 @@ import { ComponentProps, ReactNode, useEffect, useState } from 'react';
 import { Image, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import workGroups from '../../../contracts/work_groups.json';
 import { Text } from './Text';
-import { duplicateRowLabel, optionLabel, pipelineStepLabel } from '../a11yText';
+import { duplicateRowLabel, optionLabel, pipelineStepLabel, saidText, shownMeters } from '../a11yText';
 import type { WorkGroup } from '../api';
 import { authorityOf } from '../categories';
 import { stepTime } from '../elapsed';
@@ -247,6 +247,7 @@ export function DuplicateRow({
   capped,
   radius,
   detail,
+  note = null,
   action,
   rowRef,
 }: {
@@ -254,21 +255,23 @@ export function DuplicateRow({
   capped?: boolean;
   radius: number;
   detail: string | null;
+  note?: string | null;
   action?: ReactNode;
   rowRef?: ComponentProps<typeof View>['ref'];
 }) {
   const styles = useStyles();
   const shown = count === 0 ? 'None' : `${count}${capped ? '+' : ''}`;
   return (
-    <View ref={rowRef} style={styles.dupRow} accessible accessibilityLabel={duplicateRowLabel(count, capped, radius, detail)}>
+    <View ref={rowRef} style={styles.dupRow} accessible accessibilityLabel={duplicateRowLabel(count, capped, radius, detail, note)}>
       <View style={styles.statText}>
         <Text style={styles.statLabel}>
-          Open {count === 1 ? 'report' : 'reports'} within {radius} m
+          Open {count === 1 ? 'report' : 'reports'} within {shownMeters(radius)}
         </Text>
         {detail ? <Text style={styles.statDetail}>{detail}</Text> : null}
       </View>
       <Text style={[styles.statValue, count > 0 && styles.countOpen]}>{shown}</Text>
       {action ?? null}
+      {note ? <Text style={styles.statNote}>{note}</Text> : null}
     </View>
   );
 }
@@ -316,7 +319,7 @@ export function EvidenceTable({ rows, right }: { rows: Evidence[]; right?: React
               key={row.key}
               style={[styles.evidence, index === 0 && styles.evidenceFirst]}
               accessible
-              accessibilityLabel={`${row.key}: ${row.value}, ${row.detail}`}
+              accessibilityLabel={saidText(`${row.key}: ${row.value}, ${row.detail}`)}
             >
               <Text style={[type.label, styles.evidenceKey, { width: keyWidth }]}>{row.key}</Text>
               <Text style={[styles.evidenceValue, styles.grow]}>
@@ -413,7 +416,7 @@ export function FaultCard({
           importantForAccessibility={titleLabel ? 'no-hide-descendants' : 'auto'}
         >
           <Icon name="alert" size={compact ? 16 : 18} color={colors.danger} />
-          <Label color={colors.danger}>{kicker}</Label>
+          <Label color={colors.danger} style={styles.faultHeading}>{kicker}</Label>
         </View>
         {action ? <TextLink linkRef={actionRef} label={action.label} onPress={action.onPress} /> : null}
       </View>
@@ -520,6 +523,7 @@ const useStyles = themed(({ colors, type, shadow }) =>
     statText: { flex: 1, minWidth: 140, gap: 2 },
     statLabel: { ...type.bodyLarge },
     statDetail: { ...type.footnote },
+    statNote: { ...type.footnote, width: '100%' },
     statValue: { ...type.numeral, color: colors.textMuted },
     countOpen: { color: colors.text },
     whyHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12 },
@@ -586,6 +590,7 @@ const useStyles = themed(({ colors, type, shadow }) =>
       rowGap: 4,
     },
     faultCode: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+    faultHeading: { flexShrink: 1 },
     ack: {
       minHeight: 48,
       flexDirection: 'row',

@@ -486,7 +486,7 @@ test('coverage rows for the enabled cities say what Fixline does in each, with n
   const { PLACE_CITIES } = await import('../src/place.ts');
   assert.deepEqual(coverageRows(PLACE_CITIES.map((city) => city.id)), [
     'San Francisco: Fixline suggests the problem, checks for open city reports nearby, writes the report and links to SF311. Photo accuracy is measured in this city.',
-    'Los Angeles: Fixline suggests the problem, checks for open city reports nearby for most problems and links to MyLA311. Photo accuracy is not measured in this city.',
+    "Los Angeles: Fixline suggests the problem, checks for open city reports nearby for most problems and links to MyLA311. From January 1 each year, the check is limited or off until Fixline has the city's new records. Photo accuracy is not measured in this city.",
     'San Diego: Fixline suggests the problem, checks for open city reports nearby for most problems and links to Get It Done. Photo accuracy is not measured in this city.',
     "The rest of California: Fixline suggests the problem and names the city or county to report it to. It doesn't check for open reports or write a report there. Photo accuracy is not measured there.",
   ], 'design round 7 L4: no written-report claim for a city whose writer the server controls');
@@ -1009,13 +1009,13 @@ test('release polish S2: Welcome and About promise a written report only where F
   const about = source('app/(tabs)/about.tsx');
   const does = about.slice(about.indexOf('const DOES = ['), about.indexOf('];', about.indexOf('const DOES = [')));
   const doesNot = about.slice(about.indexOf('const DOES_NOT = ['), about.indexOf('];', about.indexOf('const DOES_NOT = [')));
-  assert.ok(does.includes(`\n  "Where the city's data allows, checks for open city reports of the same kind within 75 m, and how long similar problems usually take to fix.",\n`));
+  assert.ok(does.includes(`\n  "Where the city's data allows, checks for open city reports of the same kind within 75\\u00A0m, and how long similar problems usually take to fix.",\n`));
   assert.ok(does.includes(`\n  "Where Fixline can, Claude writes the report in your language, with an English copy for the city, and flags anything dangerous. Where it can't yet, it says so.",\n`));
   assert.ok(doesNot.includes(`\n  "It never files for you. Copy the report or the details into your city's 311 service, such as SF311, MyLA311 or Get It Done.",\n`));
   const { coverageRows } = await import('./appModules.mjs').then(({ appModule }) => appModule('coverage.ts'));
   const [sf, la, sd] = coverageRows(['sf', 'la', 'sd']);
   assert.equal(sf, 'San Francisco: Fixline suggests the problem, checks for open city reports nearby, writes the report and links to SF311. Photo accuracy is measured in this city.', 'the SF row is unchanged');
-  assert.equal(la, 'Los Angeles: Fixline suggests the problem, checks for open city reports nearby for most problems and links to MyLA311. Photo accuracy is not measured in this city.');
+  assert.equal(la, "Los Angeles: Fixline suggests the problem, checks for open city reports nearby for most problems and links to MyLA311. From January 1 each year, the check is limited or off until Fixline has the city's new records. Photo accuracy is not measured in this city.");
   assert.equal(sd, 'San Diego: Fixline suggests the problem, checks for open city reports nearby for most problems and links to Get It Done. Photo accuracy is not measured in this city.');
   for (const text of [WELCOME_CARDS[0].body, WELCOME_CARDS[1].body, does, doesNot, la, sd]) {
     assert.doesNotMatch(text, /then writes a report in your language|which city department usually handles it|\bRead it, then copy it\b|'Claude writes the report in your language|'Checks for open city reports/, text.slice(0, 60));

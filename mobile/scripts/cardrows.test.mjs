@@ -223,7 +223,7 @@ test('the count and time at the top are one stop with meters and the time spelle
   assert.match(code, /<View style=\{headerScrolls \? styles\.labels : styles\.topLabels\} accessible=\{count\.spoken !== null\} accessibilityLabel=\{count\.spoken \?\? undefined\}>/);
   const { placeCount } = helpers;
   assert.deepEqual(placeCount({ count: 3, first_reported_at: NOW - 46 * 24 * 60 * MIN, last_reported_at: NOW }, NOW), {
-    count: '3 reports within 75 m',
+    count: '3 reports within 75\u00A0m',
     time: 'first 46 d ago',
     spoken: '3 reports within 75 meters, first 46 days ago',
   });
@@ -235,7 +235,7 @@ test('the count and time at the top are one stop with meters and the time spelle
   }, 'a v1 time is shown as its Pacific day, by the coordinator\'s ruling, not as minutes');
   assert.deepEqual(placeCount({ count: 1, first_reported_at: NOW - 5 * MIN, last_reported_at: NOW - 5 * MIN }, NOW).time, 'yesterday', 'five minutes before midnight in San Francisco is the day before');
   assert.deepEqual(placeCount({ count: 3, first_day: '2026-11-02', last_day: '2026-12-18' }, day), {
-    count: '3 reports within 160 m',
+    count: '3 reports within 160\u00A0m',
     time: 'first 46 d ago',
     spoken: '3 reports within 160 meters, first 46 days ago',
   });

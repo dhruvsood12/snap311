@@ -1,15 +1,13 @@
-import { Linking, StyleSheet } from 'react-native';
+import { Linking } from 'react-native';
 import { TextLink } from './ui';
 
-export function DangerLink({ centered }: { centered?: boolean }) {
+export function DangerLink({ minHeight }: { minHeight?: number }) {
   return (
     <TextLink
       label="In danger? Call 911"
       accessibilityRole="link"
       onPress={() => Linking.openURL('tel:911').catch(() => {})}
-      style={centered ? styles.centered : undefined}
+      minHeight={minHeight}
     />
   );
 }
-
-const styles = StyleSheet.create({ centered: { textAlign: 'center' } });

@@ -1,3 +1,11 @@
+export function shownMeters(meters: number) {
+  return `${meters}\u00A0m`;
+}
+
+export function saidText(text: string) {
+  return text.replaceAll('\u00A0', ' ');
+}
+
 export function classificationText(name: string, confidence: number, agencyName: string | null) {
   const percent = Math.round(confidence * 100);
   const head = `${name}, ${percent} percent confident.`;
@@ -131,19 +139,23 @@ export function duplicateChoiceText() {
   return 'Choose Same issue or Different.';
 }
 
-export function duplicateCheckText(count: number, capped: boolean, radius: number, canReport = true) {
+export function lastYearText(year: number) {
+  return `Only the city's ${year} records were checked. Newer reports may be missing, and one listed as open may already be closed.`;
+}
+
+export function duplicateCheckText(count: number, capped: boolean, radius: number, canReport = true, note: string | null = null) {
   if (count === 0) {
     return `No open reports of this kind within ${radius} m.`;
   }
-  const found = openReportsText(count, capped, radius);
+  const found = [openReportsText(count, capped, radius), note].filter(Boolean).join(' ');
   return canReport ? `${found} ${duplicateChoiceText()}` : found;
 }
 
 export type CheckOutcome =
   | { state: 'loading' }
-  | { state: 'ready'; count: number; capped: boolean }
+  | { state: 'ready'; count: number; capped: boolean; note?: string | null }
   | { state: 'none'; line: string }
-  | { state: 'error' };
+  | { state: 'error'; incomplete?: boolean };
 
 export type CheckNews = { focus: 'checking' | 'duplicate' | 'retry' | 'noCheck' | 'route' | null; speech: string[] };
 
@@ -157,17 +169,21 @@ export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean,
     if (retry) {
       return { focus: 'duplicate', speech: noReport ? [noReport] : outcome.count > 0 ? [duplicateChoiceText()] : [] };
     }
-    return { focus: null, speech: withLine(duplicateCheckText(outcome.count, outcome.capped, radius, canReport)) };
+    return { focus: null, speech: withLine(duplicateCheckText(outcome.count, outcome.capped, radius, canReport, outcome.note)) };
   }
   if (outcome.state === 'none') {
     return retry ? { focus: 'noCheck', speech: noReport ? [noReport] : [] } : { focus: null, speech: withLine(outcome.line) };
   }
+  if (outcome.incomplete) {
+    return { focus: retry ? 'noCheck' : null, speech: [duplicateCheckIncompleteText(noReport)] };
+  }
   return { focus: retry ? 'retry' : null, speech: [duplicateCheckFailedText(noReport)] };
 }
 
-export function duplicateRowLabel(count: number, capped: boolean | undefined, radius: number, detail: string | null) {
+export function duplicateRowLabel(count: number, capped: boolean | undefined, radius: number, detail: string | null, note: string | null = null) {
   const text = openReportsText(count, capped, radius);
-  return detail ? `${text} ${detail}` : text;
+  const row = detail ? `${text} ${detail}` : text;
+  return saidText(note ? `${row}. ${note}` : row);
 }
 
 export function pipelineStepLabel(step: { label: string; state: string; ms?: number | null; note?: string }) {
@@ -179,7 +195,7 @@ export function pipelineStepLabel(step: { label: string; state: string; ms?: num
   } else if (step.ms != null && step.state !== 'running') {
     parts.push(`${(step.ms / 1000).toFixed(1)} seconds`);
   }
-  return parts.join(', ');
+  return saidText(parts.join(', '));
 }
 
 export function duplicateCheckStartText(radius: number) {
@@ -196,6 +212,14 @@ export function noteFullText(limit: number) {
 
 export function duplicateCheckFailedText(noReport: string | null = null) {
   return `Duplicate check failed. ${noReport ?? 'Retry the check, or tick the box to file without it.'}`;
+}
+
+export function duplicateCheckIncompleteText(noReport: string | null = null) {
+  return `Duplicate check incomplete. ${noReport ?? 'Tick the box to file without it.'}`;
+}
+
+export function missingRecordsText(year: number) {
+  return `Fixline doesn't have the city's ${year} records yet, so it can't tell if there are open reports nearby. Neighbors may already have reported this.`;
 }
 
 export function addressSearchText(query: string) {
@@ -305,7 +329,7 @@ export function listCountText(count: number | null, demo: boolean) {
 }
 
 export function cardCountText(count: number | null, radius: number, unit: 'm' | 'meters', demo: boolean) {
-  return count === null || count === 1 ? listCountText(count, demo) : `${listCountText(count, demo)} within ${radius} ${unit}`;
+  return count === null || count === 1 ? listCountText(count, demo) : `${listCountText(count, demo)} within ${unit === 'm' ? shownMeters(radius) : `${radius} ${unit}`}`;
 }
 
 export function demoCardText(several: boolean) {
@@ -475,7 +499,7 @@ export function optionLabel(option: { label: string; source: string; confidence:
 }
 
 export function aboutStepLabel(step: number, text: string) {
-  return `${step}. ${text}`;
+  return `${step}. ${saidText(text)}`;
 }
 
 export function inScreenOrder(...parts: Array<string | undefined>) {

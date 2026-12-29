@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { appModule, freshModule, stubModule } from './appModules.mjs';
 import { liveApp, shownText } from './renderApp.mjs';
+import { BACK } from './linkInBar.mjs';
 import { clock, passTime as pass } from './phoneClock.mjs';
 import { alerts, asked, breakAppState, closeAlerts, dialWith, drawAlerts, example, falseActiveWhen, keyboard, log, looks, open, opened, pausePhone, phoneIs, pressAlert, rebuildScreen, reports, rest, setKeyboard, settle, showing, takeDown, tellApp, turnApp, type, watching } from './resultScreen.mjs';
 
@@ -26,7 +27,6 @@ const DANGER = { ...SAFE, title: 'Power line down', description: 'A power line i
 const CARD = 'This looks dangerous. Call 911.';
 const TITLE = 'Possible emergency';
 const TEXT = 'What you sent earlier looks dangerous. If anyone is in danger, call 911.';
-const BACK = 'Back. Result, step\u00A02\u00A0of\u00A02';
 const CHANGE = 'Change category';
 const WRITE = 'Write my report';
 const CLOSE = 'Close';

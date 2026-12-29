@@ -1,8 +1,8 @@
-import type { CityContext, Filing, Jurisdiction, RequestType } from './api/types';
-import { type CheckNews, checkNews, countyText, findingPlaceText, linkText, noLinkText, outsideCaliforniaText, placeLostText, placeNews, reportPageText, retryOrCopyText, writerOffText } from './a11yText';
+import type { CityContext, Filing, Jurisdiction, NearbyReport, RequestType } from './api/types';
+import { type CheckNews, checkNews, countyText, findingPlaceText, lastYearText, linkText, noLinkText, outsideCaliforniaText, placeLostText, placeNews, reportPageText, retryOrCopyText, writerOffText } from './a11yText';
 import { agencyTitle } from './categories';
 import { type FilingPlan, filingPlan, pageNames, routeDetailText, routeWhyText, safeUrl } from './filing';
-import { type CityId, PLACE_CITIES, type Point, cityAt } from './place';
+import { type CityId, PLACE_CITIES, type Point, cityAt, pacificDate } from './place';
 
 export type CityService = {
   channel: string;
@@ -203,6 +203,31 @@ export function noLiveCheck(context: { nearby_checked: boolean; request_type?: R
   );
 }
 
+const DAY_MS = 86_400_000;
+const AGE_ROUNDING_DAYS = 0.005;
+
+type CheckAnswer = { jurisdiction?: Jurisdiction | null; nearby_open: readonly NearbyReport[]; data_as_of: string };
+
+export function lastYearChecked(context: CheckAnswer): number | null {
+  const [newest] = context.nearby_open;
+  if (context.jurisdiction?.id !== 'la' || !newest) {
+    return null;
+  }
+  const lastRecord = Number(context.data_as_of.slice(0, 4));
+  const checkedAt = new Date(Date.parse(`${newest.requested_at}Z`) + (newest.days_open + AGE_ROUNDING_DAYS) * DAY_MS);
+  return lastRecord < checkedAt.getUTCFullYear() ? lastRecord : null;
+}
+
+export function lastYearLine(context: CheckAnswer) {
+  const year = lastYearChecked(context);
+  return year ? lastYearText(year) : null;
+}
+
+export function missingYear(context: CheckAnswer & { nearby_checked: boolean }, today = pacificDate()): number | null {
+  const year = Number(today.slice(0, 4));
+  return context.jurisdiction?.id === 'la' && context.nearby_checked === false && Number(context.data_as_of.slice(0, 4)) < year ? year : null;
+}
+
 export function noCheckText(plan: FilingPlan | null, jurisdictionId: string | null | undefined) {
   const generic = !!jurisdictionId && !covered({ id: jurisdictionId });
   const place = plan && !plan.outside ? plan.place : null;
@@ -230,11 +255,12 @@ export function checkStarts(location: Point | null, radius: number, retry: boole
   return placeKnown(null, location) ? checkNews({ state: 'loading' }, radius, retry) : placeNews('finding', retry);
 }
 
-export function checkFails(city: CityAnswer | null, location: Point | null, radius: number, retry: boolean): CheckNews {
+export function checkFails(city: CityContext | null, location: Point | null, radius: number, retry: boolean): CheckNews {
   if (!placeKnown(city, location)) {
     return placeNews('lost', retry);
   }
-  return checkNews({ state: 'error' }, radius, retry, offersReport(city, location) ? null : noReportText(city, location, true));
+  const incomplete = !!city && missingYear(city) !== null;
+  return checkNews({ state: 'error', incomplete }, radius, retry, offersReport(city, location) ? null : noReportText(city, location, !incomplete));
 }
 
 export function elsewhereNews(context: CityAnswer, location: Point | null): CheckNews | null {
