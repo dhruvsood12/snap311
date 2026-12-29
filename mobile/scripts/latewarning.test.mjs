@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { appModule, freshModule, stubModule } from './appModules.mjs';
 import { liveApp, shownText } from './renderApp.mjs';
-import { BACK } from './linkInBar.mjs';
+import { BACK, LINK, assertLinkInBar } from './linkInBar.mjs';
 import { clock, passTime as pass } from './phoneClock.mjs';
 import { alerts, asked, breakAppState, closeAlerts, dialWith, drawAlerts, example, falseActiveWhen, keyboard, log, looks, open, opened, pausePhone, phoneIs, pressAlert, rebuildScreen, reports, rest, setKeyboard, settle, showing, takeDown, tellApp, turnApp, type, watching } from './resultScreen.mjs';
 
@@ -290,6 +290,47 @@ test('over the Report screen, with a photo taken and a note half typed, Close le
   assert.equal(report.html(), before);
   assert.deepEqual([log, opened], [[], []]);
 });
+
+for (const [os, name] of [['ios', 'ios'], ['android', "Android's alert over a page loaded as on an iPhone"]]) {
+  test(`${name}, two late alerts over Result, one after the other: Close moves no focus, says nothing, and leaves the page and the 911 link in its bar exactly as they were (#379, #380)`, async (t) => {
+    const screen = await writing(t, os);
+    await screen.replacePhoto('two');
+    await screen.press(WRITE);
+    await screen.replacePhoto('three');
+    log.length = 0;
+    const before = screen.html();
+    await screen.answer(0, DANGER);
+    await screen.answer(1, DANGER);
+    assertAlert(1, 'the first one');
+    await pressAlert(CLOSE);
+    assertAlert(2, 'the second one, after the answer');
+    await screen.pass(HOLD);
+    await pressAlert(CLOSE);
+    await screen.pass(3000);
+    assert.deepEqual([showing().length, watching()], [0, 0]);
+    assert.deepEqual(log, [], 'no focus move and no speech');
+    assert.equal(screen.html(), before);
+    assertLinkInBar(screen.html(), 'after both alerts');
+    screen.tap(LINK);
+    assert.deepEqual([opened, alerts.length], [['tel:911'], 2], 'the link calls once and asks for no alert');
+  });
+
+  test(`${name}, a call from the late alert, and the person comes back to Result: the page and the 911 link in its bar are as they were, and the link calls once (#379, #380)`, async (t) => {
+    const screen = await writing(t, os);
+    await screen.replacePhoto('two');
+    log.length = 0;
+    const before = screen.html();
+    await screen.answer(0, DANGER);
+    await pressAlert(CALL);
+    leaveAndReturn();
+    await screen.pass(3000);
+    assert.deepEqual([opened, showing().length, watching(), log], [['tel:911'], 0, 0, []]);
+    assert.equal(screen.html(), before);
+    assertLinkInBar(screen.html(), 'back from the call');
+    screen.tap(LINK);
+    assert.deepEqual([opened, alerts.length], [['tel:911', 'tel:911'], 1]);
+  });
+}
 
 test('Result covered while Claude writes, by a link that opens another screen for example: the alert, then a Result that works again', async (t) => {
   const screen = await writing(t);

@@ -354,7 +354,9 @@ export const settle = async () => {
 
 const photo = (key, where = SF) => handOff({ uri: `file:///${key}.jpg`, key, language: 'en', note: '', ...where, address: '200 Main St', source: 'gps' });
 
-export async function open(t, { where = SF, check = CHECKED, classify = () => json(CLASSIFIED), os = 'ios', gone = false, batched = false } = {}) {
+/** Opens Result on the phone in `os`. The app picks some sizes once, when it is loaded, so for Android the process has to be one from asPhone.mjs. */
+export async function open(t, options = {}) {
+  const { where = SF, check = CHECKED, classify = () => json(CLASSIFIED), os = 'ios', gone = false, batched = false } = options;
   for (const list of [log, opened, asked, reports, hardware, alerts, copied]) {
     list.length = 0;
   }
@@ -381,6 +383,9 @@ export async function open(t, { where = SF, check = CHECKED, classify = () => js
     close();
     await rest();
   });
+  const wanted = options.os ?? 'ios';
+  const { Platform } = globalThis.__appStubs['react-native'];
+  assert.deepEqual({ now: Platform.OS, loadedAs: Platform.select({ ios: 'ios', default: 'android' }) }, { now: wanted, loadedAs: wanted }, 'Result is open on the phone that was asked for');
   leave = () => (slow ? live.holdFrames() : close());
   const pass = async (ms) => {
     await settle();
