@@ -339,7 +339,7 @@ LOG_LINE_MAX = 200
 LOG_VALUE_MIN = 6
 LOG_CUTS = ((re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://\S+"), "<address>"),
             (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"), "<address>"),
-            (re.compile(r"(?<![\w:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])"), "<address>"),
+            (re.compile(r"(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])"), "<address>"),
             (re.compile(r"-?\b\d{1,3}\.\d{3,}\b"), "<number>"),
             (re.compile(r"\b(?:[\w-]+\.)+(?:com|org|net|gov|us|cloud|site|dev)\b"), "<address>"),
             (re.compile(r"(?:<\w+>)?/(?:[^\s/\"':;,()<>]+/)+"), ""),
