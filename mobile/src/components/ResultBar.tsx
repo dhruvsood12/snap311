@@ -8,7 +8,7 @@ import { CHROME_FONT_SCALE, Text } from './Text';
 const TITLE = 'Result';
 const ROOM_FOR_TITLE = 300;
 const ARROW = 36;
-const BACK_SLOP = { top: 12, left: 12, right: 12, bottom: 0 };
+const BACK_SLOP = { top: 12, left: 12, right: 8, bottom: 0 };
 const AREA = Platform.select({ ios: { link: 44, lower: 8, row: 0 }, default: { link: 48, lower: 0, row: 8 } });
 
 export function ResultBar({ onBack }: { onBack: () => void }) {
@@ -41,7 +41,7 @@ const useStyles = themed(({ colors, type }) =>
       flexDirection: 'row',
       flexWrap: 'wrap',
       alignItems: 'flex-start',
-      columnGap: space.section,
+      columnGap: space.margin,
       rowGap: AREA.row,
       paddingVertical: space.xs,
       paddingLeft: space.md,

@@ -29,6 +29,7 @@ export const FOCUS_DELAY_MS = 250;
 
 export const LEADING_ICON = 40;
 const LEADING_GAP = 12;
+const BELOW_BRAND = Platform.select({ ios: 4, default: 0 });
 
 export function moveFocus(target: HostInstance | null | undefined) {
   if (target) {
@@ -644,6 +645,7 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
     listRowSubtitle: { ...type.note },
     brandBar: {
       minHeight: 52,
+      marginBottom: BELOW_BRAND,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',

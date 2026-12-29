@@ -286,7 +286,7 @@ globalThis.fetch = async (url, init = {}) => {
   const path = new URL(url).pathname;
   asked.push(path);
   if (path === '/classify') {
-    return answerPhoto();
+    return answerPhoto(init.signal);
   }
   if (path === '/context') {
     return answerCheck();
@@ -307,7 +307,7 @@ const settle = async () => {
 
 const photo = (key, where = SF) => handOff({ uri: `file:///${key}.jpg`, key, language: 'en', note: '', ...where, address: '200 Main St', source: 'gps' });
 
-export async function open(t, { where = SF, check = CHECKED, classify = () => json(CLASSIFIED), os = 'ios', gone = false } = {}) {
+export async function open(t, { where = SF, check = CHECKED, classify = () => json(CLASSIFIED), os = 'ios', gone = false, batched = false } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   for (const list of [log, opened, asked, reports, hardware, alerts, copied]) {
     list.length = 0;
@@ -319,6 +319,9 @@ export async function open(t, { where = SF, check = CHECKED, classify = () => js
   first = gone ? 'no longer loaded' : photo('one', where);
   phoneIs(os);
   const live = await liveApp('app/result.tsx', 'default');
+  if (batched) {
+    live.batch();
+  }
   let up = true;
   let slow = false;
   const close = () => {
@@ -355,6 +358,7 @@ export async function open(t, { where = SF, check = CHECKED, classify = () => js
     html: () => live.html(),
     text: () => shownText(live.html()),
     names: () => labels(live.html()),
+    idOf: live.idOf,
     has: (label) => live.idOf(label) !== null,
     buttons: live.buttons,
     grab(label) {

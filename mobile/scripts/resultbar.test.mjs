@@ -7,8 +7,13 @@ const BACK = 'Back. Result';
 const STEP = 'Step\u00A02\u00A0of\u00A02';
 
 const EVERY_VIEW = `
-  const styled = (props) => ({ 'data-style': JSON.stringify(flat(typeof props.style === 'function' ? props.style({ pressed: false }) : props.style)) });
+  const REACH = ['pointerEvents', 'disabled', 'accessible', 'focusable', 'accessibilityElementsHidden', 'aria-hidden', 'importantForAccessibility', 'accessibilityViewIsModal', 'aria-modal'];
+  const styled = (props) => ({
+    'data-style': JSON.stringify(flat(typeof props.style === 'function' ? props.style({ pressed: false }) : props.style)),
+    'data-reach': JSON.stringify(Object.fromEntries(REACH.filter((name) => props[name] !== undefined).map((name) => [name, props[name]]))),
+  });
   const { cloneElement, createElement } = (await import('react')).default;
+  const SafeAreaView = (props) => createElement('div', styled(props), props.children);
   stubModule('react-native', {
     ...base,
     View: (props) => cloneElement(base.View(props), styled(props)),
@@ -17,8 +22,10 @@ const EVERY_VIEW = `
     ScrollView: (props) => createElement('div', { ...styled(props), 'data-scroll': 'true' }, props.children),
   });
   const { CHECKED, checkWith, example, json, log, open, opened, reports } = await import('./scripts/resultScreen.mjs');
+  stubModule('react-native-safe-area-context', { SafeAreaView });
   const { liveApp } = await import('./scripts/renderApp.mjs');
   const never = () => new Promise(() => {});
+  const noAnswer = (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('Aborted'))));
   const CLASSIFIED = example('classify.response.json');
   const UNSURE = example('classify.response.abstain.json');
   const REPORT = { ...example('report.response.json'), language: 'en' };
@@ -31,7 +38,7 @@ const EVERY_VIEW = `
   const VIEWS = {
     identifying: { more: { classify: never }, shows: 'Identifying…' },
     failed: { more: { classify: () => json({}, 500) }, shows: "Couldn't identify this photo" },
-    'timed out': { more: { classify: never }, act: async (screen) => screen.pass(11000), shows: 'Identifying…' },
+    'timed out': { more: { classify: noAnswer }, act: async (screen) => screen.pass(11000), shows: 'Classification timed out' },
     'the list by itself': { more: { classify: () => json(UNSURE) }, shows: 'What is this?' },
     'the list through Change': { act: (screen) => screen.press('Change category'), shows: 'What is this?' },
     'the check runs': { more: { check: never }, shows: 'Checking open city reports' },
@@ -76,14 +83,152 @@ const EVERY_VIEW = `
       bar.unmount();
     }
   }
-  const brand = await liveApp('components/ui.tsx', 'BrandBar', {});
+  stubModule('../../location', { ...(await appModule('location.ts')), photoLocation: async () => null, locateHere: async () => 'denied' });
+  stubModule('../../photo', { discardPhoto() {}, photoFinished: () => false, recordPicked() {}, releasePhoto() {}, sweepPhotoCache() {} });
+  stubModule('expo-image-picker', {});
+  const report = {};
+  for (const fontScale of [1, 2]) {
+    Object.assign(phone, { width: 390, fontScale });
+    const live = await liveApp('app/(tabs)/index.tsx', 'default');
+    report[fontScale] = live.html();
+    live.unmount();
+  }
   const { fonts } = await appModule('theme.ts');
-  tell({ loadedAs: fonts.mono, views, words, brand: brand.html() });
+  tell({ loadedAs: fonts.mono, views, words, report });
+`;
+
+const EVERY_CHANGE = `
+  const { cloneElement, useEffect, useState } = (await import('react')).default;
+  const up = new Map();
+  let made = 0;
+  stubModule('react-native', {
+    ...base,
+    Pressable: (props) => {
+      const [number] = useState(() => (made += 1));
+      up.set(number, props.onPress);
+      useEffect(() => () => up.delete(number), []);
+      return cloneElement(base.Pressable(props), { 'data-made': number });
+    },
+  });
+  const { CHECKED, CLASSIFIED, checkWith, example, json, open, opened } = await import('./scripts/resultScreen.mjs');
+  const UNSURE = example('classify.response.abstain.json');
+  const REPORT = { ...example('report.response.json'), language: 'en' };
+  const LA = { where: { lat: 34.0537, lng: -118.2428 }, check: { ...example('context.response.la.json'), report_writer_on: true } };
+  const asks = [];
+  const later = (signal) =>
+    new Promise((resolve, reject) => {
+      asks.push(resolve);
+      signal?.addEventListener('abort', () => reject(new Error('Aborted')));
+    });
+  const answer = (screen, body, status) => {
+    asks.shift()(json(body, status));
+    return screen.pass(1000);
+  };
+  const linkOf = (screen) => {
+    const found = [...screen.html().matchAll(/ data-made="(\\d+)"[^>]*>(?:<[^>]*>)*In danger\\? Call 911</g)];
+    if (found.length !== 1) {
+      throw new Error(found.length + ' links in ' + screen.html());
+    }
+    return { id: screen.idOf('In danger? Call 911'), made: Number(found[0][1]) };
+  };
+  const changes = [];
+  const across = async (screen, name, shows, change) => {
+    const was = screen.text();
+    const before = linkOf(screen);
+    opened.length = 0;
+    await change();
+    const text = screen.text();
+    if (was.includes(shows) || !text.includes(shows)) {
+      throw new Error(name + ': from ' + was + ' to ' + text);
+    }
+    up.get(before.made)?.();
+    changes.push({ name, before, after: linkOf(screen), opened: [...opened] });
+  };
+  const on = async (more, walk) => {
+    const after = [];
+    await walk(await open({ after: (run) => after.push(run), mock }, { ...more, os, batched: true }));
+    for (const run of after.reverse()) {
+      run();
+    }
+  };
+  const Photo = { classify: later };
+  const IDENTIFYING = 'Identifying…';
+  const LIST = 'What is this?';
+  const FINISHED = 'Write my report';
+  await on(Photo, async (screen) => {
+    await across(screen, 'Identifying to failed', "Couldn't identify this photo", () => answer(screen, {}, 500));
+    await across(screen, 'Retry', IDENTIFYING, () => screen.press('Retry'));
+    await across(screen, 'Identifying to the list', LIST, () => answer(screen, UNSURE));
+    checkWith(later);
+    await screen.press('Blocked sidewalk, Image model, 0.31');
+    await across(screen, 'the list to the finished result, the check still runs', 'Checking open city reports', () => screen.press('Use this category'));
+    await across(screen, 'the check failed', 'Duplicate check failed', () => answer(screen, {}, 500));
+    await across(screen, 'Retry check', 'Checking open city reports', () => screen.press('Retry check'));
+    await across(screen, 'the check is done', 'Open reports within', () => answer(screen, CHECKED));
+  });
+  await on(Photo, async (screen) => {
+    await across(screen, 'Identifying timed out', 'Classification timed out', () => screen.pass(10000));
+    asks.length = 0;
+    await across(screen, 'Retry after that', IDENTIFYING, () => screen.press('Retry'));
+    await across(screen, 'Identifying to the finished result', FINISHED, () => answer(screen, CLASSIFIED));
+    await across(screen, 'Change opens the list', LIST, () => screen.press('Change category'));
+    await across(screen, 'Cancel closes the list', FINISHED, () => screen.press('Cancel'));
+    await across(screen, 'Change once more', LIST, () => screen.press('Change category'));
+    await across(screen, 'a swipe back closes the list', FINISHED, async () => {
+      screen.swipeBack();
+      await screen.pass(1000);
+    });
+    await screen.press('Change category');
+    await screen.press('Damaged sidewalk, Image model, 0.11');
+    await across(screen, 'another category', FINISHED, () => screen.press('Use this category'));
+  });
+  const write = async (screen, body, status) => {
+    await screen.press('Write my report');
+    return () => screen.answer(0, body, status).then(() => screen.pass(1000));
+  };
+  const RED = { ...REPORT, emergency: true };
+  const RED_CARD = 'This looks dangerous. Call 911.';
+  await on({}, async (screen) => {
+    await across(screen, 'the red card', RED_CARD, await write(screen, RED));
+    await across(screen, 'the list over the red card', LIST, () => screen.press('Change category'));
+    await across(screen, 'Cancel, back to the red card', RED_CARD, () => screen.press('Cancel'));
+  });
+  await on({}, async (screen) => {
+    const comes = await write(screen, RED);
+    await screen.press('Change category');
+    await across(screen, 'the red card closes the list', RED_CARD, comes);
+  });
+  await on({}, async (screen) => across(screen, 'a report', 'Your report in English', await write(screen, REPORT)));
+  await on({}, async (screen) => across(screen, 'the report failed', "Couldn't write the report", await write(screen, { error: 'x' }, 500)));
+  await on({}, async (screen) => across(screen, 'not a city issue', "doesn't look like a city issue", await write(screen, { ...REPORT, category: 'not_a_311_issue' })));
+  await on(LA, async (screen) =>
+    across(screen, 'a late not yet', "Fixline can't write reports for Los Angeles yet.", await write(screen, { error: 'report_unavailable', detail: 'the report writer is not yet available for this city' }, 503)),
+  );
+  const { fonts } = await appModule('theme.ts');
+  tell({ loadedAs: fonts.mono, changes });
 `;
 
 const AREA = {
-  ios: { bar: 60, link: [12, 56], middle: 34 },
-  android: { bar: 56, link: [4, 52], middle: 28 },
+  ios: {
+    bar: 60,
+    link: [12, 56],
+    middle: 34,
+    page: 56,
+    wraps: [
+      { name: 'iPhone SE with the display zoomed', width: 320, link: 252, height: 568, top: 20, keyboard: 253, tabBar: 0, free: 79 },
+      { name: '6.1-inch iPhone with the display zoomed', width: 320, link: 252, height: 693, top: 39, keyboard: 340, tabBar: 0, free: 98 },
+    ],
+  },
+  android: {
+    bar: 56,
+    link: [4, 52],
+    middle: 28,
+    page: 52,
+    wraps: [
+      { name: 'Android 360x640, bold text, a window that gets smaller for the keyboard', width: 360, link: 288, height: 640, top: 24, keyboard: 320, tabBar: 110, free: -34 },
+      { name: 'Android 320x640, a window that gets smaller for the keyboard', width: 320, link: 264, height: 640, top: 24, keyboard: 320, tabBar: 110, free: -34 },
+    ],
+  },
 };
 const seen = new Map();
 const onPhone = (os) => {
@@ -104,7 +249,26 @@ function parts(html) {
 
 const controls = (nodes) => every(nodes).filter((node) => node.press);
 
+const reachOf = (node) => (node.reach ? JSON.parse(node.reach) : {});
+
+function assertReachable(way, why) {
+  for (const node of way) {
+    const { pointerEvents = 'auto', importantForAccessibility = 'auto', accessible, focusable, ...rest } = reachOf(node);
+    assert.ok(['auto', 'box-none'].includes(pointerEvents), `${why}: a finger gets through (pointerEvents ${pointerEvents})`);
+    assert.ok(!rest.disabled, `${why}: it isn't switched off`);
+    assert.ok(!rest.accessibilityElementsHidden && !rest['aria-hidden'], `${why}: VoiceOver gets through`);
+    assert.ok(['auto', 'yes'].includes(importantForAccessibility), `${why}: TalkBack gets through (importantForAccessibility ${importantForAccessibility})`);
+    assert.ok(node.style.display !== 'none' && (node.style.opacity ?? 1) === 1, `${why}: it can be seen`);
+    if (node === way.at(-1)) {
+      assert.ok(!['none', 'box-none'].includes(pointerEvents) && accessible !== false && focusable !== false, `${why}: it takes the finger and the focus itself`);
+    } else {
+      assert.ok(!accessible, `${why}: nothing around it takes the focus in its place`);
+    }
+  }
+}
+
 function frame({ bar, back, end, link }) {
+  assert.equal(bar.style.alignItems, 'flex-start', 'both start at the top of the bar');
   const { paddingVertical = 0, paddingTop = paddingVertical, paddingBottom = paddingVertical } = bar.style;
   const backBox = [paddingTop, paddingTop + back.style.minHeight];
   const linkTop = paddingTop + (end.style.paddingTop ?? 0);
@@ -118,6 +282,14 @@ function frame({ bar, back, end, link }) {
     arrow: backBox[0] + inside + (back.style.minHeight - inside) / 2,
     tileFits: tile.style.height <= back.style.minHeight - inside,
   };
+}
+
+function pageStarts(html, scale) {
+  const [screen] = treeOf(html);
+  const [bar, page] = screen.children;
+  assert.ok(page.scroll, "Report's page scrolls under its bar");
+  const name = every([bar]).find((node) => node.style?.fontSize && wordsOf(node) === 'Fixline');
+  return Math.max(bar.style.minHeight, name.style.lineHeight * scale) + (bar.style.marginBottom ?? 0);
 }
 
 for (const [os, font] of PHONES) {
@@ -142,6 +314,33 @@ for (const [os, font] of PHONES) {
         assert.deepEqual(bar, first, `${why}: the bar is the same, so the link can't move when the view changes`);
         assert.deepEqual(view.opened, ['tel:911'], why);
       }
+    }
+  });
+
+  test(`${os}: the link and Back can be touched, seen and reached with VoiceOver and TalkBack in every view, and each has its role (#380)`, () => {
+    for (const [size, all] of Object.entries(onPhone(os).views)) {
+      for (const [name, view] of Object.entries(all)) {
+        const why = `${size}, ${name}`;
+        const { screen, bar, back, end, link, page } = parts(view.html);
+        assertReachable([screen, bar, end, link], `${why}, the link`);
+        assertReachable([screen, bar, back], `${why}, Back`);
+        assertReachable([link.children[0]], `${why}, the link's words`);
+        assert.deepEqual([link.role, back.role], ['link', 'button'], why);
+        for (const other of [page, ...every([page])]) {
+          const { accessibilityViewIsModal, 'aria-modal': modal } = reachOf(other);
+          assert.ok(!accessibilityViewIsModal && !modal, `${why}: nothing in the page shuts the bar out for VoiceOver`);
+        }
+      }
+    }
+  });
+
+  test(`${os}: the link is the same button before and after every change of view, so a press that begins before it and ends after it still opens the call (#380)`, () => {
+    const { loadedAs, changes } = asPhone(os, EVERY_CHANGE);
+    assert.equal(loadedAs, font);
+    assert.equal(changes.length, 23);
+    for (const { name, before, after, opened } of changes) {
+      assert.deepEqual(after, before, `${name}: the same button, never made anew`);
+      assert.deepEqual(opened, ['tel:911'], `${name}: a finger that was on it when the view changed`);
     }
   });
 
@@ -173,8 +372,10 @@ for (const [os, font] of PHONES) {
     const { bar, back, end, link } = parts(onPhone(os).views.normal.finished.html);
     assert.equal(bar.style.flexDirection, 'row');
     assert.equal(bar.style.flexWrap, 'wrap');
-    assert.ok(bar.style.columnGap >= 24, 'between Back and the link');
+    assert.equal(bar.style.columnGap, 16, 'between Back and the link');
+    assert.equal(bar.style.columnGap - back.slop.right, 8, 'free between the two touch areas');
     assert.equal(end.style.marginLeft, 'auto');
+    assert.deepEqual([bar.style.paddingRight, end.style.marginRight, link.style.marginRight], [16, undefined, undefined], 'it ends 16 from the edge');
     for (const part of [back, end, link]) {
       assert.deepEqual([part.style.flex, part.style.flexGrow, part.style.width, part.style.alignSelf], [undefined, undefined, undefined, undefined], 'nothing stretches');
     }
@@ -182,6 +383,15 @@ for (const [os, font] of PHONES) {
     const box = frame({ bar, back, end, link });
     const wrapped = box.back[1] + bar.style.rowGap + (end.style.paddingTop ?? 0);
     assert.equal(wrapped - (box.back[1] + back.slop.bottom), 8, 'a wrapped link starts clear of Back');
+  });
+
+  test(`${os}: at the largest text the arrow and the link share a row on a screen 360 wide, with the link as wide as Android 13 draws it (#380)`, () => {
+    const { bar, back, link } = parts(onPhone(os).views.largest.finished.html);
+    const LINK_AT_1X = 132;
+    assert.equal(back.children.length, 1, 'only the arrow');
+    const needed = bar.style.paddingLeft + back.style.minWidth + bar.style.columnGap + 2 * LINK_AT_1X + bar.style.paddingRight;
+    assert.ok(needed <= 360, `they need ${needed}`);
+    assert.equal(link.style.paddingHorizontal, undefined);
   });
 
   test(`${os}: no button that changes the screen stands in the bar's right half: Back at its left end and the link are all there is (#380)`, () => {
@@ -198,20 +408,48 @@ for (const [os, font] of PHONES) {
   });
 
   test(`${os}: Back on Result ends above the place where Report's link can stand, at every text size, and is 44 or more both ways (#380)`, () => {
-    const { views, brand } = onPhone(os);
-    const [report] = treeOf(brand);
-    const name = every([report]).find((node) => node.style?.fontSize && wordsOf(node) === 'Fixline');
+    const { views, report } = onPhone(os);
     for (const all of Object.values(views)) {
       const p = parts(all.finished.html);
       assert.ok(p.back.style.minHeight >= 44 && p.back.style.minWidth >= 44);
-      assert.deepEqual(p.back.slop, { top: 12, left: 12, right: 12, bottom: 0 }, 'nothing below Back belongs to it');
+      assert.deepEqual(p.back.slop, { top: 12, left: 12, right: 8, bottom: 0 }, 'nothing below Back belongs to it');
+      assert.deepEqual(frame(p).back, [4, 52], 'Back stands at the top of the bar, not in its middle');
       const lowest = frame(p).back[1] + p.back.slop.bottom;
       for (let scale = 0.8; scale <= 2; scale += 0.05) {
-        const pageStarts = Math.max(report.style.minHeight, name.style.lineHeight * scale);
-        assert.ok(lowest <= pageStarts, `Back ends at ${lowest}, Report's page and the link in it start at ${pageStarts} at ${scale.toFixed(2)}x`);
+        const starts = pageStarts(report[1], scale);
+        assert.ok(lowest <= starts, `Back ends at ${lowest}, Report's page and the link in it start at ${starts} at ${scale.toFixed(2)}x`);
       }
     }
   });
+
+  test(`${os}: Report's page starts at or below the end of Result's link while that stands in one row, at every text size (#380)`, () => {
+    const { views, report } = onPhone(os);
+    const [, ends] = frame(parts(views.normal.finished.html)).link;
+    assert.equal(ends, area.link[1]);
+    for (let scale = 0.8; scale <= 2; scale += 0.05) {
+      const starts = pageStarts(report[1], scale);
+      assert.ok(starts >= ends, `Report's page starts at ${starts} and the link ends at ${ends}, at ${scale.toFixed(2)}x`);
+    }
+    assert.equal(pageStarts(report[1], 1), area.page);
+    assert.equal(pageStarts(report[2], 2), pageStarts(report[1], 2), 'the bar without "Step 1 of 2" is as high');
+  });
+
+  for (const { name, width, link, height, top, keyboard, tabBar, free } of area.wraps) {
+    test(`${os}: a wrapped link, ${name}: ${free > 0 ? `${free} free` : `${-free} over Identify, a case Civic accepted`}, with the keyboard open and at the largest text (#380)`, () => {
+      const { views, report } = onPhone(os);
+      const p = parts(views['largest, 320 wide'].finished.html);
+      const { paddingLeft, paddingRight, columnGap, rowGap } = p.bar.style;
+      assert.ok(paddingLeft + p.back.style.minWidth + columnGap + link + paddingRight > width, 'it does wrap there');
+      const ends = top + frame(p).back[1] + rowGap + (p.end.style.paddingTop ?? 0) + p.link.style.minHeight;
+      const footer = every(treeOf(report[2])).filter((node) => node.children.length === 2 && node.children[0].press && wordsOf(node.children[0]) === 'Identify');
+      assert.equal(footer.length, 1);
+      const [button, status] = footer[0].children;
+      const label = every([button]).find((node) => node.style?.lineHeight).style.lineHeight;
+      const below = Math.max(button.style.minHeight, 2 * label + 2 * button.style.paddingVertical) + footer[0].style.gap + 2 * status.style.lineHeight + footer[0].style.paddingBottom;
+      const identify = height - keyboard - tabBar - below;
+      assert.equal(identify - ends, free, `the link ends at ${ends}, and Identify can be scrolled up to ${identify}`);
+    });
+  }
 
   test(`${os}: a screen reader meets Back, the link, the step and the time, then the page; focus stays on the heading, and nothing says a word about the link (#380)`, () => {
     const { views } = onPhone(os);
