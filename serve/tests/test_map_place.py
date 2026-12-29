@@ -336,6 +336,26 @@ def test_a_place_check_that_raises_sends_nothing(convex, lifted):
     assert convex.calls == [] and area_of.calls == []
 
 
+@pytest.mark.parametrize("noes", [0, 1])
+def test_the_real_apis_place_check_never_turns_an_error_into_a_yes(api, synthetic, convex, lifted, monkeypatch, noes):
+    """The test above has a stand-in for the check. This one asks the real one, serve.app._map_reportable, while the
+    rule behind it fails, at the first point it asks about or after a no."""
+    import serve.app as appmod
+
+    asked = []
+
+    def broken(lat, lng):
+        asked.append((lat, lng))
+        if len(asked) > noes:
+            raise RuntimeError("the rule broke")
+        return False, False, None
+
+    monkeypatch.setattr(appmod, "_report_decision", broken)
+    r = save(TestClient(appmod.app, raise_server_exceptions=False), *at("sf"))
+    assert r.status_code == 500
+    assert len(asked) == noes + 1 and convex.calls == []
+
+
 def test_a_slow_place_check_does_not_hold_up_another_request(convex, lifted):
     """The check waits until a +1 that came after it has been answered. On the event loop it would hold that +1 up, and
     give up waiting after limit_s."""
