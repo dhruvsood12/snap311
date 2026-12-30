@@ -1,6 +1,7 @@
 /**
  * The phone's own 911 alert, for a dangerous answer that arrives after the person has left the report's page. Each call
- * of `warnAway()` is one warning. The whole rule is in docs/DECISIONS.md, December 28 (#379) and December 30, 2026 (#359).
+ * of `warnAway()` is one warning. The whole rule is in docs/DECISIONS.md, December 28 (#379) and December 30, 2026 (#359,
+ * #383). A call to 911 starts here too, from the alert and from a button on a page, so that no alert comes up in front of it.
  *
  * Two sentences stand above everything here:
  * 1. No warning is lost: each one stays open until somebody has answered an alert that stood for it.
@@ -26,6 +27,8 @@
  *   again after the call.
  * - After Call 911 the next alert waits, so that nothing gets in the way of the call. If the call can't start, an alert
  *   comes at once, from the press that failed. A call that throws at once is a call that couldn't start.
+ * - A call from a page goes out at every press. It answers no warning, because no alert has shown the person one, and it
+ *   gives none back if it fails.
  *
  * Why the times are what they are:
  * - HOLD_MS: the 2.1 seconds count from the moment the app asks for the alert, not from the moment it's visible. On the
@@ -132,21 +135,8 @@ function show() {
             next();
             return;
           }
-          new Promise((asked) => asked(Linking.openURL('tel:911'))).catch(() => {
-            for (const warning of mine) {
-              warning.plain = true;
-            }
-            open = [...new Set([...open, ...mine])];
-            try {
-              over();
-            } finally {
-              listen();
-            }
-          });
+          callFor(mine);
           answer(pressedAt < closeUntil ? seen : mine);
-          call = 'opening';
-          listen();
-          follow();
         },
       },
     ],
@@ -158,6 +148,40 @@ function show() {
       },
     },
   );
+}
+
+/**
+ * Asks the phone for the call and notes that one is opening. If it can't start, `mine` are open again: the warnings of the
+ * alert it was pressed on, or none if it came from a page.
+ *
+ * Nothing that goes wrong after the call may reach the button, so it is dropped here: an error that leaves a press can end
+ * the app, and with it the call and every warning that waits. The ten seconds start before the app listens. If listening
+ * fails, which is the only step that can, they still run out and the next alert comes. The call itself stands outside of
+ * the `try`: if it fails, that has to be heard.
+ */
+function callFor(mine: Warning[]) {
+  new Promise((asked) => asked(Linking.openURL('tel:911'))).catch(() => {
+    for (const warning of mine) {
+      warning.plain = true;
+    }
+    open = [...new Set([...open, ...mine])];
+    try {
+      over();
+    } finally {
+      listen();
+    }
+  });
+  try {
+    call = 'opening';
+    follow();
+    listen();
+  } catch {}
+}
+
+/** What a 911 button on a page does. It can be called from anywhere, calls at every press and never throws. */
+export function call911() {
+  pressedAt = performance.now();
+  callFor([]);
 }
 
 function stillOpen(warnings: Warning[]) {
