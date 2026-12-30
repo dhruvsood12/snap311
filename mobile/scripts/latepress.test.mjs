@@ -722,10 +722,12 @@ test('both 911 labels are fixed text, and stay as long as their button, pressed 
     look('Result', screen);
     await screen.answer(0, answer);
     look('Result', screen);
-    screen.cover();
-    look('Result', screen);
-    screen.uncover();
-    look('Result', screen);
+    const card = screen.has(RED);
+    for (let i = 0; i < 2; i += 1) {
+      await screen.press('Why this route');
+      look('Result', screen);
+    }
+    assert.equal(screen.has(RED), card, 'the page is drawn anew with the card still on it');
     await screen.press('Change category');
     look('Result', screen);
   }
