@@ -101,12 +101,29 @@ for (const os of ['ios', 'android']) {
 
   test(`${os}, call911 can be handed to a button as it is: it takes nothing, gives nothing back, and what the button passes along changes nothing (#383)`, async (t) => {
     const { warnAway, call911 } = await phone(t, os);
-    assert.equal(call911.length, 0);
-    assert.equal(call911({ nativeEvent: {} }, [1]), undefined);
+    dialWith(cannotCall);
+    assert.equal(call911([{ shown: true, plain: true }]), undefined);
+    await settle();
+    count(0, 0, 'the call has failed, and what was passed along is no warning');
+    call911({ nativeEvent: {} });
+    await settle();
     warnAway();
-    trip();
     count(1, 1, 'the only warning');
     assert.equal(front().title, FIRST);
+  });
+
+  test(`${os}, a call from a page is no answer, so Call 911 on the alert, held once already, isn't held a second time for a new warning (#383, points 3 and 12)`, async (t) => {
+    const { warnAway, call911 } = await phone(t, os, TYPING);
+    warnAway();
+    press(front(), CALL);
+    count(2, 1, 'the first Call 911 was held');
+    call911();
+    assert.deepEqual(opened, [NUMBER], 'the press on the page was on its way already');
+    turnApp('background');
+    warnAway();
+    turnApp('active');
+    press(front(), CALL);
+    assert.deepEqual(opened, [NUMBER, NUMBER], 'back from that call, with a new warning on the alert');
   });
 
   test(`${os}, a warning lands while a call from a page is starting: it waits, comes up once when the person is back, and Close on it is held for 2.1 seconds (#383, points 9 and 13)`, async (t) => {
@@ -292,6 +309,8 @@ for (const os of ['ios', 'android']) {
     warnAway();
     call911();
     assert.deepEqual([opened, showing().length], [[NUMBER], 1]);
+    pass(WAIT);
+    count(1, 1, 'ten seconds later it is still the only one');
     trip();
     assert.ok(showing().length > 0, 'nobody has answered it');
     press(front(), CLOSE);
