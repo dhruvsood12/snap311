@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as areaName from "../areaName.js";
 import type * as backfill from "../backfill.js";
 import type * as crons from "../crons.js";
 import type * as http from "../http.js";
@@ -23,6 +24,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  areaName: typeof areaName;
   backfill: typeof backfill;
   crons: typeof crons;
   http: typeof http;
