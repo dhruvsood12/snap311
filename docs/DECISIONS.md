@@ -662,6 +662,14 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **The request to Claude is unchanged,** byte for byte. The note still reaches Claude as typed.
   - **The server keeps no word of the report afterward.** The filter reads the answer and the address word by word, so it empties its caches when it ends, as the check for the other cities does (#328).
   - **The filter is in v2.0.1.** Earlier releases don't have it. The coordinator decided on 2026-12-26 that it goes in before the tag. Until then it was planned for after v2.0.1.
+- **DECIDED (2026-12-24, by the coordinator session): the live map takes a point only where `/report` would write a report** (#354). Before, `/map/save` took any point on Earth. Only a script could send one, because the app adds only written reports.
+  - **What it answers for Los Angeles and San Diego:** they follow `REPORT_V2_CITIES`, so they're off today, and they open together with their reports.
+  - **One rule:** `/report`, `/context` and `/map/save` ask `_report_decision` in `serve/app.py`. Without the boundary file, the map does what `/report` does.
+  - **Near a city's line, the map asks about nine points and not one.** `/report` gets the exact point and the map a rounded one, which can be on the other side of the line. Asking only about the rounded point would refuse residents' own written reports there. So the server also asks about the corners and the side middles of the square that rounds to it. The price is that a pin can lie just outside a city, by less than 100 m. The author proposed it, and the coordinator approved it on 2026-12-24.
+    - **What is left:** a few squares can still refuse a real report, where the city reaches in only between the nine points. A square is about 10,000 m2. In San Francisco it is one, on the open sea. In Los Angeles and San Diego it is 4 each with more than 100 m2 of the city in them, and 6 and 10 with less.
+    - **How that was measured:** on the boundary file, on 2026-12-24, by checking every square near each city's edge, with a point every 2 m along its rim. With five points, without the side middles, it was 3, 24 and 25 squares.
+  - **The answer** is 422 with the code `map_rejected`, which the app already knows, so the app needs no change.
+  - **A +1 isn't checked,** because `/map/confirm` carries no place. The 7 demo reports are all in San Francisco in `convex/functions/seed.ts`, but an entry anywhere would keep its +1.
 
 ## 2026-12-27
 - **DECIDED (2026-12-27): until Los Angeles's 2027 dataset is in, the check shows what it finds in the 2026 records and never says that nothing is open (#240).** The coordinator's ruling. The words are design's.
@@ -734,6 +742,11 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **The link stays the same button through every change of view.** React Native drops a press when its button is taken away, so if the bar were made anew with the view, a finger already on the link would have to press again. `resultbar.test.mjs` holds a press across 23 changes on each phone.
   - **What is left:** the two cases above, and turning the phone just as a button is pressed (`docs/STATUS.md`, Known limitations).
   - **Not checked:** no phone has shown any of this. The numbers are calculated. The widths of Android's texts were measured with a Mac's font, except the link's, which is from a picture of the app on Android. A wider font, or bold text in the phone's settings, can still make the link wrap.
+
+## 2026-12-30
+- **DECIDED (2026-12-30): the repository may go public while a tap can still be lost beside a resting finger (#361).** The question was whether it's OK to go public today with the 911 repair, #361, listed as a known limit. Dhruv typed at 07:07 UTC, in the side chat: "yes go public with 911 as known limit". That covers *Call 911* and *In danger? Call 911* too.
+  - **What to do meanwhile:** lift all fingers and tap again. The README says so, and `docs/STATUS.md`, Known limitations, has the details.
+  - **The repair goes on,** and the app isn't hosted before it's in.
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
