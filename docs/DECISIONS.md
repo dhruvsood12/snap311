@@ -700,6 +700,11 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **What goes in:** v2.0.1 (`ddb6d0e`), the rest of California (#375, `07cab6f`) and the size limit for photos (#377, `eaac827`). One commit on top sets the version number and updates the pages.
   - **What doesn't:** none of January's branches. #339 (a 911 warning that is lost in a few rare faults on the server), #240 (the Los Angeles check from January 1, 2027) and the others wait for January. So v2.0.2 has both of these limits, as v2.0.1 does.
 
+## 2026-12-30
+- **DECIDED (2026-12-30): the repository may go public while a tap can still be lost beside a resting finger (#361).** Dhruv typed it at 07:07 UTC, in the side chat: "yes go public with 911 as known limit". That covers *Call 911* and *In danger? Call 911* too.
+  - **What to do meanwhile:** lift all fingers and tap again. The README says so, and `docs/STATUS.md`, Known limitations, has the details.
+  - **The repair goes on,** and the app isn't hosted before it's in.
+
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the open Dependabot alert on `plist` in Expo's build tooling (#292; the first scan's 11 are all fixed, `docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
