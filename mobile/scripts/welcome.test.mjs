@@ -321,7 +321,7 @@ test('back, escape, Skip and the last button all close the welcome', () => {
   );
   assert.match(
     code,
-    /<View style=\{\[styles\.screen, \{ paddingTop: insets\.top, paddingBottom: insets\.bottom \}\]\} collapsable=\{false\} onAccessibilityEscape=\{close\} > <View style=\{styles\.body\}>/,
+    /<View \{\.\.\.\(fromAbout && inOwnWindow\)\} style=\{\[styles\.screen, \{ paddingTop: insets\.top, paddingBottom: insets\.bottom \}\]\} collapsable=\{false\} onAccessibilityEscape=\{close\} > <View style=\{styles\.body\}>/,
   );
   assert.equal((code.match(/onAccessibilityEscape=/g) ?? []).length, 1, 'escape lives on the outer View, which Fabric cannot flatten');
   assert.match(code, /screen: \{ flex: 1, backgroundColor: colors\.background \}/);
