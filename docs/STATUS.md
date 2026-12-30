@@ -787,7 +787,7 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 were open.
     - Somebody who comes back to the app with the cursor still in a field, and finds a new warning there, may have to press *Call 911* twice.
     - After a call, a finger that is already on its way when the next alert comes up can ask for a second call.
     - **On an iPhone,** whoever leaves the app with a warning unanswered finds one more alert on each return, and has to close each one: left once, two; left three times, four (#359). If anyone is in danger, press *Call 911* on the front one.
-  - **A warning can still be closed unread,** on both phones: a warning lands in the instant somebody leaves the app while typing, and nobody sees its alert. When it comes up on return more than 2.1 seconds later, it isn't held for typing. A key can then open the phone app with 911 in it, or close the warning unread. v2.0.1 has that too.
+  - **A warning can still be closed unread,** on both phones: a warning lands in the instant somebody leaves the app while typing, and nobody sees its alert. When it comes up on return more than 2.1 seconds later, it isn't held for typing. A key can then open the phone app with 911 in it, or close the warning unread. On Android v2.0.1 has that too; on an iPhone it loses the warning instead.
   - **And with a double tap, on Android:** a new warning lands while the person is away, at any time. They come back, and a double tap falls into the very moment of coming back: the first tap closes the old alert, the second one the new alert.
   - **And on an iPhone** (#359):
     - **Two alerts are up:** a double tap on *Call 911* can ask for the call twice.
