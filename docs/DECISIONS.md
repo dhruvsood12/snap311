@@ -784,6 +784,11 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **What is left:** the two cases above, and turning the phone just as a button is pressed (`docs/STATUS.md`, Known limitations).
   - **Not checked:** no phone has shown any of this. The numbers are calculated. The widths of Android's texts were measured with a Mac's font, except the link's, which is from a picture of the app on Android. A wider font, or bold text in the phone's settings, can still make the link wrap.
 
+## 2026-12-30
+- **DECIDED (2026-12-30): the repository may go public while a tap can still be lost beside a resting finger (#361).** The question was whether it's OK to go public today with the 911 repair, #361, listed as a known limit. Dhruv typed at 07:07 UTC, in the side chat: "yes go public with 911 as known limit". That covers *Call 911* and *In danger? Call 911* too.
+  - **What to do meanwhile:** lift all fingers and tap again. The README says so, and `docs/STATUS.md`, Known limitations, has the details.
+  - **The repair goes on,** and the app isn't hosted before it's in.
+
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the open Dependabot alert on `plist` in Expo's build tooling (#292; the first scan's 11 are all fixed, `docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
