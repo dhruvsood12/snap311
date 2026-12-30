@@ -18,8 +18,11 @@ const PHONES = [
   ['iPhone', { os: 'ios' }],
   ['iPhone, the fingers listed the other way round', { os: 'ios', order: 'last-first' }],
 ];
+/** React Native delivers a press before the views hear the lift that brings it. Nothing here may hang on that. */
+const KINDS = [['the press before the lift', {}], ['the press after the lift', { pressLast: true }]];
 const PHOTO = [100, 150];
 const TEXT = [50, 510];
+const PHOTO_LEFT = [20, 300];
 const BACK = [30, 28];
 const TAB = [200, 760];
 const ABOVE = [140, 224];
@@ -271,6 +274,92 @@ for (const [who, options] of PHONES) {
     }
   });
 
+  test(`${who}: the views hear each lift before the press that it brings: one finger on either button calls, and an old press still doesn't go out with a tap elsewhere`, async () => {
+    const page = await pageOn({ ...options, pressLast: true });
+    taps(page, BUTTONS.One);
+    taps(page, TEXT);
+    taps(page, BUTTONS.Two);
+    assert.deepEqual(names(page.said), ['One', 'Two']);
+    for (const run of Object.values(GONE)) {
+      const old = await pageOn({ ...options, pressLast: true });
+      run(old, BUTTONS.One);
+      const before = old.said.length;
+      taps(old, TEXT);
+      assert.deepEqual(old.said.slice(before), []);
+    }
+  });
+
+  test(`${who}: accepted: two fingers land in the same instant, one of them on a text of the old touch: an old press goes out as today, or not at all`, async () => {
+    for (const landing of [[['x', ...PHOTO_LEFT], ['y', ...TEXT]], [['y', ...TEXT], ['x', ...PHOTO_LEFT]]]) {
+      const said = [];
+      for (const held of [false, true]) {
+        const page = await pageOn(options, { held });
+        GONE['a third finger on the text that is tapped later, and it lifts last but the thumb'](page, BUTTONS.One);
+        page.phone.down(...landing);
+        page.phone.up('x');
+        page.phone.up('y');
+        said.push(page.said.length);
+      }
+      assert.deepEqual(said, ios ? [1, landing[0][0] === 'x' ? 1 : 0] : [0, 0], `${landing[0][0]} named first`);
+    }
+  });
+
+  test(`${who}: two fingers land in the same instant beside one on the button, and any of them may lift last: it calls as today`, async () => {
+    const [photo, text] = [['photo', ...PHOTO], ['text', ...TEXT]];
+    for (const landing of [[photo, text], [text, photo]]) {
+      for (const last of ['photo', 'text', 'finger']) {
+        const said = [];
+        for (const held of [false, true]) {
+          const page = await pageOn(options, { held });
+          page.phone.down(['finger', ...BUTTONS.One]);
+          page.phone.down(...landing);
+          ['finger', 'photo', 'text'].filter((one) => one !== last).forEach((one) => page.phone.up(one));
+          page.phone.up(last);
+          said.push(names(page.said));
+        }
+        assert.deepEqual(said, [['One'], ['One']], `${landing.map(([name]) => name)}, ${last} last`);
+      }
+    }
+  });
+
+  test(`${who}: only the finger on the button had no name at its landing, and a thumb lands beside it: it still calls`, async () => {
+    for (const last of ['finger', 'thumb']) {
+      let blank = true;
+      const page = await pageOn({ ...options, name: (element) => (blank ? null : element) });
+      page.phone.down(['finger', ...BUTTONS.One]);
+      blank = false;
+      page.phone.down(['thumb', ...PHOTO]);
+      page.phone.up(last === 'finger' ? 'thumb' : 'finger');
+      page.phone.up(last);
+      assert.deepEqual(names(page.said), ['One'], `${last} last`);
+    }
+  });
+
+  test(`${who}: a touch whose element had no name counts, and leaves nothing behind for a later old press`, async () => {
+    let blank = true;
+    const page = await pageOn({ ...options, name: (element) => (blank ? null : element) });
+    taps(page, BUTTONS.One);
+    blank = false;
+    GONE['a finger taps the button, then it leaves'](page, BUTTONS.One);
+    taps(page, TEXT);
+    assert.deepEqual(names(page.said), ['One']);
+  });
+
+  test(`${who}: the event of a press lists no finger at all: it counts`, async () => {
+    const page = await pageOn(options);
+    page.phone.down(['finger', ...BUTTONS.One]);
+    page.phone.up('finger');
+    taps(page, TEXT);
+    const { onResponderRelease } = page.one.props;
+    page.one.props.onResponderRelease = (event) => {
+      Object.defineProperty(event, 'nativeEvent', { value: { ...event.nativeEvent, changedTouches: [] } });
+      onResponderRelease(event);
+    };
+    GONE['a finger taps the button, then it leaves'](page, BUTTONS.One);
+    taps(page, TEXT);
+    assert.deepEqual(names(page.said), ios ? ['One', 'One'] : ['One']);
+  });
+
   test(`${who}: an event doesn't name the element, at the landing, at the lift or at both: the press counts`, async () => {
     for (const nothing of [null, undefined]) {
       for (const [landing, lift] of [[true, false], [false, true], [true, true]]) {
@@ -334,7 +423,7 @@ for (const [who, options] of PHONES) {
     assert.deepEqual(page.said, ['One 0', 'Two 100', 'One 100']);
   });
 
-  test(`${who}: in every order of up to five steps, a press of today with a finger of its touch on the button still comes, and no other`, async () => {
+  for (const [kind, more] of KINDS) test(`${who}, ${kind}: in every order of up to five steps, a press of today with a finger of its touch on the button still comes, and no other`, async () => {
     const spots = { p: PHOTO, b: BUTTONS.One, t: TEXT };
     const steps = {
       leaves: ({ photo }) => photo.remove(),
@@ -342,7 +431,7 @@ for (const [who, options] of PHONES) {
       scrolls: ({ phone, page }) => phone.fingerScroll(page),
     };
     const play = async (order, held) => {
-      const page = await pageOn(options, { held });
+      const page = await pageOn({ ...options, ...more }, { held });
       const log = [];
       let own = false;
       for (const { lands, lifts, rests, step } of order) {
@@ -537,8 +626,8 @@ function onPhone(t, options, pages, held = true) {
         const props = () => elements.get(part.id).given;
         const press = (event) => (isCall(name) ? props().onPress(held ? event : undefined) : said.push(name));
         const element = part.props.onPress ? phone.button(name, parent, [], { onPress: press, disabled: part.props.disabled }) : new phone.Element(name, parent, []);
-        if (held && part.props.onTouchStartCapture) {
-          element.props.onTouchStartCapture = (event) => props().onTouchStartCapture(event);
+        if (held && part.props.onTouchStart) {
+          element.props.onTouchStart = (event) => props().onTouchStart(event);
         }
         elements.set(part.id, element);
       }
@@ -581,10 +670,10 @@ const REACHED = {
 for (const [who, options] of PHONES) {
   const ios = options.os === 'ios';
 
-  for (const [where, go] of Object.entries(REACHED)) {
-    test(`${who}, ${where}: one finger lands on something else and lifts, then one finger on the button calls at once, and a key or a screen reader calls without any finger`, async (t) => {
+  for (const [where, go] of Object.entries(REACHED)) for (const [kind, more] of KINDS) {
+    test(`${who}, ${kind}, ${where}: one finger lands on something else and lifts, then one finger on the button calls at once, and a key or a screen reader calls without any finger`, async (t) => {
       const { pages, button, elsewhere } = await go(t);
-      const page = onPhone(t, options, pages);
+      const page = onPhone(t, { ...options, ...more }, pages);
       page.click(button);
       assert.deepEqual(opened, ['tel:911'], 'a key, before any finger');
       for (const name of elsewhere) {
@@ -679,6 +768,10 @@ function callsIn(path, code) {
   visit(file, []);
   return calls;
 }
+
+test('nothing in the app stops an event, so every landing on a 911 button reaches it', () => {
+  assert.deepEqual(files.filter(([, code]) => /stop(Immediate)?Propagation|cancelBubble/.test(code.replace(/`stopPropagation`/g, ''))).map(([path]) => path), []);
+});
 
 test('every call to 911 on a page goes through the hold; the only other one is in the late alert, which is a window of the phone', () => {
   assert.deepEqual(files.flatMap(([path, code]) => callsIn(path, code)).sort(), [

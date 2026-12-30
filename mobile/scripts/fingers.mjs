@@ -72,8 +72,11 @@ let tags = 0;
  * every finger in the list (TouchesHelper.kt 70, TouchEvent.kt 52). On an iPhone each finger has the time of its own last
  * event (RCTSurfaceTouchHandler.mm 70-71). `stamp` can take it away or spoil it, and `name` the
  * number of the element.
+ *
+ * React Native delivers a press before the views hear the lift that brings it (dispatchNativeEvent.js). With `pressLast` it's
+ * the other way round, for code that shouldn't hang on that.
  */
-export function makePhone({ os, order = 'first-first', stamp = (at) => at, name = (element) => element }) {
+export function makePhone({ os, order = 'first-first', stamp = (at) => at, name = (element) => element, pressLast = false }) {
   const world = { now: 0, slept: 0, timers: [], next: 1 };
   const setTimer = (call, ms = 0) => {
     world.timers.push({ id: world.next, at: world.now + ms, call });
@@ -180,6 +183,7 @@ export function makePhone({ os, order = 'first-first', stamp = (at) => at, name 
   const heard = [];
   const errors = [];
   let waiting = null;
+  const late = [];
   const send = (target, type, payload) => {
     if (waiting) {
       waiting.push([target, type, payload]);
@@ -191,6 +195,7 @@ export function makePhone({ os, order = 'first-first', stamp = (at) => at, name 
     heard.push([type, target.name]);
     try {
       dispatchNativeEvent(target, type, payload);
+      late.splice(0).forEach((press) => press());
     } catch (error) {
       errors.push(error);
     }
@@ -221,7 +226,8 @@ export function makePhone({ os, order = 'first-first', stamp = (at) => at, name 
     root: null,
     window: null,
     button(name, parent, rect, config) {
-      const press = new Pressability(config);
+      const { onPress } = config;
+      const press = new Pressability(pressLast ? { ...config, onPress: (event) => late.push(() => onPress(event)) } : config);
       return new Element(name, parent, rect, press.getEventHandlers());
     },
     wait(ms) {
