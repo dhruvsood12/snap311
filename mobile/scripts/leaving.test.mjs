@@ -201,6 +201,23 @@ for (const os of ['ios', 'android']) {
     count(3, kept, '2,100 ms after it');
   });
 
+  test(`${os}, a warning lands just as the app is being left, and Call 911 comes 2.1 seconds after its alert was first asked for, though only a second after anybody could see it: the time counts from the asking, so that warning is answered, and the next alert has the words for a later one (#359, points 8, 11 and 16)`, async (t) => {
+    const warnAway = await phone(t, os, TYPING);
+    pausePhone();
+    warnAway();
+    turnApp('background');
+    pass(1000);
+    turnApp('active');
+    warnAway();
+    pass(HOLD - 1000);
+    press(front(), CALL);
+    assert.deepEqual(opened, [NUMBER]);
+    setKeyboard();
+    trip();
+    count(3, 1, 'back from the call');
+    assert.equal(front().title, LATER);
+  });
+
   for (const button of [CLOSE, CALL]) {
     test(`${os}, accepted: an alert that nobody has seen isn't held for typing when it comes up on return more than 2.1 seconds later, so a key can press ${button} (#359, point 8)`, async (t) => {
       const warnAway = await phone(t, os, TYPING);
@@ -318,6 +335,112 @@ for (const os of ['ios', 'android']) {
     dialWith(async () => true);
     press(front(), CALL);
     assert.deepEqual([opened, showing().length], [[NUMBER, NUMBER], 0]);
+  });
+
+  test(`${os}, a call fails while another alert for its warning is up, and Close has answered that one: the alert that follows stands for the later warning alone and has the words for it (#359, #379, points 16 and 17)`, async (t) => {
+    const warnAway = await phone(t, os);
+    warnAway();
+    let fails = null;
+    dialWith(() => new Promise((_, reject) => {
+      fails = () => reject(new Error('Unable to open URL: tel:911'));
+    }));
+    const called = lift(front(), CALL);
+    turnApp('background');
+    turnApp('active');
+    warnAway();
+    const closed = lift(front(), CLOSE);
+    called();
+    fails();
+    await settle();
+    count(2, 0, 'the finger has closed the alert that was up, and the app has not heard of it yet');
+    closed();
+    count(3, 1, 'the later warning');
+    assert.deepEqual(alerts.map(({ title }) => title), [FIRST, FIRST, LATER]);
+  });
+
+  test(`${os}, a call fails while a later warning waits: the alert after it stands for both, brings the first one back and keeps the words from before (#359, #379, points 14 and 17)`, async (t) => {
+    const warnAway = await phone(t, os);
+    warnAway();
+    press(front(), CLOSE);
+    warnAway();
+    assert.equal(front().title, LATER);
+    pass(HOLD);
+    dialWith(cannotCall);
+    const called = lift(front(), CALL);
+    warnAway();
+    called();
+    await settle();
+    assert.deepEqual(alerts.map(({ title }) => title), [FIRST, LATER, FIRST], 'also if both are later ones');
+    pass(HOLD);
+    press(front(), CLOSE);
+    over(3, 'one answer for both');
+  });
+
+  for (const [name, before, held] of [
+    ['the alert for a later warning is up again after a trip: the first warning waits behind it and comes after its answer', true, true],
+    ['an alert is still up whose warning a late Close has answered: the first warning does not wait for it', false, false],
+  ]) {
+    test(`${os}, a call says after more than ten seconds that it couldn't start, and ${name} (#359, points 5 and 14)`, async (t) => {
+      const warnAway = await phone(t, os);
+      warnAway();
+      let fails = null;
+      dialWith(() => new Promise((_, reject) => {
+        fails = () => reject(new Error('Unable to open URL: tel:911'));
+      }));
+      press(front(), CALL);
+      pass(WAIT - 1);
+      if (before) {
+        warnAway();
+      }
+      pass(1);
+      if (!before) {
+        warnAway();
+      }
+      count(2, 1, 'the later warning, ten seconds after the call');
+      pass(500);
+      const heard = lift(front(), CLOSE);
+      turnApp('background');
+      pass(1000);
+      turnApp('active');
+      await settle();
+      heard();
+      count(3, 1, held ? 'a second and a half after it came up, Close is held' : 'Close counted, and the app had asked again before it heard of it');
+      fails();
+      await settle();
+      if (held) {
+        count(3, 1, 'the first warning waits');
+        pass(HOLD);
+        press(front(), CLOSE);
+        count(4, 1, 'and comes after the answer');
+      } else {
+        count(4, 1 + kept, 'the first warning comes at once');
+      }
+      assert.equal(front().title, FIRST);
+      pass(HOLD);
+      press(front(), CLOSE);
+      showing().forEach((alert) => press(alert, CLOSE));
+      over(4, 'nothing is left');
+    });
+  }
+
+  test(`${os}, somebody types, and Call 911 has been held once: a late Close on an older alert is no answer, so Call 911 on the alert that is up on return isn't held a second time, although it shows a new warning (#359, points 8 and 12)`, async (t) => {
+    const warnAway = await phone(t, os, TYPING);
+    warnAway();
+    pass(500);
+    press(front(), CALL);
+    count(2, 1, 'the first Call 911 was held');
+    warnAway();
+    pass(1500);
+    const heard = lift(front(), CLOSE);
+    turnApp('background');
+    pass(1000);
+    turnApp('active');
+    count(3, 1, 'one alert for both, the second one new on it');
+    heard();
+    count(3, 1, 'the late Close leaves the newer alert up');
+    pass(500);
+    press(front(), CALL);
+    assert.deepEqual(opened, [NUMBER]);
   });
 
   test(`${os}, a call says late that it couldn't start, when nobody watches the app any more: its alert is asked for before the app starts to listen again (#359)`, async (t) => {
