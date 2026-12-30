@@ -20,6 +20,7 @@ const appWatchers = new Set();
 let appState = 'active';
 let looked = 0;
 let broken = false;
+let noAlert = false;
 let planned = null;
 let paused = false;
 export const keyboard = { visible: false, cursor: false, broken: null, asked: 0 };
@@ -90,10 +91,13 @@ stubModule('react-native', {
   },
   Alert: {
     alert: (title, text, buttons, options) => {
+      if (noAlert) {
+        throw new Error('Alert is broken');
+      }
       const android = globalThis.__appStubs['react-native'].Platform.OS === 'android';
-      const dropped = android && paused;
+      const dropped = paused;
       const [old] = android && !dropped ? showing().filter((alert) => alert.drawn) : [];
-      alerts.push({ title, text, buttons, options, up: !dropped, drawn: false, at: clock.now });
+      alerts.push({ title, text, buttons, options, up: !dropped, drawn: false, at: clock.now, watched: appWatchers.size });
       assert.ok(alerts.length < 60, 'the alerts keep replacing each other');
       if (old) {
         takeDown(old);
@@ -104,11 +108,11 @@ stubModule('react-native', {
   AppState: {
     get currentState() {
       looked += 1;
-      checkAppState();
+      checkAppState('looking');
       return appState;
     },
     addEventListener: (name, watcher) => {
-      checkAppState();
+      checkAppState('listening');
       assert.equal(name, 'change');
       const entry = { watcher };
       appWatchers.add(entry);
@@ -212,8 +216,11 @@ export function takeDown(alert) {
   }
 }
 
+/** The alert in front: the newest one, which on an iPhone can stand in front of older ones. */
+export const front = () => showing().at(-1);
+
 export async function pressAlert(text) {
-  const [alert] = showing();
+  const alert = front();
   assert.ok(alert, `an alert is up to press ${text} on`);
   alert.up = false;
   alert.buttons.find((button) => button.text === text).onPress();
@@ -235,6 +242,7 @@ export async function closeAlerts() {
  */
 export async function rest() {
   breakAppState(false);
+  breakAlert(false);
   setKeyboard();
   dialWith(async () => true);
   turnApp('background');
@@ -245,17 +253,29 @@ export async function rest() {
 
 const isAndroid = () => globalThis.__appStubs['react-native'].Platform.OS === 'android';
 
-function checkAppState() {
-  if (broken) {
+function checkAppState(part) {
+  if (broken === true || broken === part) {
     throw new Error('AppState is broken');
   }
 }
 
-/** Every look at AppState throws from now on, and so does every try to watch it, until it is mended. */
+/**
+ * Every look at AppState throws from now on, and so does every try to watch it, until it is mended. With 'listening',
+ * only the try to watch it throws, as in React Native when the phone gives the app no AppState.
+ */
 export function breakAppState(on = true) {
   broken = on;
 }
 
+/** Every alert the app asks for throws from now on, until it is mended. */
+export function breakAlert(on = true) {
+  noAlert = on;
+}
+
+/**
+ * The phone has the app in the background already, and the app hasn't heard of it. An alert asked for now is lost without a
+ * word: Android drops it, and an iPhone gives it no place on the screen (RCTAlertController.mm, RCTKeyWindow in RCTUtils.mm).
+ */
 export function pausePhone() {
   paused = true;
   holdTimers(isAndroid());
@@ -325,6 +345,14 @@ export function rebuildScreen() {
 }
 
 export const watching = () => appWatchers.size;
+
+/** The app is started anew: nothing of the one before listens any more. */
+export function startApp() {
+  appWatchers.clear();
+  appState = 'active';
+  paused = false;
+}
+
 export const looks = () => looked;
 
 export const type = (field, text) => fields.get(field)(text);
