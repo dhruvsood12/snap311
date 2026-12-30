@@ -2,8 +2,8 @@
 keyed HTTP action (convex/functions/http.ts), and only this module holds the key, so the Convex URL that ships in the
 app bundle can no longer write on its own.
 
-make_router(client_of, load_env, area_of) builds the routes. serve/app.py mounts them with client_of set to the /report
-budget's caller key, _client_key(_client_ip(request)): the socket peer, or cf-connecting-ip when
+make_router(client_of, load_env, area_of, reportable) builds the routes. serve/app.py mounts them with client_of set to
+the /report budget's caller key, _client_key(_client_ip(request)): the socket peer, or cf-connecting-ip when
 TRUST_CF_CONNECTING_IP=1, so callers behind a tunnel are told apart the same way as for /report. Each caller has its
 own limits a minute, an hour and a day (LIMITS), counted before the body is read. Each is at most a quarter of the
 global window Convex keeps for everyone together (convex/functions/writeLimits.ts) and of the API's own hourly and
@@ -20,11 +20,18 @@ and the map is set up, area_of names the area near the rounded point (with_area)
 cities it lists that AREA_LOOKUP_DESCRIBED also holds, the ones the privacy text describes (area_cities); it is off by
 default, and any city but sf, la and sd in it turns it off for all.
 
+A save is taken only where /report would write a report (#354): once it has passed the limits and the body checks and
+the map is set up, reportable(rounded_lat, rounded_lng) decides, which serve/app.py answers with /report's own place
+rule. A refused place is a 422 NOT_HERE that Convex never sees, and it has counted for the limits. A check that raises
+sends nothing either. A +1 carries no place and is never asked about one, so an entry that is on the map keeps its +1
+wherever it is.
+
 MAP_CONVEX_URL is the deployment's https://<name>.convex.cloud address (the HTTP action answers on the matching
 .convex.site address) and MAP_WRITE_KEY its write key, 32 to 256 characters, read at request time. Without both, or
-with either malformed, the routes answer 503 map_unavailable and send nothing. The call has no proxy, no redirect, a
-TIMEOUT_S (8 s) timeout and an answer cap of RESPONSE_MAX bytes. The limits live in memory, so a restart resets
-them. Nothing about a request is logged but a short reason."""
+with either malformed, the routes answer 503 map_unavailable and send nothing. A request reads them once, before the
+place is asked, and settings that arrive later are for the next one, so no save goes out unchecked. The call has no
+proxy, no redirect, a TIMEOUT_S (8 s) timeout and an answer cap of RESPONSE_MAX bytes. The limits live in memory, so a
+restart resets them. Nothing about a request is logged but a short reason."""
 import json
 import logging
 import math
@@ -59,6 +66,7 @@ CALLERS_MAX = 4096
 IDLE_S = WINDOWS_S[-1]
 SWEEP_EVERY_S = 10.0
 INT_MAX = 2 ** 53
+ROUND_HALF = 0.0005
 
 TEXT_FIELDS = {"category": 32, "display_name": 80, "agency": 80, "language": 35, "model_label": 32,
                "model_version": 128}
@@ -78,6 +86,7 @@ UNAVAILABLE = {"error": "map_unavailable", "detail": "the live map is unavailabl
 BUSY = {"error": "rate_limited", "detail": "the map is busy, try again in a minute"}
 NOT_MAPPED = {"error": "encampment_not_mapped", "detail": "encampment reports are not put on the map"}
 REJECTED = {"error": "map_rejected", "detail": "the map did not accept this report"}
+NOT_HERE = {"error": "map_rejected", "detail": "the map only takes places where Fixline writes reports"}
 NOT_FOUND = {"error": "not_found", "detail": "that report is not on the map"}
 TOO_LARGE = {"error": "too_large", "detail": "request body is larger than 16 KB"}
 NOT_JSON = {"error": "unsupported_media_type", "detail": "send the body as application/json"}
@@ -110,10 +119,6 @@ def config():
     if not match or not KEY_MIN <= len(key) <= KEY_MAX:
         return None
     return f"https://{match.group(1)}.convex.site", key
-
-
-def ready():
-    return config() is not None
 
 
 def _area_setting():
@@ -229,6 +234,18 @@ def _round(value):
     return (math.floor(value * 1000 + 0.5) / 1000) or 0.0
 
 
+def unrounded(lat, lng):
+    """The rounded point, then the corners and the side middles of the square of points that round to it, without any
+    that is off the map. A written report's exact point is somewhere in that square. A city's line that runs straight
+    through it leaves a corner on either side, so a city that reaches into the square holds one of these points, unless
+    only a tip or a sliver of it does."""
+    yield lat, lng
+    for up in (-ROUND_HALF, 0, ROUND_HALF):
+        for right in (-ROUND_HALF, 0, ROUND_HALF):
+            if (up or right) and abs(lat + up) <= 90 and abs(lng + right) <= 180:
+                yield lat + up, lng + right
+
+
 def _request_id(body):
     value = body.get("request_id")
     return value if isinstance(value, str) and REQUEST_ID_RE.fullmatch(value) else None
@@ -312,11 +329,9 @@ def confirm_args(body):
     return None, {"id": body["id"], "request_id": request_id}
 
 
-def _call(path, args):
-    """(status, answer dict) from one call to the keyed HTTP action, or the error to answer the app with."""
-    settings = config()
-    if settings is None:
-        return 503, UNAVAILABLE
+def _call(path, args, settings):
+    """(status, answer dict) from one call to the keyed HTTP action, or the error to answer the app with. settings is
+    what config() gave for this request."""
     base, key = settings
     request = urllib.request.Request(f"{base}{path}", data=json.dumps(args).encode(), method="POST",
                                      headers={"content-type": "application/json", "accept": "application/json",
@@ -360,8 +375,8 @@ def _call(path, args):
     return 503, UNAVAILABLE
 
 
-def save(args):
-    status, answer = _call("/map/save", args)
+def save(args, settings):
+    status, answer = _call("/map/save", args, settings)
     if status != 200:
         return status, answer
     value = answer.get("id")
@@ -371,8 +386,8 @@ def save(args):
     return 200, {"id": value}
 
 
-def confirm(args):
-    status, answer = _call("/map/confirm", args)
+def confirm(args, settings):
+    status, answer = _call("/map/confirm", args, settings)
     if status != 200:
         return status, answer
     value = answer.get("confirmations")
@@ -390,14 +405,15 @@ def _declared_json(request):
     return media == "application/json"
 
 
-def make_router(client_of, load_env, area_of):
+def make_router(client_of, load_env, area_of, reportable):
     """The two routes. client_of(request) names the caller for the limits; load_env() rereads the API's settings file
     when the map is not set up yet, so the two lines can be added while the server runs. area_of(rounded_lat,
-    rounded_lng) names the area near a save's point or is None (with_area); it runs only once the save has passed the
-    limits and the body checks and the map is set up."""
+    rounded_lng) names the area near a save's point or is None (with_area). reportable(rounded_lat, rounded_lng) says
+    whether a report can be written for a save's point; a save elsewhere is a 422 NOT_HERE. Both run only once the save
+    has passed the limits and the body checks and the map is set up, reportable first."""
     router = APIRouter()
 
-    async def handle(request, op, shape, send, area_of=None):
+    async def handle(request, op, shape, send, area_of=None, reportable=None):
         if not _declared_json(request):
             return JSONResponse(status_code=415, content=NOT_JSON)
         scope, wait = take(op, client_of(request))
@@ -417,23 +433,30 @@ def make_router(client_of, load_env, area_of):
         problem, args = shape(body)
         if problem:
             return JSONResponse(status_code=problem[0], content=problem[1])
-        if not ready():
+        settings = config()
+        if settings is None:
             load_env()
-        if area_of is not None and ready():
+            settings = config()
+        if settings is None:
+            return JSONResponse(status_code=503, content=UNAVAILABLE)
+        if reportable is not None and not await run_in_threadpool(reportable, args["lat"], args["lng"]):
+            return JSONResponse(status_code=422, content=NOT_HERE)
+        if area_of is not None:
             args = await run_in_threadpool(with_area, area_of, args)
-        status, content = await run_in_threadpool(send, args)
+        status, content = await run_in_threadpool(send, args, settings)
         return JSONResponse(status_code=status, content=content)
 
     @router.post("/map/save")
     async def map_save(request: Request):
-        """A live-map save: 200 {"id"}, 400 for a malformed body, 413 over BODY_MAX, 422 when the map refuses it, 429
-        when this caller or the map is busy, 503 when the map is not set up or did not answer."""
-        return await handle(request, "save", save_args, save, area_of)
+        """A live-map save: 200 {"id"}, 400 for a malformed body, 413 over BODY_MAX, 422 when the map refuses it or no
+        report can be written for its place, 429 when this caller or the map is busy, 503 when the map is not set up or
+        did not answer."""
+        return await handle(request, "save", save_args, save, area_of, reportable)
 
     @router.post("/map/confirm")
     async def map_confirm(request: Request):
         """A +1 on a live-map report: 200 {"confirmations"}, 404 when the report is not on the map, otherwise as
-        /map/save. A repeat with the same request_id answers the same count."""
+        /map/save, but with no place to check. A repeat with the same request_id answers the same count."""
         return await handle(request, "confirm", confirm_args, confirm)
 
     return router
