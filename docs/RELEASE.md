@@ -390,13 +390,13 @@ What is on its way into the release after v2.0.2. It isn't released, and it has 
 - **What it costs:** you can see two alerts about the same thing, and the same warning can come up twice if you press *Call 911* on it within 2.1 seconds. The rest is in [STATUS](STATUS.md#known-limitations), with the rare cases that are left.
 - **A warning can still be missed** as before, if Fixline is closed or in the background when Claude answers (#317), and if Claude's answer is broken in a way that the server can't tell from the text on a sign (#339).
 
-**What has been checked of the late alert:** the app's tests and a model of both phones. No phone and no simulator has shown it in our app yet. On the iPhone Simulator, on a plain page and not in our app, an alert asked for while the app was being left didn't appear, 3 of 3 times, and two alerts stood whole one behind the other, 2 of 2 times.
+**What has been checked of the late alert:** the app's tests, a model of both phones, and pictures on simulated phones on December 30, 2026, in a test copy that can't call anyone (points 1 and 4 below). Nobody pressed a button in them. No real phone has shown it. On the iPhone Simulator, on a plain page and not in our app, an alert asked for while the app was being left didn't appear, 3 of 3 times, and two alerts stood whole one behind the other, 2 of 2 times.
 
 **What has to be looked at in the late alert before the tag,** on the iPhone Simulator and the Android emulator, only in the test copy that can't call anyone:
-1. **The title "Another possible emergency"** on Android, 360 dp wide, at 200 % text. If "emergency" is cut off, the title is "New possible emergency". Dhruv approved that too on December 29.
+1. **Done: the title "Another possible emergency"** on Android, 360 dp wide, at 200 % text. It takes two lines, and "emergency" isn't cut off. All of the text and both buttons are in sight.
 2. **Two alerts, one after the other,** on each phone: the second comes after *Close* on the first, and *Close* doesn't count on it for 2.1 seconds.
 3. **A warning that is still owed comes back after another alert of the app has replaced it** (#360), on Android.
-4. **Two alerts with different words at the iPhone's largest text size** (#359). The hidden title takes more lines there, so the hidden alert may stick out. The front one has to be readable whole, and both its buttons free. Nobody touches them.
+4. **Done: two alerts with different words at the iPhone's largest text size** (#359), on an iPhone 17 Pro and an SE 3. The hidden one doesn't stick out, and the front one's title and both buttons are whole. The end of its text is out of sight, with one alert as with two ([STATUS](STATUS.md#known-limitations)).
 
 These checks can't show how long a phone takes to open a call. Never press *Call 911* to test it.
 

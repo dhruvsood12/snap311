@@ -46,18 +46,20 @@ function trip(meanwhile = () => {}) {
   turnApp('active');
 }
 
-/** The next error that a promise ends in and nobody hears. The test runner would end the test with it. */
-function nextRejection() {
+/** The errors that a promise ends in and nobody hears. The test runner would end the test with them, so its listeners wait outside. */
+function unheard(t) {
   const listeners = process.listeners('unhandledRejection');
+  const errors = [];
+  const keep = (error) => errors.push(error.message);
   process.removeAllListeners('unhandledRejection');
-  return new Promise((heard) => {
-    process.once('unhandledRejection', (error) => {
-      for (const listener of listeners) {
-        process.on('unhandledRejection', listener);
-      }
-      heard(error);
-    });
+  process.on('unhandledRejection', keep);
+  t.after(() => {
+    process.off('unhandledRejection', keep);
+    for (const listener of listeners) {
+      process.on('unhandledRejection', listener);
+    }
   });
+  return errors;
 }
 
 const count = (asked, up, why) => assert.deepEqual({ asked: alerts.length, up: showing().length }, { asked, up }, why);
@@ -489,9 +491,10 @@ for (const os of ['ios', 'android']) {
     pass(WAIT);
     over(1, 'ten seconds later nothing is open');
     breakAlert();
-    const thrown = nextRejection();
+    const errors = unheard(t);
     fails();
-    assert.match((await thrown).message, /Alert is broken/);
+    await settle();
+    assert.deepEqual(errors, ['Alert is broken'], 'the error is heard outside');
     breakAlert(false);
     count(1, 0, 'the call has failed, and there is no alert');
     assert.equal(watching(), 1, 'the app listens');
