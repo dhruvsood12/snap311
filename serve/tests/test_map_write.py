@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import re
+import sys
 import types
 import urllib.error
 import urllib.request
@@ -124,12 +125,16 @@ def no_area(lat, lng):
     return None
 
 
-def make_client(load_env=lambda: None, area_of=no_area):
+def anywhere(lat, lng):
+    return True
+
+
+def make_client(load_env=lambda: None, area_of=no_area, reportable=anywhere):
     import serve.app as appmod
 
     app = FastAPI()
     app.include_router(mapwrite.make_router(lambda request: appmod._client_key(appmod._client_ip(request)), load_env,
-                                            area_of))
+                                            area_of, reportable))
     return TestClient(app, raise_server_exceptions=False)
 
 
@@ -988,6 +993,13 @@ def lookups(monkeypatch):
 SD_SAVE = {**SAVE, "lat": 32.7971234, "lng": -117.2541234, "jurisdiction": "sd"}
 
 
+def reports_on_in_san_diego(monkeypatch):
+    """The real API takes a San Diego save only while its reports are on (#354, test_map_place.py)."""
+    fake_report = sys.modules["serve.claude_report"]
+    monkeypatch.setattr(fake_report, "v2_enabled", lambda: {"sd"}, raising=False)
+    monkeypatch.setattr(fake_report, "v2_pack", lambda pack_id: {"kind": "adapter_city"}, raising=False)
+
+
 def app_area_client():
     import serve.app as appmod
 
@@ -1092,13 +1104,15 @@ def test_a_name_area_name_gives_that_is_not_clean_is_left_out(convex, lifted, lo
 
 
 def test_the_real_api_names_the_area_through_the_resolver(contract_client, convex, lifted, lookups, monkeypatch):
+    reports_on_in_san_diego(monkeypatch)
     monkeypatch.setenv("MAP_AREA_CITIES", "sd")
     lookups.resolved = {(32.797, -117.254): "sd"}
     assert contract_client.post("/map/save", json=SD_SAVE).json() == {"id": ID}
     assert sent_body(convex).get("area") == "Pacific Beach"
 
 
-def test_the_real_api_asks_for_no_name_by_default(contract_client, convex, lifted, lookups):
+def test_the_real_api_asks_for_no_name_by_default(contract_client, convex, lifted, lookups, monkeypatch):
+    reports_on_in_san_diego(monkeypatch)
     lookups.resolved = {(32.797, -117.254): "sd"}
     assert contract_client.post("/map/save", json=SD_SAVE).json() == {"id": ID}
     assert lookups.asked == [] and "area" not in sent_body(convex)

@@ -5,7 +5,9 @@
   </picture>
 </h1>
 
-<p align="center"><b>Fixline is a phone app for reporting street problems in California. Take a photo, and Fixline names the problem and works out where to report it. In San Francisco, Los Angeles and San Diego, it also checks whether someone already has. In San Francisco, Claude writes the report in your language. You file it. Fixline never does.</b></p>
+<p align="center"><b>A trained image model names the problem, live city data shows whether it's already reported, and Claude writes the report. A person always files it.</b></p>
+
+<p align="center">All of that works in San Francisco. Los Angeles and San Diego get it without the written report. In the rest of California, Fixline names the city or county to tell.</p>
 
 <p align="center">
   <a href="https://github.com/dhruvsood12/snap311/actions/workflows/ci.yml"><img src="https://github.com/dhruvsood12/snap311/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -13,26 +15,57 @@
 </p>
 
 <p align="center">
-  The image model names the right category for <b>78.0%</b> of 4,372 test photos. <a href="#headline-numbers">The test was run once</a>.<br>
-  Could Claude do that job after seeing two example photos of each kind? On 1,020 of the test photos, picked beforehand, Claude Opus 5.5 got 71.0% and the model 79.8%. The model already had that job and keeps it, and Claude writes the report.<br>
-  Written reports for Los Angeles and San Diego failed their first evaluation, and <a href="#engineering-highlights">are still switched off</a>. San Francisco's are on, and <a href="#limits">nobody has measured them yet</a>.
-</p>
-
-<p align="center"><sub>Built with React Native (Expo), FastAPI, PyTorch, Claude and Convex. By Dhruv Sood with Claude Code, from a Cal Hacks 13.0 project with two teammates (<a href="#credits">credits</a>).<br>In the picture above, the photos are from San Francisco, and the Los Angeles and San Diego locations were set in the Simulator.</sub></p>
-
-<p align="center">
   <img src="docs/media/demo.gif" width="280" alt="A 25-second screen recording of the Fixline v2.0 app in dark mode, San Francisco, in the iPhone Simulator. It opens with a pothole photo from the validation split already chosen, and the location reads 400 Van Ness Ave, the Simulator's location at City Hall. The model names Pothole or street pavement damage at 0.97 and routes it to SF Public Works, Street and Sewer Repair. The live check finds no open reports within 75 m and a typical fix of about 4 days. Claude writes the report, Pothole opening through old asphalt patch, and the cross-check reads Agree. The recording ends on the map's summary card, 7 reports in 5 places, with the map itself cropped out.">
   <img src="docs/media/09-report-written-dark.png" width="280" alt="The written report from the same recording. Under Your report in English, the title is Pothole opening through old asphalt patch. The text says a pothole has opened in the middle of a previously patched area of the street pavement, leaving a dark hole in the road surface, at 400 Van Ness Ave, San Francisco. It says nothing is sent to the city automatically, and is marked Written by Claude (AI). Below are Copy report and Open sf311.org, then the line We never file for you.">
 </p>
 
-<p align="center"><sub>The moving image is the v2.0 app, also as a <a href="docs/media/demo.mp4">60 fps video</a>. The still is the report from the same recording. Both show the served model, live San Francisco data and one real Claude report. Waits are cut or sped up, the map is cropped, and its 7 reports are demo data (<a href="docs/OVERVIEW.md#what-is-real-and-what-is-mocked">details</a>).</sub></p>
+<p align="center"><sub>One real run of v2.0 in the iPhone Simulator: the served model, live San Francisco data and one Claude report. Also as a <a href="docs/media/demo.mp4">60 fps video</a>. Waits are cut or sped up, the map is cropped, and its 7 reports are demo data (<a href="docs/OVERVIEW.md#what-is-real-and-what-is-mocked">details</a>).<br>In the picture at the top, all photos are from San Francisco, and the Los Angeles and San Diego locations were set in the Simulator.</sub></p>
 
-## What it does
-- **Names the problem.** An image model picks one of 17 kinds of street problem from the photo alone. When it isn't sure (confidence below 0.78), it says so and asks you to choose.
-- **Works out where to report it.** In San Francisco, that is the agency that usually handles the problem. In Los Angeles and San Diego, it is the city's 311 service and the request type to pick there. Elsewhere in California, it is the name of the city or county. That last part is new in v2.0.2. v2.0.1 covers only the three cities.
-- **Checks whether it's already reported,** in San Francisco, Los Angeles and San Diego. It looks in the city's open data for reports of the same kind within 75 m, and shows how long that kind of problem usually takes to fix.
-- **Writes the report, in San Francisco only.** Claude writes it in one of six languages with an English copy for the city, gives a second opinion on the category, and shows a Call 911 card when it flags a danger.
-- **Leaves filing to you.** You get the report, or the details to copy, and a link where Fixline has one: in those three cities, and in a few other places whose reporting page someone has read.
+## Headline numbers
+| 78.0% | 79.8% vs 71.0% | 89.5% | 9,000+ |
+|:-:|:-:|:-:|:-:|
+| right on the first guess among 17 kinds of problem: 4,372 San Francisco test photos, scored once | the trained model against Claude Opus 5.5 with two example photos per kind, on the same 1,020 photos | right when the model is sure enough to answer, on 68.6% of the photos. Otherwise it asks | automated tests |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/charts/top1-vs-claude-dark.svg">
+  <img src="docs/media/charts/top1-vs-claude-light.svg" alt="Top-1 accuracy on the 1,020 pre-registered test photos with 95% confidence intervals: the Fixline model 79.8%, Fixline with Claude Opus 5.5 on unsure photos 78.4%, a simple classifier on frozen SigLIP 2 72.8%, and Claude Opus 5.5 with two example photos per category 71.0%, against a chance level of 5.9%.">
+</picture>
+
+<sub>78.0% has a 95% interval of 76.3% to 79.3%, and is 75.1% when weighted to San Francisco's real mix of reports. "Right" means the category the resident filed under: in an [audit of 170 validation photos](reports/MODEL_CARD.md#2-data), 83.5% of those labels were right or defensible. Sources: [`final_eval.json`](reports/final_eval.json), [`label_audit.json`](reports/label_audit.json), [model card](reports/MODEL_CARD.md). Tests on December 30, 2026: 7,190 in Python, 1,383 for the app, 513 for the map.</sub>
+
+## Decisions worth reading
+- **Claude doesn't get the job a trained model does better.** Asking Claude about the photos the model is unsure of was the obvious design. It didn't help: 78.4% against 79.8%. So the model names the problem, and Claude does what the model can't: write the report, give a second opinion and flag danger. [Why it works this way](docs/WHY.md)
+- **A failed evaluation kept a feature off.** Before Claude may write for cities outside San Francisco, it has to pass 11 rules set before the first run. That run [missed two](reports/city_report_eval.json). The [second](reports/city_report_eval_run2.json) passed its automatic checks with a revised word check, written down beforehand. Under the first one, it would have failed. The feature is still off: among other things, a person has to read every answer, and a third run has to pass. [Both runs, side by side](docs/OVERVIEW.md#the-report-writer-evaluation)
+- **The test set was scored once.** Every test run is in a [ledger](reports/TEST_LEDGER.md), written down before it ran, and [CI fails](scripts/guard_repo.py) if code outside the evaluation and data scripts names the test files. Photos were split by place, to keep one pothole from being in both training and test. One slip, a single row shown to a review agent, is [on record](docs/DECISIONS.md#2026-11-02).
+- **A street sign can attack the report.** Claude reads the photo, so a scam's phone number on a sign could end up in a report for the city. The server cuts the links and numbers it recognizes, and [SECURITY.md](SECURITY.md) says what still gets through.
+- **The public map stores very little.** The phone [rounds each location](mobile/src/mapWrite.ts) to about 100 m, there's no field for a photo, only the server can write, it takes a pin [only where Fixline writes reports](serve/mapwrite.py), and entries are [hidden after 90 days](convex/tests/retention.test.ts) and then deleted. There's no sign-in, so a script can still [add false pins there](SECURITY.md#not-protected-yet).
+- **Agents write the code, and other agents try to break it.** Dhruv decides on the model, the test set, spending and [everything public](docs/DECISIONS.md#2026-11-02). Claude Code builds under [written rules](CLAUDE.md), and the [merge checklist](CONTRIBUTING.md#merge-checklist-every-pr-before-merging) has a fresh agent review every pull request before it merges.
+
+## How it works
+```mermaid
+flowchart LR
+  accTitle: How a photo becomes a report
+  accDescr: The resident takes or picks a photo. The image model names one of 17 problems, or says it isn't sure and the resident picks. Fixline finds the city or county from the location. In San Francisco, Los Angeles and San Diego, it looks up open reports nearby. In San Francisco, Claude writes the report. Elsewhere, the app gives details to copy. The resident files it.
+  Model["<b>Photo in</b><br/>SigLIP 2 + DINOv2 name<br/>1 of 17 problems,<br/>or ask the resident"] --> City["<b>Where is it?</b><br/>city or county,<br/>from Census boundaries"]
+  City -->|"San Francisco, LA, San Diego"| Check["<b>Reported already?</b><br/>open reports nearby,<br/>from city data"]
+  Check -->|"San Francisco"| Claude["<b>Claude writes</b><br/>the report, and gives<br/>a second opinion"]
+  Check -->|"LA, San Diego"| Details["<b>Details to copy</b><br/>and where to file"]
+  City -->|"rest of California"| Details
+  Claude --> File["<b>A person files it</b>"]
+  Details --> File
+```
+
+| | Open reports nearby | Written report | You file with |
+|---|---|---|---|
+| **San Francisco** | all 17 kinds | in one of six languages | SF311 |
+| **Los Angeles** | 10 of 17 ([off from January 1](#limits)) | off | MyLA311 |
+| **San Diego** | 13 of 17 | off | Get It Done |
+| **Rest of California** | not checked | off | the city or county Fixline names |
+
+Location never changes the model's answer. The server keeps a photo only while it answers. For a written report, the photo also goes to Anthropic, which usually keeps it for about 30 days ([privacy policy](docs/PRIVACY.md)). [ARCHITECTURE.md](docs/ARCHITECTURE.md) follows one photo through the code.
+
+<details>
+<summary><b>Screens, in light and dark</b></summary>
 
 <p align="center">
   <picture>
@@ -53,10 +86,6 @@
   </picture>
 </p>
 
-*Fixline on the iPhone 17 Pro Simulator in Expo Go, on December 24, 2026, in your light or dark theme. All the photos are San Francisco validation photos; for the Los Angeles and San Diego screens, the Simulator's location was set to that city's City Hall. The category comes from the served model, and nearby reports and fix times come from each city's open data. The three result screens are cropped above the main button. The model's accuracy hasn't been measured outside San Francisco.*
-
-<details>
-<summary><b>More screens</b></summary>
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/05-welcome-dark.png">
@@ -76,124 +105,50 @@
   </picture>
 </p>
 
-*The first welcome card, the result in Oakland, the San Francisco result at the largest accessibility text size, and the live map's summary card, all on the iPhone 17 Pro Simulator, on December 23 to 25, 2026. The Oakland screen shows what is new in v2.0.2. Its photo is a San Francisco validation photo, and the Simulator's location was set to Oakland's City Hall. The map's 7 reports are made up, as the card says.*
+*The iPhone 17 Pro Simulator, December 23 to 25, 2026. All photos are San Francisco validation photos. For the other cities, the Simulator's location was set to that city's City Hall. The map's 7 reports are made up, as the card says.*
 </details>
-
-## Headline numbers
-| On San Francisco test photos | Result |
-|---|---|
-| Right on the first guess (top-1), on all 4,372 | **78.0%** (95% CI 76.3% to 79.3%) |
-| Right when it is sure enough to answer, which is on 68.6% of them | **89.5%** |
-| Against Claude Opus 5.5 with two example photos per category and no training, on 1,020 of them chosen beforehand | **79.8%** vs 71.0% |
-
-Every choice was fixed on separate validation photos first, and the test was then run once. These numbers are for San Francisco only: accuracy anywhere else [hasn't been measured](#limits).
-
-"Right" means the model matched the category the resident filed under. Those labels aren't perfect: in an [audit of 170 validation photos](reports/MODEL_CARD.md#2-data), done by a teammate with Claude viewing each photo once, 83.5% were right or defensible. The test has about 257 photos of each category. Weighted to the real mix of San Francisco reports, top-1 is 75.1%.
-
-<sub>The audit's two figures are from [`reports/label_audit.json`](reports/label_audit.json): `overall.n` and `overall.label_defensible_rate`. Every other figure here is from [`reports/final_eval.json`](reports/final_eval.json): `top1`, `ci95.top1`, `n`, `selective.selective_accuracy`, `selective.coverage`, `prior_weighted_top1` and `per_class.*.support` under `without_geo_prior`, and `n`, `model.top1` and `claude_zeroshot.top1` under `subset_1020`.</sub>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/charts/top1-vs-claude-dark.svg">
-  <img src="docs/media/charts/top1-vs-claude-light.svg" alt="Top-1 accuracy on the 1,020 pre-registered test photos with 95% confidence intervals: the Fixline model 79.8%, Fixline with Claude Opus 5.5 on unsure photos 78.4%, a simple classifier on frozen SigLIP 2 72.8%, and Claude Opus 5.5 with two example photos per category 71.0%, against a chance level of 5.9%.">
-</picture>
-
-*Claude got the category definitions and two example photos per category, and no training on the task. The simple classifier uses SigLIP 2's image features as they are, without fine-tuning. More charts are in [docs/OVERVIEW.md](docs/OVERVIEW.md#results), and the full account is in the [model card](reports/MODEL_CARD.md).*
 
 <details>
 <summary><b>What the model says about six photos</b></summary>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/model-gallery-dark.jpg">
   <img src="docs/media/model-gallery-light.jpg" width="640" alt="Six validation photos, each with the image model's top three guesses. Five are above the 0.78 floor, so the app goes ahead: Pothole or street pavement damage 0.97, Streetlight out or damaged 0.97, Graffiti 0.92, Public trash can problem 0.93, and Missing or damaged sewer vent cover 0.94. The sixth, an accessible pedestrian signal sign with a tag written on the pole beside it, reads as Damaged or missing traffic sign at 0.70 with Graffiti at 0.21, so the app asks the resident to choose.">
 </picture>
 
-Six San Francisco validation photos, never the test set, sent to the served model with no location. They were picked by hand to show how the app behaves, so they say nothing about how often it is right. The 0.78 floor is `abstain_threshold` in `reports/final_eval.json`.
+*Six San Francisco validation photos, never the test set, picked by hand to show how the app behaves. They say nothing about how often it is right. Below 0.78, the app asks the resident to choose.*
 </details>
-
-## Engineering highlights
-### Measuring it honestly
-- **A test set scored once.** The [ledger](reports/TEST_LEDGER.md) lists every test run, each [written down before it ran](docs/DECISIONS.md#2026-12-02). [CI fails](scripts/guard_repo.py) if code outside the evaluation and data scripts names the test files. One slip, a single row shown to a review agent, is [on record](docs/DECISIONS.md#2026-11-02).
-- **A failed evaluation kept a feature off.** Before Claude may write reports for cities outside San Francisco, it has to pass 11 rules, set before the first run. That run [missed two of them](reports/city_report_eval.json), so the feature stayed off. The [second run](reports/city_report_eval_run2.json) passed its automatic checks, with a changed prompt, new photos and a revised word check, all written down beforehand. With the first run's word check, it would have failed. The feature is still off, and [several things have to happen first](docs/DECISIONS.md#2026-12-24). One is that a person reads every answer. San Francisco's own reports weren't tested in either run ([Limits](#limits)). [Both runs, side by side](docs/OVERVIEW.md#the-report-writer-evaluation).
-- **A near miss stayed a miss.** A larger model fell short of a bar set beforehand [by less than 0.001](reports/probe_vitl_gate.json), and it was [dropped](docs/DECISIONS.md#2026-11-30).
-
-### Building it safely
-- **Only the server can write to the public map, and the map stores very little.** The app [rounds each location](mobile/src/mapWrite.ts) to about 100 m before sending it for the map, which has no field for a photo and drops any address. The server holds the write key and [limits how much each network can add](serve/mapwrite.py). Entries are hidden after 90 days, and a daily job then deletes them. Tests cover [what is stored and shown](convex/tests/mapPrivacy.test.ts), [the 90 days](convex/tests/retention.test.ts) and [the writes](serve/tests/test_map_write.py). There is no sign-in, so someone could still add false pins [within those limits](SECURITY.md#not-protected-yet).
-- **The Anthropic key has one destination.** An [allowlist](serve/overrides.py) lets the server send it only to Anthropic's address, or to this computer in a test. A [guard](serve/tests/netguard.py) is built to fail any Python test that tries to connect off the machine.
-- **Accessibility is reviewed, and the gaps are listed.** Fixline doesn't meet WCAG 2.1 AA today. On December 23, a fresh agent [read the redesigned app's code](docs/evidence/a11y/review-2026-12-23/README.md) and found four blockers, and a way for a 911 warning to be lost. The lost warning has been fixed since. The iPhone Simulator has shown the fix, and an Android emulator one part of it: the alert that comes when the resident has already gone back. A warning can still be missed if the app is closed or in the background, and in a few rare cases while it's open. Two of the blockers have been fixed in the code, but no phone has confirmed that. The other two are [still open](docs/STATUS.md#known-accessibility-gaps).
-- **Reviewers that didn't write the code.** Claude Code sessions build Fixline, and the [merge checklist](CONTRIBUTING.md#merge-checklist-every-pr-before-merging) has a fresh agent review each pull request before it merges. Those reviews run outside GitHub, so the pull request pages don't show them. One review found a prompt change that the planned evaluation couldn't have measured, and [it was taken out](docs/DECISIONS.md#2026-12-21) before the run.
-
-[Why Fixline works this way](docs/WHY.md) goes through the main choices, what was tried instead and the numbers behind each.
-
-## How it works
-```mermaid
-flowchart TD
-  accTitle: How a photo becomes a report
-  accDescr: The resident takes or picks a photo. The image model names the problem, or says it isn't sure and the resident picks. Fixline works out which city or county it is in. In San Francisco, Los Angeles and San Diego, it looks up the city's open reports. In San Francisco, Claude writes the report. In Los Angeles and San Diego, the app gives the request type, the filing link and details to copy. Anywhere else in California, it gives the name of the city or county and details to copy. Everywhere, the resident files it. A San Francisco report can also go on the public map, only if the resident adds it, with a rounded location and no photo.
-  Photo["Resident takes or picks a photo"] --> Model["Image model<br/>names 1 of 17 problems,<br/>or says it isn't sure and the resident picks"]
-  Model --> City["Finds the city or county<br/>from the location"]
-  City --> SF["San Francisco<br/>open reports from DataSF"]
-  City --> LA["Los Angeles<br/>open reports from MyLA311"]
-  City --> SD["San Diego<br/>open reports from a daily Get It Done file"]
-  City --> Rest["Anywhere else in California<br/>the city's or county's name<br/>and details to copy"]
-  SF --> Claude["Claude writes the report<br/>and gives a second opinion"]
-  LA --> Details["Request type, filing link<br/>and details to copy"]
-  SD --> Details
-  Claude --> File["The resident files it<br/>with the city or county"]
-  Details --> File
-  Rest --> File
-  Claude -.->|"only if the resident taps Add to map"| Map["Public live map<br/>rounded location, no photo"]
-```
-
-What it does with your report, location and photo:
-- Fixline never files a report or calls a city's filing system. It opens a link, and a person decides.
-- Location never changes the model's answer. It finds the city, the nearby reports and the address, and it goes in the report.
-- The server keeps the photo only while it answers, and the map never gets it. A written report also sends the photo to Anthropic, which usually keeps it for about 30 days ([privacy policy](docs/PRIVACY.md)).
-
-| City | Open reports nearby and usual fix time | Written report | You file with |
-|---|---|---|---|
-| San Francisco | All 17 kinds of problem | Yes | SF311 |
-| Los Angeles | 10 of 17. For 3 more you get the request type and link, but no check. MyLA311 has no matching type for the other 4 | Off | MyLA311 |
-| San Diego | 13 of 17. Get It Done has no matching type for the other 4 | Off | Get It Done |
-| Anywhere else in California | Not checked | Off | The city or county Fixline names |
-
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) follows one photo through the code and lists what leaves the phone, what reaches Anthropic and what the public map stores.
-
-## Limits
-- **There has been no full test on a physical phone.** The full check of v2.0 ran in the iOS Simulator and on an Android emulator. Only some of the changes since have been seen running. The rest were tested in code and reviewed. There has been no full check with VoiceOver either, because the Simulator doesn't have it. On an iPhone, it has read the 911 card's title out loud, in a test copy of the app that can't call anyone. [docs/STATUS.md](docs/STATUS.md) lists what has been checked and where.
-- **The screens for the rest of California have only been seen in the iPhone Simulator and on an Android emulator.** They're new in v2.0.2. There, Fixline names the city or county and, in 12 places, links to a report page. It doesn't check for existing reports or write one.
-- **Accuracy is known for San Francisco only.** The 311 records Fixline reads for Los Angeles and San Diego come without photos, so there are no labelled photos to score the model on, and any number would be a guess. Here is [what measuring it would take](docs/ARCHITECTURE.md#measuring-accuracy-in-los-angeles-and-san-diego).
-- **Nobody has measured how good the written reports are.** They're switched on in San Francisco only, where Claude Opus 5.5 writes them. An evaluation with Claude Opus 5.6 ran on December 24, 2026, and there's no final result yet.
-- **The model hasn't been retrained since v1.** It was trained on San Francisco photos. Retraining is [a separate track](docs/DECISIONS.md#2026-12-17) with its own conditions. The weakest category is damaged curbs and curb ramps, with an F1 score of 0.52.
-- **The 0.78 confidence bar fell a little short.** It was set so that, with 95% confidence, at least 90% of the confident answers would be right. On the test photos that lower bound was 88.5%, and the bar [wasn't moved afterward](docs/DECISIONS.md#2026-12-02).
-- **A scam on a sign can still get into a San Francisco report.** Fixline cuts the web addresses and phone numbers it recognizes before the resident reads the report, but a short text code or an unusual spelling can get through. It sometimes cuts a pole number too, or the whole title or description, and leaves a note in its place. If an emergency report has a number or link in it, fixed safety words replace the whole description ([#252](https://github.com/dhruvsood12/snap311/issues/252)). Releases before v2.0.1 don't have this filter. [SECURITY.md](SECURITY.md) lists what else isn't protected yet.
-- **The Los Angeles check stops on January 1, 2027.** The city puts each year's cases in a new dataset, and the 2027 one wasn't out on December 23. The check stays off until it is, and until Fixline is updated to read it ([#240](https://github.com/dhruvsood12/snap311/issues/240)). Until then, the app says it couldn't check for existing reports.
-- **It isn't a hosted service.** There is no app store build and no public API. The app runs from source in Expo Go, and the API runs on your own computer.
-
-[docs/OVERVIEW.md](docs/OVERVIEW.md#known-limits) has more of them, and says [what is real and what is mocked](docs/OVERVIEW.md#what-is-real-and-what-is-mocked).
-
-<sub>The two figures here are from [`reports/final_eval.json`](reports/final_eval.json), under `without_geo_prior`: `per_class.curb_ramp_defect.f1` and `selective.selective_accuracy_lower95`.</sub>
-
-## Run it
-See the app with mock answers and no model, city lookups or Claude. You need Node 22, the version CI uses:
-```bash
-cd mobile && npm install
-npx expo start
-```
-Press `i` for the iOS Simulator, or scan the QR code with Expo Go. A real iPhone also needs [a free Expo account](docs/PHONE_RUN.md#1-before-you-start). The app shows a **Mock data** badge in this mode.
-
-To run all of it, with the model, live city lookups, Claude and the map, follow [Run it](docs/OVERVIEW.md#run-it) in the overview. For your own phone, use [docs/PHONE_RUN.md](docs/PHONE_RUN.md). What changed in each version is under [Releases](https://github.com/dhruvsood12/snap311/releases).
 
 ## What it's built with
 | Part | Built with | Where |
 |---|---|---|
-| App | Expo SDK 58, React Native 0.88, TypeScript | [mobile/](mobile/README.md) |
+| App | React Native 0.88, Expo SDK 58, TypeScript | [mobile/](mobile/README.md) |
 | API | Python 3.12, FastAPI | [serve/](serve/README.md) |
-| Image model | SigLIP 2 and DINOv2, fine-tuned in PyTorch, with their probabilities averaged | [ml/](ml), [model card](reports/MODEL_CARD.md) |
-| Report writer | Claude Opus 5.5 (`claude-opus-5-5`) through the `anthropic` Python SDK, with structured output | [serve/claude_report.py](serve/claude_report.py) |
+| Image model | SigLIP 2 and DINOv2, fine-tuned in PyTorch, probabilities averaged | [ml/](ml) |
+| Report writer | Claude Opus 5.5 with structured output | [serve/claude_report.py](serve/claude_report.py) |
 | Live map | Convex | [convex/](convex) |
-| Evaluation | Metrics, calibration, the test evaluation and the report-writer evaluation | [eval/](eval), [reports/](reports/README.md) |
-| City sources | DataSF, MyLA311, San Diego's Get It Done, US Census boundaries | [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) |
+| Evaluation | metrics, calibration, both report-writer runs | [eval/](eval), [reports/](reports/README.md) |
 
-The decisions are dated in [docs/DECISIONS.md](docs/DECISIONS.md), and [docs/STATUS.md](docs/STATUS.md) is the running record. To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md).
+## Limits
+- **Accuracy is known for San Francisco only.** The records Fixline reads for Los Angeles and San Diego have no photos to score it on ([what measuring it would take](docs/ARCHITECTURE.md#measuring-accuracy-in-los-angeles-and-san-diego)).
+- **Nobody has measured how good San Francisco's written reports are.** Claude Opus 5.5 writes them, and the evaluation above covered other cities.
+- **The model is still the first version.** Its weakest category, damaged curbs and curb ramps, has an F1 score of 0.52. The confidence bar aimed for a lower bound of 90% right and got 88.5%, and [it wasn't moved afterward](docs/DECISIONS.md#2026-12-02).
+- **Fixline can miss a danger.** Only San Francisco has an automatic 911 warning, and only after you tap *Write my report*. Even that one can be missed, above all if the app is closed or in the background when Claude answers ([known limitations](docs/STATUS.md#known-limitations)). A second one can be lost if it arrives just as the first is being closed ([#379](https://github.com/dhruvsood12/snap311/issues/379)). Fixline isn't an emergency service.
+- **A tap can be lost while another finger rests on the screen,** *Call 911* included. Lift all your fingers and tap again ([#361](https://github.com/dhruvsood12/snap311/issues/361)).
+- **The Los Angeles check stops on January 1, 2027.** The city puts each year's cases in a new dataset. The check stays off until the 2027 one is out and Fixline can read it ([#240](https://github.com/dhruvsood12/snap311/issues/240)). Until then, the app says it couldn't check.
+- **A scam on a sign can still get through** if the filter doesn't recognize it, and the filter sometimes cuts a harmless number ([what gets through](SECURITY.md#not-protected-yet)).
+- **It doesn't meet WCAG 2.1 AA yet.** The open gaps are [listed](docs/STATUS.md#known-accessibility-gaps).
+- **It runs from source.** There's no hosted service and no app store build.
+
+[All known limits](docs/OVERVIEW.md#known-limits), and [what is real and what is mocked](docs/OVERVIEW.md#what-is-real-and-what-is-mocked).
+
+## Run it
+With mock answers, no keys and no model. You need Node 22:
+```bash
+cd mobile && npm install
+npx expo start
+```
+Press `i` for the iOS Simulator, or scan the QR code with Expo Go. A real iPhone also needs [a free Expo account](docs/PHONE_RUN.md#1-before-you-start). For the real model, live city data, Claude and the map, follow [Run it](docs/OVERVIEW.md#run-it) in the overview.
 
 ## Credits
 The first version was built at Cal Hacks 13.0 (October 2026) with Nirvaan Somany (model training and the first inference API) and Krishang Khandelwal (evaluation, calibration, city data and the first Claude report writer). Everything since the hackathon is Dhruv Sood's work, built with Claude Code. Snap311 is the repository's name; the app is Fixline.
