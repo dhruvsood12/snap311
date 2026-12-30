@@ -164,9 +164,12 @@ for (const os of ['ios', 'android']) {
     turnApp('active');
     heard();
     count(2, 1, 'nothing is asked for again');
+    press(front(), CLOSE);
+    count(3, 1, 'Close is held on the newer one');
+    assert.equal(front().title, FIRST, 'and the late Close was no answer: both warnings are still open');
     pass(HOLD);
     press(front(), CLOSE);
-    over(2, 'one Close ends both');
+    over(3, 'one Close ends both');
     assert.deepEqual(opened, []);
   });
 
