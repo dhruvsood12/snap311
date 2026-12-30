@@ -9,6 +9,7 @@ GET  /health                                                     -> health.respo
 B's modules are imported on first use, so the stub API runs before they exist.
 Never files anything to SF 311.
 """
+import asyncio
 import ipaddress
 import json
 import logging
@@ -28,7 +29,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from serve import logfilter, mapwrite, overrides, packs
+from serve import logfilter, mapwrite, overrides, packs, warmup
 from serve.classifier import (LABELS, MAX_ASPECT_RATIO, MAX_IMAGE_PIXELS, BadImage, StubClassifier, TooElongated,
                               TooManyPixels, make_classifier)
 from serve.geo import resolver
@@ -68,6 +69,8 @@ V1_SF_MARIN_HEADLANDS = (37.812, -122.44)
 REPORT_IMAGE_B64_MAX = 7_000_000
 REPORT_FIELDS_MAX = 8_000
 MAX_BODY_BYTES = 11 * 1024 * 1024
+BODY_STALL_S = 60.0
+BODY_LAST_LOOK_S = 1.0
 CLIENTS_MAX = 4096
 IP_TEXT_MAX = 45
 IDLE_SWEEP_EVERY_S = 10.0
@@ -298,11 +301,22 @@ def _report_request_problem(body):
 
 load_env()
 logfilter.attach()
+warmup.attach()
 app = FastAPI(title="Snap311 API", openapi_url="/openapi.json" if os.environ.get("API_DOCS") == "1" else None)
 
 
 class _BodyTooLarge(Exception):
     pass
+
+
+class _BodyStalled(Exception):
+    pass
+
+
+_BODY_ERRORS = (_BodyTooLarge, _BodyStalled)
+_BODY_TOO_LARGE = (413, {"error": "too_large", "detail": "request body is larger than 11 MB"})
+_BODY_STALLED = (408, {"error": "request_timeout",
+                       "detail": f"no more of the request body arrived for {BODY_STALL_S:g} seconds"})
 
 
 _raised_from = logfilter.raised_from
@@ -312,62 +326,94 @@ def _from_body_limit(error):
     seen = set()
     while error is not None and id(error) not in seen:
         seen.add(id(error))
-        if isinstance(error, _BodyTooLarge):
+        if isinstance(error, _BODY_ERRORS):
             return True
-        if isinstance(error, BaseExceptionGroup) and error.subgroup(_BodyTooLarge) is not None:
+        if isinstance(error, BaseExceptionGroup) and error.subgroup(_BODY_ERRORS) is not None:
             return True
         error = _raised_from(error)
     return False
 
 
-class BodySizeLimit:
-    """Answers 413 to a body over MAX_BODY_BYTES, by its Content-Length or, for a chunked upload, as it streams."""
+async def _unless_stalled(receive, seconds):
+    """The next message of receive(), or _BodyStalled when none has come for seconds. The wait begins when the app asks
+    for more, so time the server itself spends between two reads never counts, and a message that is already there
+    comes back at once. When the time is up it looks once more, for BODY_LAST_LOOK_S: if the event loop was stuck
+    meanwhile, bytes may have arrived that it hasn't read yet."""
+    message = asyncio.ensure_future(receive())
+    try:
+        for wait in (seconds, BODY_LAST_LOOK_S):
+            await asyncio.wait({message}, timeout=wait)
+            if message.done():
+                return message.result()
+    finally:
+        message.cancel()
+    raise _BodyStalled()
 
-    def __init__(self, app, limit=MAX_BODY_BYTES):
+
+class BodySizeLimit:
+    """Answers 413 to a body over MAX_BODY_BYTES, by its Content-Length or, for a chunked upload, as it streams, and 408
+    to a body of which nothing more has arrived for BODY_STALL_S. Either answer closes the connection.
+
+    The stall limit is about people on bad connections, who may be sending a photo of something dangerous. It is the
+    time without any new byte, so an upload that keeps moving is never cut, however long it takes. It is longer than
+    every time limit in the app (45 s for a report is the longest, mobile/src/api/http.ts), so an app that is open has
+    given up by itself before the server does; one in the background can still meet the 408. And it counts only until
+    the body is complete: a report that takes long to write, or a wait for the client to go away, goes through the same
+    receive() and is no stall."""
+
+    def __init__(self, app, limit=MAX_BODY_BYTES, stall=BODY_STALL_S):
         self.app = app
         self.limit = limit
+        self.stall = stall
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         declared = dict(scope.get("headers") or []).get(b"content-length", b"")
         if declared.isdigit() and (len(declared) > 20 or int(declared) > self.limit):
-            return await self._refuse(scope, send)
+            return await self._refuse(scope, send, _BODY_TOO_LARGE)
         received = 0
-        over = False
+        complete = False
+        refusal = None
         started = False
 
-        async def counted_receive():
-            nonlocal received, over
-            message = await receive()
+        async def checked_receive():
+            nonlocal received, complete, refusal
+            if complete:
+                return await receive()
+            try:
+                message = await _unless_stalled(receive, self.stall)
+            except _BodyStalled:
+                refusal = _BODY_STALLED
+                raise
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
+                complete = not message.get("more_body", False)
                 if received > self.limit:
-                    over = True
+                    refusal = _BODY_TOO_LARGE
                     raise _BodyTooLarge()
             return message
 
         async def guarded_send(message):
             nonlocal started
-            if over and not started:
+            if refusal and not started:
                 return
             if message["type"] == "http.response.start":
                 started = True
             await send(message)
 
         try:
-            await self.app(scope, counted_receive, guarded_send)
+            await self.app(scope, checked_receive, guarded_send)
         except Exception as error:
-            if not (over and _from_body_limit(error)):
+            if not (refusal and _from_body_limit(error)):
                 raise
-        if over and not started:
-            await self._refuse(scope, send)
+        if refusal and not started:
+            await self._refuse(scope, send, refusal)
 
     @staticmethod
-    async def _refuse(scope, send):
-        response = JSONResponse(status_code=413, content={"error": "too_large", "detail": "request body is larger than 11 MB"},
-                                headers={"connection": "close"})
-        await response(scope, None, send)
+    async def _refuse(scope, send, refusal):
+        status, content = refusal
+        await JSONResponse(status_code=status, content=content, headers={"connection": "close"})(scope, None, send)
 
 
 app.add_middleware(BodySizeLimit)
@@ -564,6 +610,8 @@ def _lane(pack_id):
 STUB_LINE = "CLASSIFIER=stub: /classify answers are made up. For the real model set CLASSIFIER=model (serve/README.md)."
 NO_BOUNDARIES_LINE = ("no boundary file: /jurisdiction is 503, and /context and /report count only points inside the app's "
                       "v1 San Francisco box as San Francisco (scripts/fetch_boundaries.sh)")
+WARM_STOP_S = 3.0
+_warm_up = None
 _fallback_warned = set()
 _fallback_lock = threading.Lock()
 
@@ -580,7 +628,9 @@ def _warn_once(key, message, *args):
 def _warm_city_cache():
     """Loads the boundary file, then warms each city adapter. Without the file only sf answers, as in v1, and the one
     NO_BOUNDARIES_LINE warning is logged here (or at the first /report, without a startup). A failed warm-up is logged
-    by logfilter.error_classes only: its classes and any HTTP status."""
+    by logfilter.error_classes only: its classes and any HTTP status. Once warmup.stop is set no further city is asked.
+    A thread that an adapter's warm() returns is waited for, so when this one is over, the whole warm-up is."""
+    stop = warmup.stop
     if not resolver.available():
         _warn_once("no boundaries", NO_BOUNDARIES_LINE)
     try:
@@ -588,26 +638,52 @@ def _warm_city_cache():
     except Exception as e:
         log.warning("city cache warm-up skipped: %s", logfilter.error_classes(e))
         return
+    started = []
     for pack_id, adapter in ADAPTERS.items():
+        if stop.is_set():
+            break
         if pack_id != "sf" and resolver.loaded_version() is None:
             continue
         try:
-            adapter.warm()
+            started.append(adapter.warm())
             log.info("%s city cache warmed", pack_id)
         except Exception as e:
             log.warning("%s city cache warm-up skipped: %s", pack_id, logfilter.error_classes(e))
+    for thread in started:
+        if thread is not None:
+            thread.join()
 
 
 @app.on_event("startup")
 def _startup():
     """Imports serve.claude_report, which checks the committed TLD list, so a broken list stops the API
     here and not at its first /report. Then says so if the classifier is the stub (issue #315), and which cities' map
-    saves get an area name, and warms the city cache."""
+    saves get an area name, and warms the city cache on a thread of its own, which _shutdown ends."""
+    global _warm_up
     import serve.claude_report
     if isinstance(classifier, StubClassifier):
         log.warning(STUB_LINE)
     log.warning("%s", mapwrite.area_cities_line())
-    threading.Thread(target=_warm_city_cache, daemon=True).start()
+    warmup.stop = threading.Event()
+    _warm_up = threading.Thread(target=warmup.part(_warm_city_cache), name="city-warm-up", daemon=True)
+    _warm_up.start()
+
+
+@app.on_event("shutdown")
+def _shutdown():
+    """Ends the warm-up, so that it isn't still running and logging while Python shuts down. That is the likely cause of
+    issue #369, not a proven one. The stop never waits for a slow city: after WARM_STOP_S the warm-up is left behind,
+    with a line in the log. WARM_STOP_S is long enough for the boundary file, which nothing can interrupt and which
+    took 1.1 s to load on the Mac.
+
+    So if a city doesn't answer, threads are left behind after WARM_STOP_S, and with them the abort stays possible. They
+    write nothing any more (serve/warmup.py), because writing while Python shuts down is the best-known way to it."""
+    warmup.stop.set()
+    if _warm_up is None:
+        return
+    _warm_up.join(WARM_STOP_S)
+    if _warm_up.is_alive():
+        log.warning("the city warm-up was still running %g s after the stop; stopping without it", WARM_STOP_S)
 
 
 def _empty_context(label):

@@ -37,10 +37,15 @@ these, and netguard refuses a process whose command line starts the API without 
 For a probe outside pytest:  python -m serve.tests.api_harness PORT
 It serves until Ctrl-C, SIGTERM or SIGHUP, which it passes on to the API child; it never leaves the child running,
 and it removes its cache directory. cli_process(port) starts that command line for a test.
+
+The API child turns on Python's faulthandler, so an abort or a crash writes what every thread was doing to the log
+(issue #369). log_end(path, env) is the end of such a log for a failed test's message, with nothing in it that a
+report must not show.
 """
 import collections.abc
 import importlib
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -186,11 +191,13 @@ def loopback_env(base=None, **overrides) -> Environment:
     return env
 
 
-_CHILD = """import os
+_CHILD = """import faulthandler
+import os
 import signal
 import sys
 from pathlib import Path
 
+faulthandler.enable()
 sys.modules["uvloop"] = None
 import uvicorn
 from serve import citydata
@@ -325,6 +332,44 @@ def main(argv=None) -> int:
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)
+
+
+LOG_END_LINES = 120
+LOG_LINE_MAX = 200
+LOG_VALUE_MIN = 6
+LOG_CUTS = ((re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://\S+"), "<address>"),
+            (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"), "<address>"),
+            (re.compile(r"(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])"), "<address>"),
+            (re.compile(r"-?\b\d{1,3}\.\d{3,}\b"), "<number>"),
+            (re.compile(r"\b(?:[\w-]+\.)+(?:com|org|net|gov|us|cloud|site|dev)\b"), "<address>"),
+            (re.compile(r"(?:<\w+>)?/(?:[^\s/\"':;,()<>]+/)+"), ""),
+            (re.compile(r"\bsk-[\w-]+|\b(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{24,}\b"), "<cut>"))
+
+
+def log_end(path, env) -> str:
+    """The last LOG_END_LINES lines of the log of a child started with env, for the message of a failed test. CI keeps
+    that message, so nothing in it may be private. What can stand in the log: uvicorn's and serve.app's own lines
+    (error classes, never a message), the names of the child's variables, the loopback addresses, the cache directory,
+    what the network guard refused, and, when the child crashes, a traceback, a library's last words and
+    faulthandler's list of threads, whose text nobody can know beforehand. So every line is cut by shape: a value of
+    env of at least LOG_VALUE_MIN characters becomes its variable's name, a web address, an IP address and a host name
+    become <address>, a number with three decimals or more, such as a point on the map, becomes <number>, a path keeps
+    only its last part, anything that looks like a key becomes <cut>, and a line ends after LOG_LINE_MAX characters.
+
+    The cut doesn't catch a street address, a person's name, the last folder of a path (/Users/name), the part of an
+    e-mail address before the @, or a key of only letters or only digits. Nothing private of that kind can be in the
+    harness's own log today: the test asks only for /health, the environment is an allowlist and the access log is
+    off."""
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    values = sorted(((v, k) for k, v in env.items() if len(v) >= LOG_VALUE_MIN), key=lambda pair: -len(pair[0]))
+    lines = []
+    for line in text.splitlines()[-LOG_END_LINES:]:
+        for value, name in values:
+            line = line.replace(value, f"<{name}>")
+        for shape, instead in LOG_CUTS:
+            line = shape.sub(instead, line)
+        lines.append(line[:LOG_LINE_MAX])
+    return "\n".join(["the end of the child's log, cut (api_harness.log_end):", *lines])
 
 
 def cli_process(port, **overrides) -> dict:

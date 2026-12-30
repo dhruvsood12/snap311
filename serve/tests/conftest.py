@@ -19,6 +19,7 @@ Tests call /classify, /context, /jurisdiction and /report far more often a minut
 per-client rate limit is lifted for every test; serve/tests/test_rate_limit.py sets the limits it tests."""
 import os
 import sys
+import threading
 
 import pytest
 
@@ -85,6 +86,15 @@ def api_rate_limits_lifted(monkeypatch):
     if app is not None:
         app._rate_buckets.clear()
         app._rate_swept_at = app._report_swept_at = float("-inf")
+
+
+@pytest.fixture(autouse=True)
+def warm_up_not_stopped(monkeypatch):
+    """A test that shuts the app down sets the warm-up's stop signal, and nothing takes it back. Every test gets its
+    own, so a later warm-up isn't told to stop."""
+    from serve import warmup
+
+    monkeypatch.setattr(warmup, "stop", threading.Event())
 
 
 @pytest.fixture(autouse=True)

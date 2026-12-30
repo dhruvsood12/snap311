@@ -13,7 +13,9 @@
 - netguard refuses a process that starts the API without a loopback environment, whatever the scan in
   test_api_scan.py sees.
 - in_process does the same as loopback_env for a server in this process (test_access_log.py), and main serves until
-  stopped and removes its cache directory."""
+  stopped and removes its cache directory.
+- When the harness ends with anything but 0 after a signal, the test's message holds the end of its log, without a
+  value of its environment, an address, a path or a key (issue #369). An API that aborts on purpose shows it."""
 import json
 import operator
 import os
@@ -317,17 +319,18 @@ def alive(pid):
     return True
 
 
-@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGHUP], ids=["SIGTERM", "SIGHUP"])
-def test_a_signal_to_the_harness_stops_its_api_child_and_removes_the_cache(sig, tmp_path, allow_subprocess):
-    allow_subprocess([sys.executable])
-    port, log, pid, cache, left = free_port(), tmp_path / "harness.log", None, None, None
+def stopped_by(sig, process, port, log):
+    """Starts the harness, waits for its API's first answer and sends sig. The harness has to end with 0, its API child
+    and its cache directory gone. The message for any other exit code is the end of its log (api_harness.log_end)."""
+    built, pid, cache, left = process["env"], None, None, None
     with open(log, "w", encoding="utf-8") as sink:
-        parent = subprocess.Popen(**api_harness.cli_process(port), stdout=sink, stderr=subprocess.STDOUT)
+        parent = subprocess.Popen(**process, stdout=sink, stderr=subprocess.STDOUT)
     try:
         with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=5) as http:
             deadline = time.monotonic() + 60
             while True:
-                assert parent.poll() is None and time.monotonic() < deadline, "the harness did not start the API"
+                if parent.poll() is not None or time.monotonic() >= deadline:
+                    pytest.fail(f"the harness did not start the API; {api_harness.log_end(log, built)}")
                 try:
                     assert http.get("/health").status_code == 200
                     break
@@ -338,7 +341,9 @@ def test_a_signal_to_the_harness_stops_its_api_child_and_removes_the_cache(sig, 
             cache = Path(re.search(r"caches in (\S+)", text).group(1))
             assert cache.is_dir() and alive(pid)
             parent.send_signal(sig)
-            assert parent.wait(60) == 0
+            code = parent.wait(60)
+            if code != 0:
+                pytest.fail(f"the harness ended with {code}; {api_harness.log_end(log, built)}")
             left = cache.exists()
             with pytest.raises(httpx.TransportError):
                 http.get("/health")
@@ -351,6 +356,82 @@ def test_a_signal_to_the_harness_stops_its_api_child_and_removes_the_cache(sig, 
         if cache is not None and cache.name.startswith("snap311-api-harness-") and cache.is_dir():
             shutil.rmtree(cache)
     assert not alive(pid) and left is False
+
+
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGHUP], ids=["SIGTERM", "SIGHUP"])
+def test_a_signal_to_the_harness_stops_its_api_child_and_removes_the_cache(sig, tmp_path, allow_subprocess):
+    allow_subprocess([sys.executable])
+    port = free_port()
+    stopped_by(sig, api_harness.cli_process(port), port, tmp_path / "harness.log")
+
+
+CANARY = "zz-canary-value"
+KEY_LIKE = "sk-ant-zz-dummy"
+TOKEN_LIKE = "Zz9" * 10
+LAST_WORDS = f"a library's last words: /srv/zz-folder/lib.so, https://zz.example.org/x?lat=37.7749, {KEY_LIKE}, {TOKEN_LIKE}"
+ABORTS = f"""import sys
+from serve.tests import api_harness
+
+api_harness._CHILD += '''
+print(os.environ["TZ"], {LAST_WORDS!r}, file=sys.stderr, flush=True)
+os.abort()
+'''
+sys.exit(api_harness.main())
+"""
+
+
+def test_an_api_that_aborts_while_it_stops_fails_the_test_with_the_end_of_the_log_and_nothing_private(
+        tmp_path, allow_subprocess):
+    allow_subprocess([sys.executable])
+    port = free_port()
+    process = api_harness.cli_process(port, TZ=CANARY)
+    process["args"] = [sys.executable, "-c", ABORTS, str(port)]
+    with pytest.raises(pytest.fail.Exception) as failed:
+        stopped_by(signal.SIGTERM, process, port, tmp_path / "harness.log")
+    said = str(failed.value)
+    assert "the harness ended with 250; the end of the child's log" in said
+    assert "Application shutdown complete." in said and "Fatal Python error: Aborted" in said
+    assert "<TZ> a library's last words: lib.so, <address> <cut>, <cut>" in said
+    home = os.environ.get("HOME") or CANARY
+    private = [CANARY, KEY_LIKE, TOKEN_LIKE, "zz-folder", "zz.example.org", "127.0.0.1", "://", home, str(tmp_path)]
+    assert [text for text in private if text in said] == []
+
+
+def test_the_end_of_a_log_is_its_last_lines_and_a_long_line_is_cut(tmp_path):
+    log = tmp_path / "long.log"
+    log.write_text("\n".join([*(f"line {i}" for i in range(500)), "x" * 5000, "the last"]), encoding="utf-8")
+    first, *shown = api_harness.log_end(log, api_harness.child_env()).splitlines()
+    assert len(shown) == api_harness.LOG_END_LINES and shown[0] == "line 382" and shown[-1] == "the last"
+    assert shown[-2] == "x" * api_harness.LOG_LINE_MAX
+
+
+@pytest.mark.parametrize("line, shown", [
+    ("guarded child: refused [('socket.connect', ('data.sf.gov', 443))]",
+     "guarded child: refused [('socket.connect', ('<address>', 443))]"),
+    ("Uvicorn running on http://127.0.0.1:8765 (Press CTRL+C to quit)",
+     "Uvicorn running on <address> (Press CTRL+C to quit)"),
+    ("bound to 192.168.1.20:8001", "bound to <address>"),
+    ("connect to ('2001:db8::8a2e:370:7334', 443), ::1 and fe80::1%en0",
+     "connect to ('<address>', 443), <address> and <address>%en0"),
+    ("the point 37.7749,-122.4194 and lat=34.052", "the point <number>,<number> and lat=<number>"),
+    ("std::terminate in (anonymous namespace)::run, Python 3.12.13, 0.25 s, HTTP/1.1",) * 2,
+    ("pthread_mutex_lock.c:428: __pthread_mutex_lock_full: Assertion `e != ESRCH' failed.",) * 2,
+    ("no answer from ::1, fe80::1 or [2001:db8::5]:443, and none from 2001:db8::7.",
+     "no answer from <address>, <address> or [<address>]:443, and none from <address>."),
+    ('  File "/srv/zz-folder/deep/er/app.py", line 6 in _warm_city_cache',
+     '  File "app.py", line 6 in _warm_city_cache'),
+    ('  File "/srv/zz-home/work/app.py", line 6 in run', '  File "app.py", line 6 in run'),
+    ("caches in /srv/zz-home", "caches in <HOME>"),
+    ("Fatal Python error: _enter_buffered_busy: could not acquire lock for <_io.BufferedWriter name='<stderr>'> at "
+     "interpreter shutdown, possibly due to daemon threads",) * 2,
+    ("Thread 0x000000016f8b7000 (most recent call first):",) * 2,
+    ("sf city cache warm-up skipped: URLError from ConnectionRefusedError",) * 2,
+])
+def test_the_end_of_a_log_keeps_what_tells_why_and_cuts_the_rest(tmp_path, line, shown):
+    log = tmp_path / "one.log"
+    log.write_text(line, encoding="utf-8")
+    built = api_harness.child_env({"HOME": "/srv/zz-home"})
+    assert api_harness.log_end(log, built).splitlines()[1:] == [shown]
 
 
 def test_in_process_points_the_modules_and_the_env_at_loopback(monkeypatch):
