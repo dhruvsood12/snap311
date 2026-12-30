@@ -34,8 +34,9 @@
  * What it doesn't change: beside a resting finger, a tap on a 911 button can still be lost (#361). A tap beside a thumb whose
  * element has gone doesn't call late any more, and tapping again calls at once.
  *
- * Accepted: an old press can still go out, as without this file, if two fingers land in the same instant and one of them is
- * on an element of the old touch.
+ * Accepted: an old press can still go out, as without this file, if a finger lands on an element of the old touch and this
+ * file doesn't hear that landing by itself. Two orders do it: two fingers land in the same instant, or, on an iPhone, the
+ * element leaves the page before the app hears of the landing, and another finger lands and lifts last.
  *
  * On Android a further finger's event names the first finger's element, so a button never hears of it. That holds no press
  * that comes today, because there the button only gets the touch if the first finger landed on it. One order is left: the
