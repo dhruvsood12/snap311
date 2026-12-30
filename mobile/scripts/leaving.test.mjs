@@ -509,6 +509,20 @@ for (const os of ['ios', 'android']) {
   });
 }
 
+test('iPhone, the front alert has been answered and nobody watches the app any more: Call 911 on the older one calls, although listening fails right after it (#359, point 7)', async (t) => {
+  const warnAway = await phone(t, 'ios');
+  warnAway();
+  trip();
+  count(2, 2, 'one more after the return');
+  press(front(), CLOSE);
+  count(2, 1, 'the older one is still up');
+  assert.equal(watching(), 0, 'nothing is open, so nobody watches');
+  breakAppState('listening');
+  assert.throws(() => press(front(), CALL), /AppState is broken/);
+  breakAppState(false);
+  assert.deepEqual(opened, [NUMBER], 'the call had gone out before that');
+});
+
 test('iPhone, "inactive" alone is no return: the alert that is up stays the only one, before the first trip and after it (#359, points 14 and 19)', async (t) => {
   const warnAway = await phone(t, 'ios');
   const glance = () => {
