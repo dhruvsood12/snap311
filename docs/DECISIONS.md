@@ -701,7 +701,7 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **What doesn't:** none of January's branches. #339 (a 911 warning that is lost in a few rare faults on the server), #240 (the Los Angeles check from January 1, 2027) and the others wait for January. So v2.0.2 has both of these limits, as v2.0.1 does.
 
 ## 2026-12-30
-- **DECIDED (2026-12-30): the repository may go public while a tap can still be lost beside a resting finger (#361).** Dhruv typed it at 07:07 UTC, in the side chat: "yes go public with 911 as known limit". That covers *Call 911* and *In danger? Call 911* too.
+- **DECIDED (2026-12-30): the repository may go public while a tap can still be lost beside a resting finger (#361).** The question was whether it's OK to go public today with the 911 repair, #361, listed as a known limit. Dhruv typed at 07:07 UTC, in the side chat: "yes go public with 911 as known limit". That covers *Call 911* and *In danger? Call 911* too.
   - **What to do meanwhile:** lift all fingers and tap again. The README says so, and `docs/STATUS.md`, Known limitations, has the details.
   - **The repair goes on,** and the app isn't hosted before it's in.
 

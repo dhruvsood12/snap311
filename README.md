@@ -7,7 +7,7 @@
 
 <p align="center"><b>A trained image model names the problem, live city data shows whether it's already reported, and Claude writes the report. A person always files it.</b></p>
 
-<p align="center">All of that works in San Francisco. Los Angeles and San Diego get it without the written report, and the rest of California gets the right city or county.</p>
+<p align="center">All of that works in San Francisco. Los Angeles and San Diego get it without the written report. In the rest of California, Fixline names the city or county to tell.</p>
 
 <p align="center">
   <a href="https://github.com/dhruvsood12/snap311/actions/workflows/ci.yml"><img src="https://github.com/dhruvsood12/snap311/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -19,7 +19,7 @@
   <img src="docs/media/09-report-written-dark.png" width="280" alt="The written report from the same recording. Under Your report in English, the title is Pothole opening through old asphalt patch. The text says a pothole has opened in the middle of a previously patched area of the street pavement, leaving a dark hole in the road surface, at 400 Van Ness Ave, San Francisco. It says nothing is sent to the city automatically, and is marked Written by Claude (AI). Below are Copy report and Open sf311.org, then the line We never file for you.">
 </p>
 
-<p align="center"><sub>One real run of v2.0 in the iPhone Simulator: the served model, live San Francisco data and one Claude report. Also as a <a href="docs/media/demo.mp4">60 fps video</a>. Waits are cut or sped up, the map is cropped, and its 7 reports are demo data (<a href="docs/OVERVIEW.md#what-is-real-and-what-is-mocked">details</a>).</sub></p>
+<p align="center"><sub>One real run of v2.0 in the iPhone Simulator: the served model, live San Francisco data and one Claude report. Also as a <a href="docs/media/demo.mp4">60 fps video</a>. Waits are cut or sped up, the map is cropped, and its 7 reports are demo data (<a href="docs/OVERVIEW.md#what-is-real-and-what-is-mocked">details</a>).<br>In the picture at the top, all photos are from San Francisco, and the Los Angeles and San Diego locations were set in the Simulator.</sub></p>
 
 ## Headline numbers
 | 78.0% | 79.8% vs 71.0% | 89.5% | 9,000+ |
@@ -35,11 +35,11 @@
 
 ## Decisions worth reading
 - **Claude doesn't get the job a trained model does better.** Asking Claude about the photos the model is unsure of was the obvious design. It didn't help: 78.4% against 79.8%. So the model names the problem, and Claude does what the model can't: write the report, give a second opinion and flag danger. [Why it works this way](docs/WHY.md)
-- **A failed evaluation kept a feature off.** Before Claude may write for cities outside San Francisco, it has to pass 11 rules set before the first run. That run [missed two](reports/city_report_eval.json). The [second](reports/city_report_eval_run2.json) passed its automatic checks, but only with a revised word check, so the feature is still off until, among other things, a person has read every answer. [Both runs, side by side](docs/OVERVIEW.md#the-report-writer-evaluation)
+- **A failed evaluation kept a feature off.** Before Claude may write for cities outside San Francisco, it has to pass 11 rules set before the first run. That run [missed two](reports/city_report_eval.json). The [second](reports/city_report_eval_run2.json) passed its automatic checks with a revised word check, written down beforehand. Under the first one, it would have failed. The feature is still off: among other things, a person has to read every answer, and a third run has to pass. [Both runs, side by side](docs/OVERVIEW.md#the-report-writer-evaluation)
 - **The test set was scored once.** Every test run is in a [ledger](reports/TEST_LEDGER.md), written down before it ran, and [CI fails](scripts/guard_repo.py) if code outside the evaluation and data scripts names the test files. Photos were split by place, to keep one pothole from being in both training and test. One slip, a single row shown to a review agent, is [on record](docs/DECISIONS.md#2026-11-02).
 - **A street sign can attack the report.** Claude reads the photo, so a scam's phone number on a sign could end up in a report for the city. The server cuts the links and numbers it recognizes, and [SECURITY.md](SECURITY.md) says what still gets through.
-- **The public map stores very little.** The phone [rounds each location](mobile/src/mapWrite.ts) to about 100 m, there's no field for a photo, only the server can write, it takes a pin [only where Fixline writes reports](serve/mapwrite.py), and entries are [hidden after 90 days](convex/tests/retention.test.ts) and then deleted.
-- **Agents write the code, and other agents try to break it.** Dhruv decides on the model, the test set, spending and [everything public](docs/DECISIONS.md#2026-11-02). Claude Code builds under [written rules](CLAUDE.md), and a fresh agent [reviews each change](CONTRIBUTING.md#merge-checklist-every-pr-before-merging) before it merges.
+- **The public map stores very little.** The phone [rounds each location](mobile/src/mapWrite.ts) to about 100 m, there's no field for a photo, only the server can write, it takes a pin [only where Fixline writes reports](serve/mapwrite.py), and entries are [hidden after 90 days](convex/tests/retention.test.ts) and then deleted. There's no sign-in, so a script can still [add false pins there](SECURITY.md#not-protected-yet).
+- **Agents write the code, and other agents try to break it.** Dhruv decides on the model, the test set, spending and [everything public](docs/DECISIONS.md#2026-11-02). Claude Code builds under [written rules](CLAUDE.md), and the [merge checklist](CONTRIBUTING.md#merge-checklist-every-pr-before-merging) has a fresh agent review every pull request before it merges.
 
 ## How it works
 ```mermaid
@@ -133,10 +133,10 @@ Location never changes the model's answer. The server keeps a photo only while i
 - **Accuracy is known for San Francisco only.** The records Fixline reads for Los Angeles and San Diego have no photos to score it on ([what measuring it would take](docs/ARCHITECTURE.md#measuring-accuracy-in-los-angeles-and-san-diego)).
 - **Nobody has measured how good San Francisco's written reports are.** Claude Opus 5.5 writes them, and the evaluation above covered other cities.
 - **The model is still the first version.** Its weakest category, damaged curbs and curb ramps, has an F1 score of 0.52. The confidence bar aimed for a lower bound of 90% right and got 88.5%, and [it wasn't moved afterward](docs/DECISIONS.md#2026-12-02).
-- **A 911 warning can still be missed,** above all if the app is closed or in the background when Claude answers ([#317](https://github.com/dhruvsood12/snap311/issues/317)). A second one can be lost if it arrives just as the first is being closed ([#379](https://github.com/dhruvsood12/snap311/issues/379)). Fixline isn't an emergency service.
+- **Fixline can miss a danger.** Only San Francisco has an automatic 911 warning, and only after you tap *Write my report*. Even that one can be missed, above all if the app is closed or in the background when Claude answers ([known limitations](docs/STATUS.md#known-limitations)). A second one can be lost if it arrives just as the first is being closed ([#379](https://github.com/dhruvsood12/snap311/issues/379)). Fixline isn't an emergency service.
 - **A tap can be lost while another finger rests on the screen,** *Call 911* included. Lift all your fingers and tap again ([#361](https://github.com/dhruvsood12/snap311/issues/361)).
 - **The Los Angeles check stops on January 1, 2027.** The city puts each year's cases in a new dataset. The check stays off until the 2027 one is out and Fixline can read it ([#240](https://github.com/dhruvsood12/snap311/issues/240)). Until then, the app says it couldn't check.
-- **A scam on a sign can still get through** if the filter doesn't recognize it, and the filter sometimes cuts a harmless number ([#252](https://github.com/dhruvsood12/snap311/issues/252)).
+- **A scam on a sign can still get through** if the filter doesn't recognize it, and the filter sometimes cuts a harmless number ([what gets through](SECURITY.md#not-protected-yet)).
 - **It doesn't meet WCAG 2.1 AA yet.** The open gaps are [listed](docs/STATUS.md#known-accessibility-gaps).
 - **It runs from source.** There's no hosted service and no app store build.
 
