@@ -547,7 +547,7 @@ for (const os of ['ios', 'android']) {
   });
 }
 
-test('iPhone, the front alert has been answered and nobody watches the app any more: Call 911 on the older one calls, although listening fails right after it (#359, point 7)', async (t) => {
+test('iPhone, the front alert has been answered and nobody watches the app any more: Call 911 on the older one calls, although listening fails right after it, and no error leaves the press (#359, point 7; #383)', async (t) => {
   const warnAway = await phone(t, 'ios');
   warnAway();
   trip();
@@ -556,7 +556,7 @@ test('iPhone, the front alert has been answered and nobody watches the app any m
   count(2, 1, 'the older one is still up');
   assert.equal(watching(), 0, 'nothing is open, so nobody watches');
   breakAppState('listening');
-  assert.throws(() => press(front(), CALL), /AppState is broken/);
+  assert.doesNotThrow(() => press(front(), CALL));
   breakAppState(false);
   assert.deepEqual(opened, [NUMBER], 'the call had gone out before that');
 });
