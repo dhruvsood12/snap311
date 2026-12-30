@@ -766,6 +766,10 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 were open.
   - **For *In danger? Call 911* and for *Call 911* on the red card,** it follows from the code (`TextLink` and the app's own buttons). Nobody tried it, and nobody should.
   - **Not affected by this cause:** the map's pins and the late 911 alert, which is the phone's own window. Neither was tried with two fingers.
   - **It isn't new in v2.0.1 or v2.0.2:** v2.0 has the same version of React Native. The tries and the cause are in [part 8](evidence/v2/ios-911-2026-12-24/README.md#part-8-a-tap-while-another-finger-rests-on-the-screen).
+  - **On an iPhone, that tap can go out later, with the next tap somewhere else** (#393). If what lies under the resting finger leaves the page before the finger lifts, the app never hears of the lift. The tap still waits then, and the next clean tap anywhere sends it out: after a tap on *In danger? Call 911*, the phone opens its call screen or calls. If a call has started, stay on the line and say it was a mistake.
+    - **Where in v2.0.2,** from the code: the link at the end of a result, while "Checking open city reports…" goes away, and the link on Report, while "Finding the location…" goes away. For *Call 911* on the red card nothing was found that leaves by itself.
+    - **Not seen on a phone.** It's read from React Native 0.88.1 and was tried with simulated fingers. Nobody should try it with a 911 button.
+    - **The repair** belongs to #361. It isn't built yet.
 - **With one of the three largest text sizes and the phone sideways, a late 911 alert on an iPhone can hide its *Close* button.** Turn the phone upright. *Close* is right under *Call 911*. If only part of it shows, close the app and open it again. What you were typing is then gone (#362).
   - **From the fourth largest size down,** both buttons were in sight at every size that was tried.
   - **An alert that came sideways** keeps its low height after the phone is turned upright. At the largest size, only a strip of *Close* shows then.
