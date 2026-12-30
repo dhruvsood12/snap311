@@ -438,6 +438,7 @@ export async function open(t, options = {}) {
     idOf: live.idOf,
     has: (label) => live.idOf(label) !== null,
     buttons: live.buttons,
+    parts: live.parts,
     grab(label) {
       assert.ok(live.idOf(label), `${label} is on screen`);
       return handlers.get(label);

@@ -4,6 +4,7 @@ import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
 import { FOCUS_DELAY_MS, GroupedList, Label, PrimaryButton, SecondaryButton, TextLink, moveFocus } from '../components/ui';
+import { inOwnWindow } from '../latePress';
 import { themed, useTheme } from '../theme';
 import { WELCOME_CARDS, welcomeHeadingLabel, welcomePosition } from '../welcome';
 import { welcome } from '../welcomeStore';
@@ -54,6 +55,7 @@ export default function WelcomeScreen() {
 
   return (
     <View
+      {...(fromAbout && inOwnWindow)}
       style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
       collapsable={false}
       onAccessibilityEscape={close}
