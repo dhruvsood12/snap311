@@ -393,7 +393,7 @@ What is on its way into the release after v2.0.2. It isn't released, and it has 
 **What has been checked of the late alert:** the app's tests and a model of both phones. No phone and no simulator has shown it in our app yet. On the iPhone Simulator, on a plain page and not in our app, an alert asked for while the app was being left didn't appear, 3 of 3 times, and two alerts stood whole one behind the other, 2 of 2 times.
 
 **What has to be looked at in the late alert before the tag,** on the iPhone Simulator and the Android emulator, only in the test copy that can't call anyone:
-1. **The title "Another possible emergency"** on Android, 360 dp wide, at 200 % text. If "emergency" is cut off, it goes back to design before anything changes (fallback: "New possible emergency").
+1. **The title "Another possible emergency"** on Android, 360 dp wide, at 200 % text. If "emergency" is cut off, the title is "New possible emergency". Dhruv approved that too on December 29.
 2. **Two alerts, one after the other,** on each phone: the second comes after *Close* on the first, and *Close* doesn't count on it for 2.1 seconds.
 3. **A warning that is still owed comes back after another alert of the app has replaced it** (#360), on Android.
 4. **Two alerts with different words at the iPhone's largest text size** (#359). The hidden title takes more lines there, so the hidden alert may stick out. The front one has to be readable whole, and both its buttons free. Nobody touches them.

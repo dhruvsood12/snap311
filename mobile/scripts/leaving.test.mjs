@@ -46,6 +46,20 @@ function trip(meanwhile = () => {}) {
   turnApp('active');
 }
 
+/** The next error that a promise ends in and nobody hears. The test runner would end the test with it. */
+function nextRejection() {
+  const listeners = process.listeners('unhandledRejection');
+  process.removeAllListeners('unhandledRejection');
+  return new Promise((heard) => {
+    process.once('unhandledRejection', (error) => {
+      for (const listener of listeners) {
+        process.on('unhandledRejection', listener);
+      }
+      heard(error);
+    });
+  });
+}
+
 const count = (asked, up, why) => assert.deepEqual({ asked: alerts.length, up: showing().length }, { asked, up }, why);
 
 function over(asked, why) {
@@ -462,6 +476,30 @@ for (const os of ['ios', 'android']) {
     assert.deepEqual([alerts[1].watched, watching()], [0, 1], 'first the alert, then the listening');
     trip();
     assert.ok(showing().length > 0, 'and it does listen');
+  });
+
+  test(`${os}, a call says late that it couldn't start, when nobody watches the app any more, and asking for its alert fails: the app listens all the same, so the alert comes up on return (#359)`, async (t) => {
+    const warnAway = await phone(t, os);
+    warnAway();
+    let fails = null;
+    dialWith(() => new Promise((_, reject) => {
+      fails = () => reject(new Error('Unable to open URL: tel:911'));
+    }));
+    press(front(), CALL);
+    pass(WAIT);
+    over(1, 'ten seconds later nothing is open');
+    breakAlert();
+    const thrown = nextRejection();
+    fails();
+    assert.match((await thrown).message, /Alert is broken/);
+    breakAlert(false);
+    count(1, 0, 'the call has failed, and there is no alert');
+    assert.equal(watching(), 1, 'the app listens');
+    trip();
+    count(2, 1, 'back in the app');
+    assert.equal(front().title, FIRST);
+    press(front(), CALL);
+    assert.deepEqual(opened, [NUMBER, NUMBER], 'and Call 911 on it calls');
   });
 
   test(`${os}, a warning lands: its alert is asked for before the app starts to listen, so it comes up although listening fails (#359)`, async (t) => {

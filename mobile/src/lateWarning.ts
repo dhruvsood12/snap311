@@ -137,8 +137,11 @@ function show() {
               warning.plain = true;
             }
             open = [...new Set([...open, ...mine])];
-            over();
-            listen();
+            try {
+              over();
+            } finally {
+              listen();
+            }
           });
           answer(pressedAt < closeUntil ? seen : mine);
           call = 'opening';
