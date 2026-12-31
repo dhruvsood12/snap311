@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React, { cloneElement, createElement } from 'react';
 import { appModule, stubModule } from './appModules.mjs';
+import { clock, holdTimers, passTime } from './phoneClock.mjs';
 import { labels, liveApp, shownText } from './renderApp.mjs';
 
 export const example = (name) => JSON.parse(readFileSync(new URL(`../../contracts/examples/${name}`, import.meta.url), 'utf8'));
@@ -18,6 +19,7 @@ export const showing = () => alerts.filter((alert) => alert.up);
 const appWatchers = new Set();
 let appState = 'active';
 let looked = 0;
+let broken = false;
 let planned = null;
 let paused = false;
 export const keyboard = { visible: false, cursor: false, broken: null, asked: 0 };
@@ -91,7 +93,7 @@ stubModule('react-native', {
       const android = globalThis.__appStubs['react-native'].Platform.OS === 'android';
       const dropped = android && paused;
       const [old] = android && !dropped ? showing().filter((alert) => alert.drawn) : [];
-      alerts.push({ title, text, buttons, options, up: !dropped, drawn: false });
+      alerts.push({ title, text, buttons, options, up: !dropped, drawn: false, at: clock.now });
       assert.ok(alerts.length < 60, 'the alerts keep replacing each other');
       if (old) {
         takeDown(old);
@@ -102,9 +104,11 @@ stubModule('react-native', {
   AppState: {
     get currentState() {
       looked += 1;
+      checkAppState();
       return appState;
     },
     addEventListener: (name, watcher) => {
+      checkAppState();
       assert.equal(name, 'change');
       const entry = { watcher };
       appWatchers.add(entry);
@@ -216,15 +220,45 @@ export async function pressAlert(text) {
   await settle();
 }
 
+/** Somebody reads each alert for five seconds and closes it, until none is up. */
 export async function closeAlerts() {
   for (let i = 0; showing().length > 0; i += 1) {
     assert.ok(i < 10, 'Close brings the alert back for ever');
+    passTime(5000);
     await pressAlert('Close');
   }
 }
 
+/**
+ * What lies between two tests: nobody types, the phone can call, the person has been out of the app
+ * and is back, so a call is over. What is still up is read and closed, and a minute passes.
+ */
+export async function rest() {
+  breakAppState(false);
+  setKeyboard();
+  dialWith(async () => true);
+  turnApp('background');
+  turnApp('active');
+  await closeAlerts();
+  passTime(60000);
+}
+
+const isAndroid = () => globalThis.__appStubs['react-native'].Platform.OS === 'android';
+
+function checkAppState() {
+  if (broken) {
+    throw new Error('AppState is broken');
+  }
+}
+
+/** Every look at AppState throws from now on, and so does every try to watch it, until it is mended. */
+export function breakAppState(on = true) {
+  broken = on;
+}
+
 export function pausePhone() {
   paused = true;
+  holdTimers(isAndroid());
 }
 
 function askPhone(part) {
@@ -275,6 +309,19 @@ export function turnApp(state) {
     drawAlerts();
   }
   tellApp(state);
+  holdTimers(paused && isAndroid());
+}
+
+/**
+ * Android builds the screen anew, after a new text size for example: Expo's AndroidManifest.xml leaves that out of
+ * configChanges, and its MainActivity starts from onCreate(null). The app hears that it is paused, that the alert on the
+ * old screen is gone (AlertFragment.onDismiss), and that it is active. An alert that was still on its way
+ * comes up on the new screen.
+ */
+export function rebuildScreen() {
+  tellApp('background');
+  showing().filter((alert) => alert.drawn).forEach(takeDown);
+  tellApp('active');
 }
 
 export const watching = () => appWatchers.size;
@@ -298,7 +345,7 @@ globalThis.fetch = async (url, init = {}) => {
   });
 };
 
-const settle = async () => {
+export const settle = async () => {
   for (let i = 0; i < 12; i += 1) {
     await new Promise((resolve) => setImmediate(resolve));
   }
@@ -307,8 +354,9 @@ const settle = async () => {
 
 const photo = (key, where = SF) => handOff({ uri: `file:///${key}.jpg`, key, language: 'en', note: '', ...where, address: '200 Main St', source: 'gps' });
 
-export async function open(t, { where = SF, check = CHECKED, classify = () => json(CLASSIFIED), os = 'ios', gone = false, batched = false } = {}) {
-  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+/** Opens Result on the phone in `os`. The app picks some sizes once, when it is loaded, so for Android the process has to be one from asPhone.mjs. */
+export async function open(t, options = {}) {
+  const { where = SF, check = CHECKED, classify = () => json(CLASSIFIED), os = 'ios', gone = false, batched = false } = options;
   for (const list of [log, opened, asked, reports, hardware, alerts, copied]) {
     list.length = 0;
   }
@@ -331,16 +379,17 @@ export async function open(t, { where = SF, check = CHECKED, classify = () => js
       live.unmount();
     }
   };
-  t.after(() => {
+  t.after(async () => {
     close();
-    t.mock.timers.reset();
+    await rest();
   });
+  const wanted = options.os ?? 'ios';
+  const { Platform } = globalThis.__appStubs['react-native'];
+  assert.deepEqual({ now: Platform.OS, loadedAs: Platform.select({ ios: 'ios', default: 'android' }) }, { now: wanted, loadedAs: wanted }, 'Result is open on the phone that was asked for');
   leave = () => (slow ? live.holdFrames() : close());
   const pass = async (ms) => {
     await settle();
-    for (let step = 0; step < ms / 50; step += 1) {
-      t.mock.timers.tick(50);
-    }
+    passTime(ms);
     await settle();
   };
   await pass(2000);

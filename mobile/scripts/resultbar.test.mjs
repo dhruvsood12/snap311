@@ -70,7 +70,7 @@ const EVERY_VIEW = `
       screen.tap('In danger? Call 911');
       views[size][name] = { html, first, heard, opened: [...opened], same: screen.html() === html };
       for (const run of after.reverse()) {
-        run();
+        await run();
       }
     }
   }
@@ -148,7 +148,7 @@ const EVERY_CHANGE = `
     const after = [];
     await walk(await open({ after: (run) => after.push(run), mock }, { ...more, os, batched: true }));
     for (const run of after.reverse()) {
-      run();
+      await run();
     }
   };
   const Photo = { classify: later };
