@@ -1470,11 +1470,11 @@ test('source guard: the classify loading and error states scroll, each in its ow
   assert.ok(!code.includes('<View style={styles.body}>'), 'a classify state body is a plain View again');
   const scroller = (key) => `<ScrollView (?=[^>]*\\bkey="${key}")(?=[^>]*\\bcontentContainerStyle=\\{styles\\.body\\})[^>]*>`;
   assert.ok(
-    new RegExp(`if \\(error\\) \\{ return shell\\( ${scroller('classify-error')} <FaultCard[^]*?<PrimaryButton label="Retry"[^]*?<SecondaryButton label="Back to the photo"[^>]*/> </View> </ScrollView>, \\); \\}`).test(code),
+    new RegExp(`if \\(error\\) \\{ return shell\\( ${scroller('classify-error')} \\{stepLine\\} <FaultCard[^]*?<PrimaryButton label="Retry"[^]*?<SecondaryButton label="Back to the photo"[^>]*/> </View> </ScrollView>, \\); \\}`).test(code),
     'the error state must scroll in its own keyed scroller, with Retry and Back to the photo inside it',
   );
   assert.ok(
-    new RegExp(`return shell\\( ${scroller('classify-loading')} <View style=\\{styles\\.identRow\\}>[^]*?<SecondaryButton label="Cancel"[^>]*/> </View> </ScrollView>, \\); \\}`).test(code),
+    new RegExp(`return shell\\( ${scroller('classify-loading')} \\{stepLine\\} <View style=\\{styles\\.identRow\\}>[^]*?<SecondaryButton label="Cancel"[^>]*/> </View> </ScrollView>, \\); \\}`).test(code),
     'the loading state must scroll in its own keyed scroller, with Cancel inside it',
   );
   const body = code.match(/\bbody: \{([^}]*)\}/);
@@ -1910,47 +1910,34 @@ test('chrome text grows to 200% like body text, so no label stops short of resiz
   }
 });
 
-test('source guard: at 2x the title bar title wraps beside the time, and button labels can wrap (1.4.4)', () => {
+test('source guard: at 2x a title in the title bar and a button label can wrap, and the step and the time on Result keep a gap (1.4.4)', () => {
   const ui = source('components/ui.tsx').replace(/\s+/g, ' ');
   const style = (name) => ui.match(new RegExp(`\\b${name}: \\{([^}]*)\\}`))?.[1] ?? '';
-  assert.match(style('title'), /\bflexShrink: 1\b/, 'a long title must wrap, not run under the time on the right');
-  assert.match(style('titleBar'), /\bcolumnGap: 12\b/, 'the title and the time need a gap');
+  assert.match(style('title'), /\bflexShrink: 1\b/, 'a long title must wrap');
+  assert.match(source('app/result.tsx').replace(/\s+/g, ' '), / stepLine: \{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: space\.md \}/, 'the step and the time need a gap, and the time goes under the step when both do not fit');
   assert.match(style('primaryText'), /\bflexShrink: 1\b/, 'a long PrimaryButton label must wrap inside the button');
 });
 
-test('from STACK_SCALE the title bar puts the time on its own line under the title, so "Result, step 2 of 2" never wraps beside a two-line time at AX5 (row 15)', async () => {
+test('at every text size nothing stands beside a title that could squeeze it: the title bar holds Back and the title, and on Result the step and the time are a line of their own (row 15, #380)', async () => {
   const { renderApp, screen, shownText } = await import('./renderApp.mjs');
   const saved = screen.fontScale;
-  const bar = (fontScale, props) => {
-    screen.fontScale = fontScale;
-    return renderApp('components/ui.tsx', 'TitleBar', props);
-  };
-  const props = { title: 'Result, step\u00A02\u00A0of\u00A02', right: 'Dec 19, 9:41 PM', onBack() {} };
   try {
-    for (const fontScale of [1, 1.15, 1.29]) {
-      const html = await bar(fontScale, props);
-      assert.match(html, /^<div data-align="center">/, `${fontScale}: below STACK_SCALE the time stays beside the title`);
+    for (const fontScale of [1, 1.15, 1.29, 1.2999, 1.3, 1.5, 2, 3.1]) {
+      screen.fontScale = fontScale;
+      const html = await renderApp('components/ui.tsx', 'TitleBar', { title: 'Privacy Policy', onBack() {} });
+      assert.match(html, /^<div data-align="center"><div data-label="Back\. Privacy Policy"/, `${fontScale}`);
+      assert.equal(shownText(html), 'Privacy Policy', `${fontScale}`);
     }
-    for (const fontScale of [1.2999, 1.3, 1.5, 2, 3.1]) {
-      const html = await bar(fontScale, props);
-      assert.match(html, /^<div data-align="flex-start">/, `${fontScale}: from STACK_SCALE the bar stacks, Android's 1.3 that arrives just under it included`);
-      assert.ok(html.indexOf('Dec 19, 9:41 PM') > html.indexOf('Result, step\u00A02'), `${fontScale}: the time comes after the title`);
-      assert.equal(shownText(html), 'Result, step 2 of 2 Dec 19, 9:41 PM', 'shownText folds the no-break spaces');
-    }
-    assert.match(await bar(2, { title: 'Result, step\u00A02\u00A0of\u00A02', onBack() {} }), /^<div data-align="center">/, 'with no time there is nothing to stack');
   } finally {
     screen.fontScale = saved;
   }
-  const ui = source('components/ui.tsx').replace(/\s+/g, ' ');
-  const bar_ = ui.slice(ui.indexOf('export function TitleBar('), ui.indexOf('export function SectionHead('));
-  assert.match(bar_, /const stacked = !!right && stackedButton\(fontScale\);/);
-  assert.match(bar_, /<View style=\{\[styles\.titleBar, onBack \? styles\.titleBarBack : null, stacked \? styles\.titleBarStacked : null\]\}>/);
-  assert.match(ui, /titleBarStacked: \{ flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', rowGap: 2, paddingVertical: 6 \}/);
-  assert.match(ui, /titleRightStacked: \{ paddingLeft: 44 \}/, 'under a Back tile the time lines up with the title text, 36 + 8');
+  const result = source('app/result.tsx').replace(/\s+/g, ' ');
+  assert.match(result, /<View style=\{\[styles\.stepLine, classifying \|\| error \? null : styles\.stepAbove\]\}> <Label>\{STEP\}<\/Label> <Text style=\{\[styles\.time, timeColor \? \{ color: timeColor \} : null\]\}>\{time\}<\/Text> <\/View>/);
+  assert.equal(result.split('{stepLine}').length - 1, 4, 'the first line of all four views with a photo');
 });
 
-test('source guard: the step counters stay on one line when the title wraps, so the Result title breaks as "Result," and "step 2 of 2"', () => {
-  assert.ok(source('app/result.tsx').includes("const TITLE = 'Result, step\\u00A02\\u00A0of\\u00A02';"), 'Result title needs visible no-break-space escapes, from "step" on');
+test('source guard: the step counters stay on one line on Report and on Result', () => {
+  assert.ok(source('app/result.tsx').includes("const STEP = 'Step\\u00A02\\u00A0of\\u00A02';"), 'the step on Result needs visible no-break-space escapes');
   assert.ok(source('app/(tabs)/index.tsx').includes("<BrandBar right={'Step 1\\u00A0of\\u00A02'} />"), 'Report step needs no-break-space escapes, in a JS string so they are not literal text');
 });
 

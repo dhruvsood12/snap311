@@ -1,3 +1,11 @@
+export function shownMeters(meters: number) {
+  return `${meters}\u00A0m`;
+}
+
+export function saidText(text: string) {
+  return text.replaceAll('\u00A0', ' ');
+}
+
 export function classificationText(name: string, confidence: number, agencyName: string | null) {
   const percent = Math.round(confidence * 100);
   const head = `${name}, ${percent} percent confident.`;
@@ -175,7 +183,7 @@ export function checkNews(outcome: CheckOutcome, radius: number, retry: boolean,
 export function duplicateRowLabel(count: number, capped: boolean | undefined, radius: number, detail: string | null, note: string | null = null) {
   const text = openReportsText(count, capped, radius);
   const row = detail ? `${text} ${detail}` : text;
-  return note ? `${row}. ${note}` : row;
+  return saidText(note ? `${row}. ${note}` : row);
 }
 
 export function pipelineStepLabel(step: { label: string; state: string; ms?: number | null; note?: string }) {
@@ -187,7 +195,7 @@ export function pipelineStepLabel(step: { label: string; state: string; ms?: num
   } else if (step.ms != null && step.state !== 'running') {
     parts.push(`${(step.ms / 1000).toFixed(1)} seconds`);
   }
-  return parts.join(', ');
+  return saidText(parts.join(', '));
 }
 
 export function duplicateCheckStartText(radius: number) {
@@ -321,7 +329,7 @@ export function listCountText(count: number | null, demo: boolean) {
 }
 
 export function cardCountText(count: number | null, radius: number, unit: 'm' | 'meters', demo: boolean) {
-  return count === null || count === 1 ? listCountText(count, demo) : `${listCountText(count, demo)} within ${radius} ${unit}`;
+  return count === null || count === 1 ? listCountText(count, demo) : `${listCountText(count, demo)} within ${unit === 'm' ? shownMeters(radius) : `${radius} ${unit}`}`;
 }
 
 export function demoCardText(several: boolean) {
@@ -491,7 +499,7 @@ export function optionLabel(option: { label: string; source: string; confidence:
 }
 
 export function aboutStepLabel(step: number, text: string) {
-  return `${step}. ${text}`;
+  return `${step}. ${saidText(text)}`;
 }
 
 export function inScreenOrder(...parts: Array<string | undefined>) {

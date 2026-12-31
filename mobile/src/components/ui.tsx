@@ -29,6 +29,7 @@ export const FOCUS_DELAY_MS = 250;
 
 export const LEADING_ICON = 40;
 const LEADING_GAP = 12;
+const BELOW_BRAND = Platform.select({ ios: 4, default: 0 });
 
 export function moveFocus(target: HostInstance | null | undefined) {
   if (target) {
@@ -321,6 +322,7 @@ export function TextLink({
   accessibilityRole = 'button',
   accessibilityState,
   linkRef,
+  minHeight = control.target,
 }: {
   label: string;
   onPress: () => void;
@@ -330,6 +332,7 @@ export function TextLink({
   accessibilityRole?: 'link' | 'button';
   accessibilityState?: AccessibilityState;
   linkRef?: Ref<HostInstance>;
+  minHeight?: number;
 }) {
   const styles = useStyles();
   const { type } = useTheme();
@@ -352,7 +355,7 @@ export function TextLink({
             }
           : undefined
       }
-      style={styles.textLink}
+      style={[styles.textLink, { minHeight }]}
     >
       {({ pressed }) => <Text style={[type.link, pressed && styles.linkPressed, style]}>{label}</Text>}
     </Pressable>
@@ -479,23 +482,11 @@ export function BrandBar({ right }: { right?: string }) {
   );
 }
 
-export function TitleBar({
-  title,
-  right,
-  rightColor,
-  onBack,
-}: {
-  title: string;
-  right?: string;
-  rightColor?: string;
-  onBack?: () => void;
-}) {
+export function TitleBar({ title, onBack }: { title: string; onBack?: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { fontScale } = useWindowDimensions();
-  const stacked = !!right && stackedButton(fontScale);
   return (
-    <View style={[styles.titleBar, onBack ? styles.titleBarBack : null, stacked ? styles.titleBarStacked : null]}>
+    <View style={[styles.titleBar, onBack ? styles.titleBarBack : null]}>
       <Pressable
         onPress={onBack}
         disabled={!onBack}
@@ -513,14 +504,6 @@ export function TitleBar({
           {title}
         </Text>
       </Pressable>
-      {right ? (
-        <Text
-          style={[styles.titleRight, stacked && onBack ? styles.titleRightStacked : null, rightColor ? { color: rightColor, fontSize: 13 } : null]}
-          maxFontSizeMultiplier={CHROME_FONT_SCALE}
-        >
-          {right}
-        </Text>
-      ) : null}
     </View>
   );
 }
@@ -662,6 +645,7 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
     listRowSubtitle: { ...type.note },
     brandBar: {
       minHeight: 52,
+      marginBottom: BELOW_BRAND,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
@@ -674,19 +658,14 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
     titleBar: {
       minHeight: 52,
       flexDirection: 'row',
-      columnGap: 12,
       alignItems: 'center',
-      justifyContent: 'space-between',
       paddingHorizontal: space.margin,
     },
     titleBarBack: { paddingLeft: 12 },
-    titleBarStacked: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', rowGap: 2, paddingVertical: 6 },
     titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
     titleLeftBack: { minHeight: 48, minWidth: 48 },
     backTile: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.raised },
     title: { flexShrink: 1, fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.text },
-    titleRight: { fontSize: 13, lineHeight: 18, fontWeight: '500', color: colors.textMuted, fontVariant: ['tabular-nums'] },
-    titleRightStacked: { paddingLeft: 44 },
     sectionHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, paddingBottom: 8 },
   }),
 );

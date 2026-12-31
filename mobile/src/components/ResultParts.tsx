@@ -2,7 +2,7 @@ import { ComponentProps, ReactNode, useEffect, useState } from 'react';
 import { Image, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import workGroups from '../../../contracts/work_groups.json';
 import { Text } from './Text';
-import { duplicateRowLabel, optionLabel, pipelineStepLabel } from '../a11yText';
+import { duplicateRowLabel, optionLabel, pipelineStepLabel, saidText, shownMeters } from '../a11yText';
 import type { WorkGroup } from '../api';
 import { authorityOf } from '../categories';
 import { stepTime } from '../elapsed';
@@ -265,7 +265,7 @@ export function DuplicateRow({
     <View ref={rowRef} style={styles.dupRow} accessible accessibilityLabel={duplicateRowLabel(count, capped, radius, detail, note)}>
       <View style={styles.statText}>
         <Text style={styles.statLabel}>
-          Open {count === 1 ? 'report' : 'reports'} within {radius} m
+          Open {count === 1 ? 'report' : 'reports'} within {shownMeters(radius)}
         </Text>
         {detail ? <Text style={styles.statDetail}>{detail}</Text> : null}
       </View>
@@ -319,7 +319,7 @@ export function EvidenceTable({ rows, right }: { rows: Evidence[]; right?: React
               key={row.key}
               style={[styles.evidence, index === 0 && styles.evidenceFirst]}
               accessible
-              accessibilityLabel={`${row.key}: ${row.value}, ${row.detail}`}
+              accessibilityLabel={saidText(`${row.key}: ${row.value}, ${row.detail}`)}
             >
               <Text style={[type.label, styles.evidenceKey, { width: keyWidth }]}>{row.key}</Text>
               <Text style={[styles.evidenceValue, styles.grow]}>

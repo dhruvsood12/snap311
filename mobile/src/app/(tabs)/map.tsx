@@ -39,6 +39,7 @@ import {
   modeText,
   placeGoneText,
   reportTally,
+  shownMeters,
   totalsNoun,
   zoomedText,
 } from '../../a11yText';
@@ -382,7 +383,7 @@ function Summary({
                 ))}
               </View>
               {radius === null ? null : (
-                <Text style={type.small}>Number on a pin = reports within {radius} m. A ring groups nearby places; tap it to zoom in.</Text>
+                <Text style={type.small}>Number on a pin = reports within {shownMeters(radius)}. A ring groups nearby places; tap it to zoom in.</Text>
               )}
             </ScrollView>
           ) : null}

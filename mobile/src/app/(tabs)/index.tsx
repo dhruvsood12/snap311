@@ -15,7 +15,7 @@ import {
 import { CHROME_FONT_SCALE, Text, TextInput } from '../../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NOTE_LIMIT } from '../../api/types';
-import { locationFailedText, locationFoundText, noteFullText, noteLimitText, photoAddedText } from '../../a11yText';
+import { locationFailedText, locationFoundText, noteFullText, noteLimitText, photoAddedText, shownMeters } from '../../a11yText';
 import { AddressEntry } from '../../components/AddressEntry';
 import { DangerLink } from '../../components/DangerLink';
 import { announce } from '../../components/announce';
@@ -413,7 +413,7 @@ export default function CaptureScreen() {
                 </Text>
                 {' \n'}
                 <Text style={styles.muted}>
-                  {capitalized(`${fix?.accuracy ? `±${Math.round(fix.accuracy)} m, ` : ''}${SOURCE_LABEL[fix ? fix.source : 'typed']}`)}
+                  {capitalized(`${fix?.accuracy ? `±${shownMeters(Math.round(fix.accuracy))}, ` : ''}${SOURCE_LABEL[fix ? fix.source : 'typed']}`)}
                 </Text>
               </Text>
               <View style={{ marginTop: -rowFit.pad }}>
