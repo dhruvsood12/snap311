@@ -1,6 +1,6 @@
 /**
  * The phone's own 911 alert, for a dangerous answer that arrives after the person has left the report's page. Each call
- * of `warnAway()` is one warning. The whole rule is in docs/DECISIONS.md, December 28, 2026 (#379).
+ * of `warnAway()` is one warning. The whole rule is in docs/DECISIONS.md, December 28 (#379) and December 30, 2026 (#359).
  *
  * Two sentences stand above everything here:
  * 1. No warning is lost: each one stays open until somebody has answered an alert that stood for it.
@@ -11,19 +11,26 @@
  * What follows from them:
  * - An answer, on Close or on Call 911, counts only for the warnings its alert stood for. A warning that lands later gets
  *   an alert of its own after the answer. An alert that goes away without an answer comes back.
- * - Call 911 makes the call on every alert, and the call goes out before anything that could fail, so that nothing here
- *   can stop it. The one press that is held only asks again, because a key could have done it. That happens at most once
- *   from one answer to the next.
+ * - On every return from the background the app asks again for what is still open, on both phones. An alert that was asked
+ *   for while the app was being left can be lost without a word: Android drops it, and an iPhone gives it no place. The app
+ *   can't tell, so it doesn't try. An iPhone keeps an alert it has, so after a trip there is one more for the same warnings.
+ *   "Inactive" alone isn't a return.
+ * - Call 911 makes the call on every alert. The call goes out before everything but the time of the press, so that nothing
+ *   here can stop it. The one press that is held only asks again, because a key could have done it. That happens at most
+ *   once from one answer to the next.
+ * - A holding time never reaches an alert that was asked for before it was set, so somebody who presses Call 911 on an
+ *   older alert isn't held by the time of a newer one.
  * - An early Close asks again, so that a finger that was typing or the second tap of a double tap can't close a warning
  *   unread.
  * - While Close is held, Call 911 answers only what an alert has shown before. A warning that is new on the alert comes
  *   again after the call.
  * - After Call 911 the next alert waits, so that nothing gets in the way of the call. If the call can't start, an alert
- *   comes at once, from the press that failed.
+ *   comes at once, from the press that failed. A call that throws at once is a call that couldn't start.
  *
  * Why the times are what they are:
- * - HOLD_MS: an iPhone tells the app of a press 0.5 to 0.6 seconds late, so 2.1 seconds leave about 1.5 at the finger.
- *   That was measured on the iPhone Simulator, and a real iPhone can differ. The time starts anew only for a warning that
+ * - HOLD_MS: the 2.1 seconds count from the moment the app asks for the alert, not from the moment it's visible. On the
+ *   iPhone Simulator the alert is there after 0.4 to 0.5 seconds, and a press is heard 0.5 to 0.6 seconds late, so about
+ *   1.1 seconds are left in front of the person. No real phone was measured. The time starts anew only for a warning that
  *   comes up for the first time or for the alert that follows a call, never for a press on Close, so Close always works
  *   in the end. performance.now() counts it, because the phone's own clock can be set.
  * - CALL_MS: the app hears when it goes to the background, and then the call is on. If it stays in front, nothing says
@@ -45,8 +52,8 @@ const WORDS = {
   text: 'What you sent earlier looks dangerous. If anyone is in danger, call 911.',
 };
 export const LATER_WORDS = {
-  title: 'Possible emergency',
-  text: 'What you sent earlier looks dangerous. If anyone is in danger, call 911.',
+  title: 'Another possible emergency',
+  text: 'This is a new warning about something you sent. If anyone is in danger, call 911.',
 };
 
 let away = AppState.currentState !== 'active';
@@ -84,6 +91,8 @@ function show() {
   } else if (call === 'over' || (isNew && now < pressedAt + HOLD_MS)) {
     closeFrom = now + HOLD_MS;
   }
+  const closeUntil = closeFrom;
+  const callUntil = callFrom;
   call = undefined;
   latest = mine;
   for (const warning of mine) {
@@ -117,25 +126,27 @@ function show() {
         onPress: () => {
           pressedAt = performance.now();
           gone();
-          if (pressedAt < callFrom) {
+          if (pressedAt < Math.min(callUntil, callFrom)) {
             callFrom = 0;
             callHeld = true;
             next();
             return;
           }
-          const calling = Linking.openURL('tel:911');
-          answer(pressedAt < closeFrom ? seen : mine);
-          call = 'opening';
-          listen();
-          follow();
-          calling.catch(() => {
+          new Promise((asked) => asked(Linking.openURL('tel:911'))).catch(() => {
             for (const warning of mine) {
               warning.plain = true;
             }
             open = [...new Set([...open, ...mine])];
-            listen();
-            over();
+            try {
+              over();
+            } finally {
+              listen();
+            }
           });
+          answer(pressedAt < closeUntil ? seen : mine);
+          call = 'opening';
+          listen();
+          follow();
         },
       },
     ],
@@ -194,10 +205,15 @@ function listen() {
   }
 }
 
-/** On Android an alert can be dropped without a word while the app is away, so there each return asks again. */
+/**
+ * The last alert is forgotten when the app goes to the background, so the return asks again for what is still open. Android
+ * can also say "active" while the app is still away, and an alert asked for then is dropped, so there every "active" after
+ * the first trip asks again.
+ */
 function changed(state: AppStateStatus) {
   if (state === 'background') {
     away = true;
+    latest = [];
     call &&= 'over';
   } else if (away && Platform.OS === 'android') {
     latest = [];
@@ -209,6 +225,9 @@ function changed(state: AppStateStatus) {
 export function warnAway() {
   open = [...open, { shown: false, plain: first }];
   first = false;
-  listen();
-  next();
+  try {
+    next();
+  } finally {
+    listen();
+  }
 }
