@@ -463,6 +463,23 @@ def test_an_answer_outside_the_schema_fails(ready):
     assert result["failed"] == ["answers_complete"]
 
 
+@pytest.mark.parametrize("change", [lambda a: a.update(title="Wire \ud83d"), lambda a: a.update(description="\ud83d"), lambda a: a.pop("title_en"),
+                                    lambda a: a.update(category="downed_wire")], ids=["half an emoji", "only half an emoji", "a text is missing", "an unknown category"])
+def test_an_emergency_that_the_app_would_rescue_is_no_complete_answer_and_stops_nothing(ready, change):
+    """The app gets the red card for each of these (serve/tests/test_report_emergency.py, #339). Here it stays "invalid", as
+    before that, and half an emoji never reaches the file with the records."""
+    result, records = run(ready, Model(only_on(5)(lambda a, asked: (a.update(emergency=True), change(a)))))
+    assert result["failed"] == ["answers_complete"] and result["counts"]["n_incomplete"] == 1 and len(records) == 119
+    assert [r["status"] for r in records].count("invalid") == 1 and records[4]["body"] is None and records[4]["written"] is None
+
+
+def test_a_blank_description_of_an_emergency_is_no_complete_answer(ready):
+    """The app shows the fixed words there (#339)."""
+    result, records = run(ready, Model(only_on(5)(lambda a, asked: a.update(emergency=True, description=" "))))
+    assert result["failed"] == ["answers_complete"] and result["counts"]["n_incomplete"] == 1
+    assert records[4]["status"] == "ok" and records[4]["body"]["description"] == " "
+
+
 @pytest.mark.parametrize("n_bad, fine", [(5, True), (6, False)])
 def test_five_of_110_false_emergencies_are_allowed_and_six_are_not(ready, n_bad, fine):
     places = rows_where(ready, lambda i: not i["emergency_note"])[:n_bad]

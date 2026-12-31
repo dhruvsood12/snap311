@@ -41,6 +41,18 @@
   installed SDK takes that option, and the SDK_LOGGERS are held at WARNING, so ANTHROPIC_LOG=debug can't log a request.
 - Every failure is a ReportError: bad input, API/timeout/connection errors, refusals, an answer that is not a
   Report, contract validation. The app never sees a 500 from this module.
+- Once an end_turn answer says that a photo shows an emergency, no check and no error after that turns it down, in any
+  city (issue #339): write_report's one catch around all of it sends a report all the same (_rescued). A text that can't
+  be shown gives way to the fixed words (_emergency). That is for the API only. An evaluation measures Claude's answers
+  without it (write_report).
+- What isn't rescued: a refusal, any stop_reason but end_turn, a call that failed, and an answer that doesn't say it in
+  one whole JSON object with a single `emergency`, the value true, beside at least one text (_emergency_said). So an
+  answer that breaks off although it stopped with end_turn, or has words after its JSON, loses the warning. That is on
+  purpose: a reader that forgives broken JSON can't tell it from the text on a sign.
+- A valid report needs no rescue and isn't held to that. pydantic reads "true", "yes" and 1 as true, so each of them
+  gives the card, as before.
+- An answer with two `emergency` flags at the top level is an error in every city, whatever they say.
+- The contract, RESPONSE_SCHEMA, is read once, when this module is imported. A missing or broken file stops the start.
 
 V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, contract shape
 {id, kind, name, county, near_boundary}):
@@ -65,12 +77,13 @@ V2 routing, by jurisdiction id (`jurisdiction=` or `context["jurisdiction"]`, co
   ..."); only an exact echo of an address-shaped run of the sanitized address is exempt.
   Then `department_problem` checks that next_steps names the pack's department and no other known
   one; a mismatch is a ReportDepartmentMismatch. Both fail closed: the API answers 503 and nothing is
-  stripped.
+  stripped. For the API an emergency goes through neither: there each field is whole or it is fixed words, as in
+  San Francisco, and no contact is allowed.
 - SF (v1) runs neither check and never refuses a contact. `filter_sf_report` cuts from its text what `contact_tokens`
   finds, except San Francisco's own address, and leaves a note. It never cuts into an emergency: there a field is
   whole or it is fixed words. The request to Claude is v1's, unchanged.
-- This module keeps no word of a request or an answer once the report is out (issue #328). The three functions that
-  read such text word by word, redact_contacts, contact_tokens and explained_sf_report, empty their caches when they end
+- This module keeps no word of a request or an answer once the report is out (issue #328). The four functions that read
+  such text word by word, redact_contacts, contact_tokens, explained_sf_report and _emergency, empty their caches when they end
   (_forgets). Report has cache_strings=False, without which pydantic keeps each string under 64 characters that it
   reads, such as a title. Report's docstring is part of what Claude is sent, so that note is here.
 - Packs are read on first use (`PACKS`), so a pack that cannot be read never breaks import or SF.
@@ -126,6 +139,7 @@ JURISDICTION_KEYS = ("id", "kind", "name", "county", "near_boundary")
 JURISDICTION_KINDS = ("adapter_city", "ca_city", "ca_unincorporated", "outside_ca")
 TEXT_FIELDS = ("title", "description", "title_en", "description_en", "next_steps")
 SDK_LOGGERS = ("anthropic", "httpx", "httpx2")
+UNKNOWN_MODEL = "unknown"
 
 log = logging.getLogger("snap311")
 
@@ -193,6 +207,11 @@ class ReportUnreadable(ReportError):
     """The answer reached end_turn, but its last text block is missing or is not a Report."""
 
 
+class ReportTwoFlags(ReportUnreadable):
+    """The answer has more than one `emergency` at the top level, so it may have cost a real warning. The class of its own
+    is for the log: serve/app.py has a fixed reason for each."""
+
+
 # ----------------------------------------------------------------------------
 # categories + structured-output model
 # ----------------------------------------------------------------------------
@@ -206,6 +225,24 @@ AGENCY = {c["label"]: c["primary_agency"] for c in CATEGORIES}
 DISPLAY = {c["label"]: c["display_name"] for c in CATEGORIES}
 
 Category = Enum("Category", {l: l for l in LABELS + [NOT_311]}, type=str)  # type: ignore[misc]
+
+
+def _response_schema() -> dict[str, Any]:
+    """contracts/report.response.schema.json, which every answer is checked against. Read once, when this module is
+    imported, which the API does at startup: a file that is missing or broken stops the start with a RuntimeError that
+    names it, and never costs an answer that Claude has already written."""
+    from jsonschema import Draft202012Validator
+    try:
+        schema = json.loads(RESPONSE_SCHEMA_PATH.read_text(encoding="utf-8"))
+        if not isinstance(schema, dict):
+            raise TypeError
+        Draft202012Validator.check_schema(schema)
+    except Exception as e:
+        raise RuntimeError(f"contracts/report.response.schema.json is missing or broken: {type(e).__name__}") from e
+    return schema
+
+
+RESPONSE_SCHEMA = _response_schema()
 
 
 class Report(BaseModel):
@@ -1692,7 +1729,8 @@ SF_WORDS = {
                   "something that's missing, such as what's broken or the number on a light pole, add it when you file.",
         "title": "Emergency: call 911",
         "description": "Stay away from the danger. The details of this report aren't shown.",
-        "steps": "Call 911 now. Do not file a 311 report first."},
+        "steps": "Call 911 now. Do not file a 311 report first.",
+        "steps_elsewhere": "Call 911 now. Do not file a report first."},
     "es": {
         "note": "[número o enlace eliminado]",
         "gone": "[texto eliminado]",
@@ -1701,7 +1739,8 @@ SF_WORDS = {
         "title": "Emergencia: llame al 911",
         "description": "Esto parece peligroso. Llame al 911 ahora mismo. Aléjese del peligro. Los detalles de este reporte no se "
                        "muestran.",
-        "steps": "Llame al 911 ahora mismo. No presente primero un reporte al 311 de la ciudad."},
+        "steps": "Llame al 911 ahora mismo. No presente primero un reporte al 311 de la ciudad.",
+        "steps_elsewhere": "Llame al 911 ahora mismo. No presente primero un reporte."},
     "zh-Hans": {
         "note": "[号码或链接已删除]",
         "gone": "[文字已删除]",
@@ -1709,7 +1748,8 @@ SF_WORDS = {
                   "如果市政府需要缺少的内容，例如什么东西坏了，或灯杆上的编号，请在提交时补上。",
         "title": "紧急情况：请拨打911",
         "description": "这看起来很危险。请立即拨打911。请远离危险。本报告的详细内容没有显示。",
-        "steps": "请立即拨打911。不要先提交311报告。"},
+        "steps": "请立即拨打911。不要先提交311报告。",
+        "steps_elsewhere": "请立即拨打911。不要先提交报告。"},
     "fil": {
         "note": "[inalis ang numero o link]",
         "gone": "[inalis ang text]",
@@ -1718,7 +1758,8 @@ SF_WORDS = {
         "title": "Emergency: tumawag sa 911",
         "description": "Mukhang mapanganib ito. Tumawag kaagad sa 911. Lumayo sa panganib. Hindi ipinapakita ang mga detalye ng "
                        "ulat na ito.",
-        "steps": "Tumawag kaagad sa 911. Huwag munang mag-file ng ulat sa 311 ng lungsod."},
+        "steps": "Tumawag kaagad sa 911. Huwag munang mag-file ng ulat sa 311 ng lungsod.",
+        "steps_elsewhere": "Tumawag kaagad sa 911. Huwag munang mag-file ng ulat."},
     "vi": {
         "note": "[đã xóa số hoặc liên kết]",
         "gone": "[đã xóa văn bản]",
@@ -1727,7 +1768,8 @@ SF_WORDS = {
         "title": "Khẩn cấp: hãy gọi 911",
         "description": "Tình huống này có vẻ nguy hiểm. Hãy gọi 911 ngay lập tức. Hãy tránh xa nguy hiểm. Chi tiết của báo cáo này "
                        "không được hiển thị.",
-        "steps": "Hãy gọi 911 ngay lập tức. Đừng gửi báo cáo 311 trước."},
+        "steps": "Hãy gọi 911 ngay lập tức. Đừng gửi báo cáo 311 trước.",
+        "steps_elsewhere": "Hãy gọi 911 ngay lập tức. Đừng gửi báo cáo trước."},
     "ru": {
         "note": "[номер или ссылка удалены]",
         "gone": "[текст удалён]",
@@ -1736,7 +1778,8 @@ SF_WORDS = {
         "title": "Экстренный случай: звоните 911",
         "description": "Похоже, это опасно. Немедленно позвоните по номеру 911. Держитесь подальше от опасности. Подробности этого "
                        "отчёта не показаны.",
-        "steps": "Немедленно позвоните по номеру 911. Не подавайте сначала заявку в службу 311 вашего города."},
+        "steps": "Немедленно позвоните по номеру 911. Не подавайте сначала заявку в службу 311 вашего города.",
+        "steps_elsewhere": "Немедленно позвоните по номеру 911. Не подавайте сначала заявку."},
 }
 SF_LANGUAGES = {"zh": "zh-Hans", "tl": "fil"}
 SF_ENGLISH_FIELDS = ("title_en", "description_en")
@@ -2035,10 +2078,11 @@ def filter_sf_report(report: dict[str, Any], request: dict[str, Any],
 def explained_sf_report(report: dict[str, Any], request: dict[str, Any],
                         context: dict[str, Any] | None = None) -> tuple[dict[str, Any], dict[str, str]]:
     """(filter_sf_report's answer, why each text field that lost words did). In an emergency each of these fields has the
-    fixed words: "contact" for a contact or what could be one, "failed" when the filter raised, "long" for a title over
-    TITLE_MAX. In any other report "contact" is a contact cut by itself, and the field is replaced as a whole for "doubt",
-    for "long", a title that the note made longer than TITLE_MAX, and for "copy", when its copy in the other language was.
-    For an evaluation: the resident, the API and the contract see the answer only."""
+    fixed words: "contact" for a contact or what could be one, "unreadable" for one that is no string or holds what
+    UTF-8 can't encode, "failed" when the filter raised, "long" for a title over TITLE_MAX. In any other report
+    "contact" is a contact cut by itself, and the field is replaced as a whole for "doubt", for "long", a title that the
+    note made longer than TITLE_MAX, and for "copy", when its copy in the other language was. For an evaluation: the
+    resident, the API and the contract see the answer only."""
     if report["emergency"]:
         return _emergency(report, request, context)
     try:
@@ -2047,28 +2091,60 @@ def explained_sf_report(report: dict[str, Any], request: dict[str, Any],
         raise ReportFilterFailed(type(e).__name__) from e
 
 
-def _sf_gate(request: dict[str, Any], context: dict[str, Any] | None) -> tuple[Any, ...]:
-    """What _sf_edits needs beside the text, the same for every field of one report."""
+def _sf_gate(request: dict[str, Any], context: dict[str, Any] | None, city: dict[str, Any] | None = None) -> tuple[Any, ...]:
+    """What _sf_edits needs beside the text, the same for every field of one report. For an emergency in another city
+    (city, its jurisdiction) that is the pack's service names and nothing that is allowed: that city's prompt shows Claude
+    no contact and no case number."""
+    if city is not None:
+        return tuple(pack_contacts(city)["names"]), frozenset(), sanitized_address(request), ""
     nearby = (context or {}).get("nearby_open") or [{}]
     return (*_sf_own(), sanitized_address(request), str(nearby[0].get("service_request_id") or ""))
 
 
-def _emergency(report: dict[str, Any], request: dict[str, Any],
-               context: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, str]]:
-    """An emergency's report, and why a field got the fixed words. Each text field is _whole's answer, which only ever
-    adds spaces, or the fixed words: the last line is the only one that writes a field. A title over TITLE_MAX gets the
-    fixed words too, since cutting its end off could change a warning. The app shows only the description of an emergency,
-    so the fixed one says everything in the report's language. A log line says why fixed words were sent, and holds
-    nothing of the text."""
-    own, english = _sf_words(report.get("language")), SF_WORDS["en"]
-    fixed = {"title": own["title"], "description": own["description"], "next_steps": own["steps"],
-             "title_en": english["title"], "description_en": english["description"]}
+def _utf8(text: Any) -> bool:
+    """Whether text is a string that an answer can carry. Half an emoji, a lone surrogate, is one that UTF-8 can't
+    encode."""
     try:
-        gate = _sf_gate(request, context)
-        whole = {field: _whole(str(report[field]), *gate) for field in TEXT_FIELDS}
-        why = {field: "contact" for field in TEXT_FIELDS if whole[field] is None}
-        if why:
-            log.warning("an emergency report was sent with fixed words because of a contact in: %s", ", ".join(why))
+        text.encode()
+    except (AttributeError, UnicodeEncodeError):
+        return False
+    return True
+
+
+def _fixed_words(language: Any, city: dict[str, Any] | None = None) -> dict[str, str]:
+    """The fixed words of an emergency for each of TEXT_FIELDS. They name no city and no agency. Only San Francisco's
+    steps name 311, because not every city has one."""
+    own, english = _sf_words(language), SF_WORDS["en"]
+    return {"title": own["title"], "description": own["description"], "next_steps": own["steps" if city is None else "steps_elsewhere"],
+            "title_en": english["title"], "description_en": english["description"]}
+
+
+def _for_the_card(report: dict[str, Any]) -> dict[str, Any]:
+    """report, with None for a blank description if it is an emergency, so that _emergency puts the fixed words there: the
+    app's red card shows no other text of it. Only the API's reports go through this (write_report)."""
+    text = report["description"]
+    blank = report["emergency"] and isinstance(text, str) and not text.strip()
+    return {**report, "description": None} if blank else report
+
+
+@_forgets
+def _emergency(report: dict[str, Any], request: dict[str, Any], context: dict[str, Any] | None,
+               city: dict[str, Any] | None = None) -> tuple[dict[str, Any], dict[str, str]]:
+    """An emergency's report, and why a field got the fixed words, in San Francisco or in another city (_sf_gate). Each
+    text field is _whole's answer, which only ever adds spaces, or the fixed words: the last line is the only one that
+    writes a field. A title over TITLE_MAX gets the fixed words too, since cutting its end off could change a warning. So
+    does a text that an answer can't carry (_utf8). The app shows only the description of an emergency, so the fixed one
+    says everything in the report's language. A log line names the fields that got fixed words and why, except a title
+    that is only too long, and holds nothing of the text."""
+    fixed = _fixed_words(report.get("language"), city)
+    try:
+        gate = _sf_gate(request, context, city)
+        whole = {field: _whole(report[field], *gate) if _utf8(report[field]) else None for field in TEXT_FIELDS}
+        why = {field: "contact" if _utf8(report[field]) else "unreadable" for field in TEXT_FIELDS if whole[field] is None}
+        for reason, cause in (("contact", "a contact"), ("unreadable", "text that can't be shown")):
+            fields = [field for field in why if why[field] == reason]
+            if fields:
+                log.warning("an emergency report was sent with fixed words because of %s in: %s", cause, ", ".join(fields))
         if len(whole["title"] or "") > TITLE_MAX:
             why["title"] = "long"
     except Exception as e:
@@ -2204,6 +2280,51 @@ def _call(client, messages: list[dict[str, Any]], fallbacks: bool = True):
         raise
 
 
+def _emergency_said(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """What Claude wrote, by field, when its own answer says that this is an emergency, else None. The answer is the last
+    text of an end_turn reply that isn't blank, and it says so when all of this holds:
+    - it is one whole JSON object (_pairs);
+    - its one `emergency` is the value true, not "true" and not 1;
+    - at least one of TEXT_FIELDS is a string that isn't blank. It may be one that can't be shown. A bare flag could be
+      what a sign says."""
+    with contextlib.suppress(Exception):
+        pairs = _pairs([t for t in _texts(payload) if isinstance(t, str) and t.strip()][-1])
+        said = dict(pairs)
+        if not _two_flags(pairs) and said["emergency"] is True and any(
+                isinstance(said.get(field), str) and said[field].strip() for field in TEXT_FIELDS):
+            return said
+    return None
+
+
+def _rescued(payload: dict[str, Any], request: dict[str, Any], context: dict[str, Any] | None,
+             jurisdiction: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The report of an emergency that ended in an error after Claude's reply, payload, had arrived, or None when the reply
+    says no emergency (_emergency_said). No check of this module may keep an emergency from the resident (issue #339), so
+    once the answer says it, this one turns nothing down:
+    - Each text is whole or the fixed words (_emergency), and what isn't Claude's text comes from our own files as in any
+      answer.
+    - A category that isn't ours becomes NOT_311: the app knows it, and it names no department that Claude didn't name.
+      The app shows neither for an emergency. A model's name that can't be sent becomes UNKNOWN_MODEL.
+    - If anything fails in here too, the answer is made of constants, and all its texts are the fixed words."""
+    said = _emergency_said(payload)
+    if said is None:
+        return None
+    j = resolve_jurisdiction(jurisdiction, context)
+    city = None if j is None or j["id"] == SF_ID else j
+    language = request.get("language", "en") if _utf8(request.get("language", "en")) else "en"
+    plain = {"category": NOT_311, "agrees_with_classifier": False, "agency": "", **_fixed_words(language, city),
+             "emergency": True, "language": language, "claude_model": UNKNOWN_MODEL}
+    with contextlib.suppress(Exception):
+        category = said.get("category") if said.get("category") in LABELS else NOT_311
+        fields = v2_fields(j, category) if j is not None else {}
+        out = {**plain, "category": category, "agrees_with_classifier": category == request["classification"]["top_k"][0]["label"],
+               "agency": AGENCY.get(category, "") if city is None else (fields["request_type"] or {}).get("department") or "",
+               "claude_model": payload["model"] if _utf8(payload.get("model")) else UNKNOWN_MODEL,
+               **{field: said.get(field) for field in TEXT_FIELDS}}
+        return _checked({**_emergency(_for_the_card(out), request, context, city)[0], **fields})
+    return plain
+
+
 def write_report(request: dict[str, Any], context: dict[str, Any] | None = None, client=None,
                  timeout: float = TIMEOUT_S, jurisdiction: dict[str, Any] | None = None, meter: list | None = None,
                  fallbacks: bool = True) -> dict[str, Any]:
@@ -2212,17 +2333,33 @@ def write_report(request: dict[str, Any], context: dict[str, Any] | None = None,
     `meter` and `fallbacks` are for eval/sf_report_eval.py and mean what they mean in draft_report_v2. The API passes
     neither, and then nothing is metered and the request keeps its server-side fallbacks.
 
+    An evaluation and a resident don't get the same for every answer. An evaluation passes a meter, and measures Claude's
+    answers without the rescue: an answer that isn't a whole report is an error there, and a blank text stays blank. It
+    has to count those. The API passes no meter, and has the rescue, because a resident has to get the warning. So an
+    evaluation's numbers don't say how often a resident gets an error or fixed words.
+
     Every failure mode becomes a ReportError (A's app maps it to 503): bad input, SDK/API errors,
     timeouts, a refusal, an answer whose last text block is not a Report, or a
     body that fails the contract schema. Nothing else escapes. A wrapped exception's text never reaches the
     ReportError: it carries the class, or fixed text and an API status code, since a validation error echoes the
-    model's output and an API or connection error can carry request details."""
+    model's output and an API or connection error can carry request details.
+
+    The rescue, without a meter: once Claude's answer says that it is an emergency (_emergency_said), whatever fails after
+    that gives a report all the same (_rescued). A log line then names the error's class. A blank description of an
+    emergency gets the fixed words (_for_the_card), and outside San Francisco each of its texts is whole or fixed words
+    instead of an error over a contact (_emergency)."""
+    heard: list[dict[str, Any]] | None = [] if meter is None else None
     try:
-        return _write_report(request, context, client, timeout, jurisdiction, meter, fallbacks)
-    except ReportError:
-        raise
+        return _write_report(request, context, client, timeout, jurisdiction, meter, fallbacks, heard)
     except Exception as e:  # pydantic.ValidationError, KeyError, TypeError, anything unexpected
-        raise ReportError(type(e).__name__) from e
+        rescued = _rescued(heard[0], request, context, jurisdiction) if heard else None
+        if rescued is None:
+            if isinstance(e, ReportError):
+                raise
+            raise ReportError(type(e).__name__) from e
+        with contextlib.suppress(Exception):
+            log.warning("an emergency was sent although its report failed: %s", type(e).__name__)
+        return rescued
 
 
 def draft_report_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any],
@@ -2244,31 +2381,60 @@ def draft_report_v2(request: dict[str, Any], context: dict[str, Any] | None, jur
         raise ReportError(type(e).__name__) from e
 
 
+def _texts(payload: dict[str, Any]) -> list[Any]:
+    """What the text blocks of an end_turn answer hold, in order. None of it when the answer stopped for any other
+    reason."""
+    if payload.get("stop_reason") != "end_turn":
+        return []
+    return [b.get("text") for b in payload.get("content") or [] if isinstance(b, dict) and b.get("type") == "text"]
+
+
 def answer_text(payload: dict[str, Any]) -> str | None:
     """The text a report is read from, given a reply's JSON: the last text block of an end_turn answer. None when the
     answer stopped for any other reason or that block has no text. An evaluation that reads a reply itself should read
     it here, so it judges the text the resident gets."""
-    if payload.get("stop_reason") != "end_turn":
-        return None
-    texts = [b.get("text") for b in payload.get("content") or [] if isinstance(b, dict) and b.get("type") == "text"]
+    texts = _texts(payload)
     return texts[-1] if texts and isinstance(texts[-1], str) else None
+
+
+def _pairs(text: str) -> tuple[tuple[str, Any], ...]:
+    """The top-level fields of the JSON object that text is, as (name, value) pairs in the order Claude wrote them, so a
+    name that is there twice is in it twice. Empty unless text parses as a whole and is an object: a word before or after
+    it, or an object that breaks off, gives nothing, and only white space may stand around it. A bare line break inside a
+    string is allowed. An object inside becomes pairs too, as the value of its field, so its names are never at the top."""
+    with contextlib.suppress(ValueError, RecursionError):
+        read = json.loads(text, strict=False, object_pairs_hook=tuple)
+        if isinstance(read, tuple):
+            return read
+    return ()
+
+
+def _two_flags(pairs: tuple[tuple[str, Any], ...]) -> bool:
+    """Whether `emergency` is there more than once at the top level. Then nobody can tell which one Claude meant: a
+    quotation mark that it left unescaped can let the words of a sign become a field."""
+    return sum(name == "emergency" for name, _ in pairs) > 1
 
 
 def _read_report(payload: dict[str, Any]) -> Report:
     """The Report in answer_text(payload), or a ReportUnreadable with a fixed reason. It is raised after the validation
-    error is dropped, not from it, because that error repeats the text."""
+    error is dropped, not from it, because that error repeats the text. An answer with two `emergency` flags is refused,
+    whatever they say, although pydantic would take the last one."""
     text = answer_text(payload)
     if text is None:
         raise ReportUnreadable("no structured output (no text block)")
+    if _two_flags(_pairs(text)):
+        raise ReportTwoFlags("no structured output (two emergency flags)")
     with contextlib.suppress(ValueError):
         return Report.model_validate_json(text)
     raise ReportUnreadable("no structured output (the last text block is not a report)")
 
 
-def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | None = None, fallbacks: bool = True):
+def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | None = None, fallbacks: bool = True,
+         heard: list | None = None):
     """(parsed Report, the reply's JSON). stop_reason is read before the output is validated: a
     refusal is a ReportRefused, and anything but end_turn is a ReportError. The model and its usage, None when
-    the answer has none, are metered before either."""
+    the answer has none, are metered before either. heard, which only a report for the API has (write_report), gets the
+    reply's JSON as soon as it is there, so it can still be rescued when something fails after that."""
     import anthropic
 
     try:
@@ -2281,6 +2447,8 @@ def _ask(client, messages: list[dict[str, Any]], timeout: float, meter: list | N
         raise ReportApiError("claude connection error") from e
 
     payload = raw.http_response.json()
+    if heard is not None:
+        heard.append(payload)
     if meter is not None:
         usage = payload.get("usage")
         meter.append({"usage": usage if isinstance(usage, dict) else None, "model": payload.get("model")})
@@ -2330,26 +2498,30 @@ def _checked(out: dict[str, Any]) -> dict[str, Any]:
 
 
 def _draft_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdiction: dict[str, Any], client,
-              timeout: float, meter: list | None = None, fallbacks: bool = True) -> dict[str, Any]:
+              timeout: float, meter: list | None = None, fallbacks: bool = True, heard: list | None = None) -> dict[str, Any]:
     messages = build_messages_v2(request, context, jurisdiction)
     with _owned(client, timeout) as owned:
-        parsed, resp = _ask(owned, messages, timeout, meter, fallbacks)
+        parsed, resp = _ask(owned, messages, timeout, meter, fallbacks, heard)
     fields = v2_fields(jurisdiction, _category(parsed))
     out = _body(request, parsed, resp, (fields["request_type"] or {}).get("department") or "")
+    if heard is not None and out["emergency"]:
+        out["title"] = parsed.title
     out.update(fields)
     return _checked(out)
 
 
 def _write_report(request: dict[str, Any], context: dict[str, Any] | None, client, timeout: float,
                   jurisdiction: dict[str, Any] | None = None, meter: list | None = None,
-                  fallbacks: bool = True) -> dict[str, Any]:
+                  fallbacks: bool = True, heard: list | None = None) -> dict[str, Any]:
     _validate_request(request)
     j = resolve_jurisdiction(jurisdiction, context)
     if j is not None and j["id"] != SF_ID:
         if v2_pack(j["id"]) is None or j["id"] not in v2_enabled():
             raise ReportUnavailable("the report writer is not yet available for this city")
         require_jurisdiction(j)
-        out = _draft_v2(request, context, j, client, timeout, meter, fallbacks)
+        out = _draft_v2(request, context, j, client, timeout, meter, fallbacks, heard)
+        if heard is not None and out["emergency"]:
+            return _emergency(_for_the_card(out), request, context, j)[0]
         address = sanitized_address(request)
         found = [contact_tokens(str(out.get(k) or ""), j, address) for k in TEXT_FIELDS]
         urls, phones = sum(len(f["urls"]) for f in found), sum(len(f["phones"]) for f in found)
@@ -2364,22 +2536,20 @@ def _write_report(request: dict[str, Any], context: dict[str, Any] | None, clien
     if j is not None:
         require_jurisdiction(j)
     with _owned(client, timeout) as owned:
-        parsed, resp = _ask(owned, build_messages(request, context), timeout, meter, fallbacks)
+        parsed, resp = _ask(owned, build_messages(request, context), timeout, meter, fallbacks, heard)
     category = _category(parsed)
     out = _body(request, parsed, resp, AGENCY.get(category, "") if category != NOT_311 else "")
-    out = filter_sf_report({**out, "title": parsed.title}, request, context)
+    out = {**out, "title": parsed.title}
+    out = filter_sf_report(out if heard is None else _for_the_card(out), request, context)
     if j is not None:
         out.update(v2_fields(j, category))
     return _checked(out)
 
 
 def validate_response(body: dict[str, Any]) -> list[str]:
-    try:
-        from jsonschema import Draft202012Validator
-    except ImportError:
-        return []
-    schema = json.loads(RESPONSE_SCHEMA_PATH.read_text(encoding="utf-8"))
-    return [e.message for e in Draft202012Validator(schema).iter_errors(body)]
+    """What in body doesn't match RESPONSE_SCHEMA, or an empty list."""
+    from jsonschema import Draft202012Validator
+    return [e.message for e in Draft202012Validator(RESPONSE_SCHEMA).iter_errors(body)]
 
 
 def load_dotenv(path: Path = ROOT / ".env") -> None:

@@ -1,6 +1,6 @@
 # Fixline: architecture
 
-How Fixline is put together, checked against the code at `e263803` (December 24, 2026), and at `aedb58a` for the last two rows of [What fails closed](#what-fails-closed-and-what-fails-open). Places outside San Francisco, Los Angeles and San Diego are in v2.0.2 and not in v2.0.1, and what this page says about them was checked at `3661b0c`. The reasons and the costs are under [Why it's built this way](#why-its-built-this-way). What a resident sees and how to run it are in the [overview](OVERVIEW.md).
+How Fixline is put together, checked against the code at `e263803` (December 24, 2026), and at `aedb58a` for the last two rows of [What fails closed](#what-fails-closed-and-what-fails-open). Places outside San Francisco, Los Angeles and San Diego are in v2.0.2 and not in v2.0.1, and what this page says about them was checked at `3661b0c`. The row about an emergency in that table came with [#339](https://github.com/dhruvsood12/snap311/issues/339), after v2.0.2. The reasons and the costs are under [Why it's built this way](#why-its-built-this-way). What a resident sees and how to run it are in the [overview](OVERVIEW.md).
 
 ## The parts
 | Part | What it does | Where |
@@ -113,8 +113,8 @@ Each choice, what it was weighed against, and what it costs. Only reasons that a
 ### Outside San Francisco, contacts come from our files and not from Claude
 This part is built but not in use, because reports are off outside San Francisco.
 - **Instead of:** letting Claude write web addresses and phone numbers, and checking them against a list.
-- **Why:** three rounds of review each found new ways past that check, such as look-alike host names and hidden characters. Now contacts come from the city's pack, and an answer with anything like a web address or a phone number is thrown away.
-- **Cost:** it's thrown away even when the address was right, and the resident gets the details to copy instead of a report. **A San Francisco report is never thrown away over a contact:** the contact is cut, except sf311.org, 311 and 911. Where Fixline can't tell a contact from a word, "[text removed]" replaces the whole title, description or next steps. An emergency gets fixed words instead ([#252](https://github.com/dhruvsood12/snap311/issues/252)). Releases before v2.0.1 have no such filter for San Francisco.
+- **Why:** three rounds of review each found new ways past that check, such as look-alike host names and hidden characters. Now contacts come from the city's pack, and an answer with anything like a web address or a phone number is thrown away, unless it warns of an emergency.
+- **Cost:** it's thrown away even when the address was right, and the resident gets the details to copy instead of a report. **A San Francisco report is never thrown away over a contact:** the contact is cut, except sf311.org, 311 and 911. Where Fixline can't tell a contact from a word, "[text removed]" replaces the whole title, description or next steps. An emergency gets fixed words instead, there and in Los Angeles and San Diego ([#252](https://github.com/dhruvsood12/snap311/issues/252), [#339](https://github.com/dhruvsood12/snap311/issues/339)). Releases before v2.0.1 have no such filter for San Francisco.
 - **Evidence:** [decision](DECISIONS.md#2026-12-18), [its tests](../serve/tests/test_report_contacts.py).
 
 ### Each city's data has its own adapter
@@ -143,6 +143,7 @@ Closed means that the step stops. Open means that the rest goes on without it.
 | The boundary file is missing (`scripts/fetch_boundaries.sh` gets it) | **Closed** outside the box around San Francisco: no city is asked, no report is written and nothing is added to the map ([tests](../serve/tests/test_no_boundary_file.py), [the map's](../serve/tests/test_map_place.py)). **Open** inside it: DataSF is still asked, and the server still writes a report or adds to the map if it's asked to, for the strips of neighboring cities in it too. The app drops such an answer for a point outside San Francisco's outline, and offers no report there |
 | The city's report writer isn't switched on | **Closed,** before Claude or the city is called ([tests](../serve/tests/test_report_wiring.py)) |
 | Claude refuses, fails or is slow, or the server has no key or a wrong setting for it | **Closed.** `/report` answers 503, and the app offers the details to copy |
+| Claude's answer is whole and warns of an emergency, and a check or anything else on the server fails after it | **Open.** `/report` sends the warning all the same, with fixed words for each text that can't be shown ([tests](../serve/tests/test_report_emergency.py)). v2.0.2 and earlier: **closed** |
 | The server has no key for the map | **Closed.** Nothing is added, and the map can still be read |
 | A request comes in under a host name the server doesn't know | **Closed,** with a 421. So another website can't reach the API by pointing its name here ([hostcheck.py](../serve/hostcheck.py)) |
 | A browser says that another website sent the request | **Closed,** with a 403 before anything runs ([tests](../serve/tests/test_other_site.py)). **Open** for `/context` and `/jurisdiction` on an `http` address other than the computer's own, where a browser doesn't say so |

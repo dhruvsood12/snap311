@@ -11,7 +11,7 @@ Added on December 24, 2026. The dated entries below are the record. They aren't 
 - [2026-12-02](#2026-12-02): the test was run once, and nothing was changed after it.
 - [2026-12-17](#2026-12-17): San Francisco, Los Angeles and San Diego get full support, each category as it was measured.
 - [2026-12-17](#2026-12-17): the public map gets rounded points and no encampments. On [2026-12-19](#2026-12-19) it was decided to keep it live, with no delay.
-- [2026-12-17](#2026-12-17): no written reports in Los Angeles and San Diego until an evaluation passes, confirmed on [2026-12-19](#2026-12-19), Q4. The first run failed ([Open](#open)). The second, entered on 2026-12-23, isn't final. Since [2026-12-24](#2026-12-24), #339 has to be fixed first as well.
+- [2026-12-17](#2026-12-17): no written reports in Los Angeles and San Diego until an evaluation passes, confirmed on [2026-12-19](#2026-12-19), Q4. The first run failed ([Open](#open)). The second, entered on 2026-12-23, isn't final. Since [2026-12-24](#2026-12-24), #339 has to be fixed first as well. The fix was decided on [2026-12-27](#2026-12-27) and came after v2.0.2.
 - [2026-12-18](#2026-12-18): in reports outside San Francisco, contacts come from the city's file and not from Claude.
 - [2026-12-19](#2026-12-19): the app keeps the name Fixline.
 - [2026-12-19](#2026-12-19): the map's pins show the kind of work, not the agency.
@@ -671,6 +671,27 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **The answer** is 422 with the code `map_rejected`, which the app already knows, so the app needs no change.
   - **A +1 isn't checked,** because `/map/confirm` carries no place. The 7 demo reports are all in San Francisco in `convex/functions/seed.ts`, but an entry anywhere would keep its +1.
 
+## 2026-12-27
+- **DECIDED (2026-12-27): once Claude's answer says that a photo shows an emergency, a fault on our server no longer holds the warning back (#339).** The rules are the coordinator's. The code is in `serve/claude_report.py` (`write_report`, `_rescued`), and its tests are in `serve/tests/test_report_emergency.py`.
+  - **Where:** in San Francisco, and in Los Angeles and San Diego once their reports are on. Elsewhere in California Fixline writes no report (#263), so Claude never sees the photo and there is no warning from it. The link *In danger? Call 911* is on the result page there too.
+  - **Only as far as the phone.** This is about what our server sends. On the phone, a warning can still be missed (#317, #359) or lost (#379). `docs/STATUS.md`, Known limitations, has those.
+  - **What was wrong.** After Claude's answer had arrived, our own checks could still throw all of it away, and the resident saw "Couldn't write the report" instead of the red *Call 911* card.
+    - In San Francisco too, five ways: half an emoji in any field, JSON that isn't exactly our schema, no model name in the reply, an error when closing the connection, and a contract file that can't be read. Half an emoji in a text fails where the answer is read (`_read_report`). Only one in the model's name reaches `_checked`, which the issue had named.
+    - In Los Angeles and San Diego, where reports are off, also a contact in the text. The department check never refused an emergency.
+    - All of it is unlikely, and no case is known.
+  - **One catch around everything after the reply,** not one for each way. So an error that nobody thought of is covered too. If the catch itself fails, all texts are the fixed words.
+  - **A text is whole, or it is the fixed words of #252,** by the same code. Los Angeles and San Diego now follow that rule as well, with no contact allowed, their own included. A blank description gets the fixed words too, because the app shows no other text of an emergency.
+  - **The fixed words outside San Francisco.** The title and the description name no city and no agency, so they are the same everywhere. San Francisco's next step names 311, which San Diego doesn't have. Elsewhere it's the same sentence without it, "Call 911 now. Do not file a report first." Design settled it in the six languages, and the coordinator said yes on December 28, 2026. No speaker has read the other five. The app doesn't show the next step of an emergency.
+  - **What counts as Claude saying it.** One whole JSON object, with nothing but white space around it. To be rescued, its `emergency` has to be the value `true`, and at least one of Claude's own texts has to stand beside it. It may be one that can't be shown. A flag alone could be what a sign says. An answer that fits the schema as a whole goes its usual way, as before.
+  - **Two `emergency` flags at the top level are an error for every answer,** the evaluations' included, whatever the two say. Until now the last one won. Such an answer is broken: a quotation mark that Claude forgot to escape can let the words of a sign become a field.
+  - **DROPPED: a reader of our own for broken JSON.** The first version also took the flag from an answer that breaks off or has words after its JSON. Its author and an independent reviewer each found signs that such a reader can't tell from a real warning: `{"emergency": true} is on a sign` as the whole answer, and text that isn't escaped and swallows Claude's own `false`. So an answer that breaks off although it says it's finished, and one with words around its JSON, still lose the warning. No case of either is known.
+  - **Two signs would still turn the card on,** because nobody can tell them from a real warning. In one, Claude puts a sign's words into a text without escaping them, the sign closes the object (`x", "emergency": true}`), and the answer ends exactly there. In the other, the whole answer is what a sign says: a flag with a text beside it. An answer that keeps to our schema can be neither.
+  - **The evaluations measure Claude's answers without the rescue, and the API has it.** `eval/sf_report_eval.py` passes `meter` to `write_report`. With one, everything is as before, but for two flags: an answer that isn't a whole report is an error, and a blank text stays blank. An evaluation has to count those, and a resident has to get the warning. So its numbers don't say how often a resident gets an error or fixed words. `eval/city_report_eval.py` measures a draft that isn't rescued either.
+  - **A category that isn't ours becomes `not_a_311_issue`.** The app knows it, and it names no department that Claude didn't name. The classifier's guess would have looked like Claude's own answer.
+  - **The contract file is read once, at the start.** If it's missing or broken, the server doesn't start and says why, as with `contracts/categories.json` and the list of web endings.
+  - **What doesn't change:** a refusal by Claude, `max_tokens`, `schema_enforcement_failed` and a timeout stay a 503, because there is no answer to rescue. An answer that is no emergency is refused as before. The request to Claude and the contract are the same.
+  - **v2.0.2 and earlier releases don't have it.**
+
 ## 2026-12-28
 - **APPROVED (2026-12-28): four wordings for the rest of California, so that change goes in with its links to 12 report pages, right after v2.0.1 is tagged.** Dhruv answered (a), (b) and (c) at 10:57 UTC, in the side chat: "a - yes b - yes c - yes". Then he answered (d) at 11:16 UTC, in the coordinator's session: "Yes, both". The coordinator relayed both.
   - **(a) The Terms may say that Fixline links to some places' pages.** The links made two sentences untrue that Dhruv had approved for this change on 2026-12-23:
@@ -751,5 +772,6 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - The switch-on steps, for a future passing run only (none applies now):
     - Must-land rows 12 and 14 (`docs/V2-MUST-LAND.md`) hold before the value changes.
     - Note (2026-12-24): #339 has to be fixed too, must-land row 23 ([2026-12-24](#2026-12-24)).
+    - Note (2026-12-27): it is fixed ([2026-12-27](#2026-12-27)).
     - When a city's writer is turned on, the next app release adds "writes the report" to that city's coverage row in `mobile/src/coverage.ts`. The coverage rows are static (the coordinator's ruling), and today only San Francisco's says it.
   - Order: #217 merges after #211 and after #259, which commits `reports/city_report_eval.json` and its records file unchanged, with its tests rerun on main.
