@@ -145,6 +145,8 @@ test('no announcement text uses an em dash or the old product name', () => {
     plusOneRetryLabel: ['The map is busy.'],
     optionLabel: [{ label: 'A', source: 'B', confidence: 'C' }],
     duplicateRowLabel: [1, false, 75, 'Nearest 40 m'],
+    lastYearText: [2026],
+    missingRecordsText: [2027],
     pipelineStepLabel: [{ label: 'Photo prepared', state: 'done', ms: 1200 }],
     noteLimitText: [500],
     noteFullText: [500],
@@ -391,7 +393,7 @@ test('the duplicate row is named with the count it shows, singular for one', () 
 
 test('source guard: the duplicate row is named by duplicateRowLabel', () => {
   const code = readFileSync(join(SRC, 'components', 'ResultParts.tsx'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(code, /<View ref=\{rowRef\} style=\{styles\.dupRow\} accessible accessibilityLabel=\{duplicateRowLabel\(count, capped, radius, detail\)\}>/);
+  assert.match(code, /<View ref=\{rowRef\} style=\{styles\.dupRow\} accessible accessibilityLabel=\{duplicateRowLabel\(count, capped, radius, detail, note\)\}>/);
 });
 
 test('a pipeline step is named with its state, then its note or its final time', () => {
@@ -439,7 +441,7 @@ test('source guard: the duplicate check announces its result where it arrives, n
   const effect = code.slice(start, code.indexOf('}, [selected, contextAttempt]);', start));
   assert.match(
     effect,
-    /setContextState\('ready'\); settle\( checkNews\( \{ state: 'ready', count: result\.nearby_open\.length, capped: result\.nearby_open\.length >= NEARBY_MAX \}, NEARBY_RADIUS_M, retry, unavailable\(false\), \), \);/,
+    /setContextState\('ready'\); settle\( checkNews\( \{ state: 'ready', count: result\.nearby_open\.length, capped: result\.nearby_open\.length >= NEARBY_MAX, note: lastYearLine\(result\) \}, NEARBY_RADIUS_M, retry, unavailable\(false\), \), \);/,
     'a ready check must announce its count right after the state changes',
   );
   const errors = effect.split("setContextState('error');").length - 1;
@@ -450,10 +452,10 @@ test('source guard: the duplicate check announces its result where it arrives, n
     'each failure must be announced right after the state changes, and say whether the tick box is there',
   );
   assert.ok(effect.includes('const known = fits ? answerFor(result) : null; setContext(known); const unavailable = (failed: boolean) => (offersReport(known, location) ? null : noReportText(known, location, failed));'), 'what is said and what is shown come from the same answer');
-  assert.ok(code.includes("const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error', selected);"), 'and from the same words');
+  assert.ok(code.includes("const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error' && !missing, selected);"), 'and from the same words');
   assert.equal(code.split('checkFails(').length - 1, 2, 'unticking the box must not announce the failure again');
   const service = readFileSync(join(SRC, 'cityService.ts'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(service, /return checkNews\(\{ state: 'error' \}, radius, retry, offersReport\(city, location\) \? null : noReportText\(city, location, true\)\);/, 'and the failure says whether the tick box is there');
+  assert.match(service, /const incomplete = !!city && missingYear\(city\) !== null; return checkNews\(\{ state: 'error', incomplete \}, radius, retry, offersReport\(city, location\) \? null : noReportText\(city, location, !incomplete\)\);/, 'and the failure says whether the tick box is there');
   assert.equal(code.split("checkNews( { state: 'ready'").length - 1, 1, 'announce the count once, when the check arrives');
   assert.doesNotMatch(code, /duplicateCheck(Start|Failed)?Text\(/, 'the duplicate check speaks only through checkNews');
 });

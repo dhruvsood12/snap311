@@ -99,7 +99,7 @@ function cityBody(id, { on, found = 1, checked = true, label = LABEL } = {}) {
     nearby_open: checked ? NEARBY.slice(0, found) : [],
     nearby_checked: checked,
     fix_time: null,
-    data_as_of: '2026-12-23T00:00:00',
+    data_as_of: new Date().toISOString().slice(0, 19),
     jurisdiction: { id, kind: 'adapter_city', name: NAMES[id], county: NAMES[id], near_boundary: false },
     request_type: entry ? { name: entry.request_type[0], department: entry.department[0] ?? null, authority_group: 'streets', live_check: entry.live_check } : null,
     filing: { name: data.channels.web.name, url: data.channels.web.url, phone: line?.number ?? null, ...(line ? { phone_label: line.label } : {}), app: null, verified_on: data.last_verified },

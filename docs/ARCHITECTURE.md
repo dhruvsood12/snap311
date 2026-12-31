@@ -120,7 +120,7 @@ This part is built but not in use, because reports are off outside San Francisco
 ### Each city's data has its own adapter
 No alternative is on record.
 - **What differs:** the sources ([table](#three-cities-three-sources)). Los Angeles's location column is empty, for example, so its adapter searches by two other columns ([decision](DECISIONS.md#2026-12-17)). San Francisco and Los Angeles also have their own request slots, so that a slow or flooded city never holds up the other ([tests](../serve/tests/test_context_lanes.py)).
-- **Cost:** a new city needs an adapter, a pack and a measured check of each category. Los Angeles also needs a new dataset every year, and on December 23, 2026 the 2027 one wasn't out ([#240](https://github.com/dhruvsood12/snap311/issues/240)).
+- **Cost:** a new city needs an adapter, a pack and a measured check of each category. Los Angeles also needs a new dataset every year, and on December 23, 2026 the 2027 one wasn't out ([#240](https://github.com/dhruvsood12/snap311/issues/240)). Until Fixline has it, the check reads last year's records through January 30, asks nothing from January 31, and never says that nothing is open ([decision](DECISIONS.md#2026-12-27)). v2.0.2 and earlier don't have this.
 
 ### The map never has the exact location
 - **Instead of:** storing the exact point and address, as v1.0 did, or keeping a finer point in private to group reports.

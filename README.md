@@ -58,7 +58,7 @@ flowchart LR
 | | Open reports nearby | Written report | You file with |
 |---|---|---|---|
 | **San Francisco** | all 17 kinds | in one of six languages | SF311 |
-| **Los Angeles** | 10 of 17 ([off from January 1](#limits)) | off | MyLA311 |
+| **Los Angeles** | 10 of 17 ([less from January 1](#limits)) | off | MyLA311 |
 | **San Diego** | 13 of 17 | off | Get It Done |
 | **Rest of California** | not checked | off | the city or county Fixline names |
 
@@ -135,7 +135,7 @@ Location never changes the model's answer. The server keeps a photo only while i
 - **The model is still the first version.** Its weakest category, damaged curbs and curb ramps, has an F1 score of 0.52. The confidence bar aimed for a lower bound of 90% right and got 88.5%, and [it wasn't moved afterward](docs/DECISIONS.md#2026-12-02).
 - **Fixline can miss a danger.** Only San Francisco has an automatic 911 warning, and only after you tap *Write my report*. Even that one can be missed, above all if the app is closed or in the background when Claude answers ([known limitations](docs/STATUS.md#known-limitations)). A second one can be lost if it arrives just as the first is being closed ([#379](https://github.com/dhruvsood12/snap311/issues/379)). Fixline isn't an emergency service.
 - **A tap can be lost while another finger rests on the screen,** *Call 911* included. Lift all your fingers and tap again ([#361](https://github.com/dhruvsood12/snap311/issues/361)). On an iPhone, the tap can also count later: if what was under the resting finger has gone from the page, your next tap somewhere else can start the call ([#393](https://github.com/dhruvsood12/snap311/issues/393)). No phone has shown this yet.
-- **The Los Angeles check stops on January 1, 2027.** The city puts each year's cases in a new dataset. The check stays off until the 2027 one is out and Fixline can read it ([#240](https://github.com/dhruvsood12/snap311/issues/240)). Until then, the app says it couldn't check.
+- **From January 1, 2027, Los Angeles is checked less.** The city starts a new dataset each year. Until Fixline can read the 2027 one, it looks in the 2026 records only, through January 30, and says that the check is incomplete ([#240](https://github.com/dhruvsood12/snap311/issues/240)). In v2.0.2 and earlier, the check is off from January 1.
 - **A scam on a sign can still get through** if the filter doesn't recognize it, and the filter sometimes cuts a harmless number ([what gets through](SECURITY.md#not-protected-yet)).
 - **It doesn't meet WCAG 2.1 AA yet.** The open gaps are [listed](docs/STATUS.md#known-accessibility-gaps).
 - **It runs from source.** There's no hosted service and no app store build.

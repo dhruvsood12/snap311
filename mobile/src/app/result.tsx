@@ -37,6 +37,7 @@ import {
   classifyFailedText,
   emergencyText,
   findingPlaceText,
+  missingRecordsText,
   nearBoundaryText,
   offMapText,
   placeLostBody,
@@ -71,7 +72,7 @@ import {
   stamp,
   useElapsed,
 } from '../components/ResultParts';
-import { clock } from '../elapsed';
+import { clock, monthDay } from '../elapsed';
 import {
   Card,
   DestructiveButton,
@@ -102,6 +103,8 @@ import {
   elsewhereNews,
   elsewhereOf,
   isSanFrancisco,
+  lastYearLine,
+  missingYear,
   noCheckLine,
   noLiveCheck,
   noReportText,
@@ -678,7 +681,7 @@ function Result({ input }: { input: IdentifyRequest }) {
             setContextState('ready');
             settle(
               checkNews(
-                { state: 'ready', count: result.nearby_open.length, capped: result.nearby_open.length >= NEARBY_MAX },
+                { state: 'ready', count: result.nearby_open.length, capped: result.nearby_open.length >= NEARBY_MAX, note: lastYearLine(result) },
                 NEARBY_RADIUS_M,
                 retry,
                 unavailable(false),
@@ -1137,6 +1140,8 @@ function Result({ input }: { input: IdentifyRequest }) {
   const nearest = closest(nearby);
   const newest = nearby[0];
   const hasDuplicate = nearby.length > 0;
+  const lastYear = context ? lastYearLine(context) : null;
+  const missing = context ? missingYear(context) : null;
   const contextSettled = !location || contextState === 'ready' || contextState === 'none' || contextState === 'skipped';
   const canWrite = contextSettled && (!hasDuplicate || duplicate !== null);
   const canReport = offersReport(context, location);
@@ -1154,7 +1159,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const mapped = !!report && onMap(report.category);
   const fileHint = plan ? fileHintText(plan) : sf ? SF_FILE_HINT : NO_REPORT_HINT;
   const failedHint = plan ? reportFailedHintText(plan) : sf ? SF_FAILED_HINT : '';
-  const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error', selected);
+  const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error' && !missing, selected);
   const copyLabel = !placed || plan?.outside ? COPY_DETAILS_NO_PLACE : elsewhere === 'county' ? COPY_DETAILS_COUNTY : COPY_DETAILS;
   const details = detailsText(
     {
@@ -1287,9 +1292,10 @@ function Result({ input }: { input: IdentifyRequest }) {
               radius={NEARBY_RADIUS_M}
               detail={
                 nearest && newest
-                  ? `${nearby.length >= NEARBY_MAX ? `Closest of the ${NEARBY_MAX} newest` : 'Nearest'} ${Math.round(nearest.distance_m)} m, newest filed ${days(newest.days_open)} ago, last 30 days`
+                  ? `${nearby.length >= NEARBY_MAX ? `Closest of the ${NEARBY_MAX} newest` : 'Nearest'} ${Math.round(nearest.distance_m)} m, newest filed ${lastYear ? monthDay(newest.requested_at) : `${days(newest.days_open)} ago, last 30 days`}`
                   : 'Same kind, last 30 days'
               }
+              note={lastYear}
             />
           ) : null}
           {contextState === 'none' ? (
@@ -1349,9 +1355,14 @@ function Result({ input }: { input: IdentifyRequest }) {
         <View style={styles.section}>
           <FaultCard
             compact
-            kicker="Duplicate check failed"
-            body={`Couldn't check for open reports nearby${contextError ? ` (${contextError})` : ''}. Neighbors may already have reported this.`}
-            action={{ label: 'Retry check', onPress: retryCheck }}
+            kicker={missing ? 'Duplicate check incomplete' : 'Duplicate check failed'}
+            body={
+              missing
+                ? missingRecordsText(missing)
+                : `Couldn't check for open reports nearby${contextError ? ` (${contextError})` : ''}. Neighbors may already have reported this.`
+            }
+            bodyRef={missing ? noCheckMessage : undefined}
+            action={missing ? undefined : { label: 'Retry check', onPress: retryCheck }}
             actionRef={retryLink}
           >
             {canReport ? (
