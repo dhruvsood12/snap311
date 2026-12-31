@@ -821,6 +821,11 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **Also accepted:** an old press can still go out, as in v2.0.2, if a finger lands on something that a finger of the old touch was on and the app doesn't hear that landing by itself. That takes two fingers that land in the same instant or, on an iPhone, a page that changes under the new finger just as it lands.
   - **Evidence:** `mobile/scripts/latepress.test.mjs` has 240 tests, on a simple page and on the app's own pages for all three 911 buttons. Nothing there can call. No phone has shown the fault or the repair, and nobody should try either. On December 30, 2026, a harmless button that uses the same code was pressed on the iPhone Simulator and the Android emulator, in a test copy that can't call anyone: one finger, 41 presses, and each counted exactly once.
 
+## 2026-12-31
+- **DECIDED (2026-12-31): the repository may go public while the late 911 tap (#393) is still in the released version.** Dhruv's yes of December 30 was for a tap that gets lost (#361). This one is different: a call can start when nobody expects it any more, *Call 911* on the red card included. Dhruv had been told that, and that the repair was ready. They typed at 13:01 UTC, in the coordinator's session: "ill make it public". They added: "but before going public I need a final progress check in percentage".
+  - **What to do in v2.0.2 and earlier:** if a call has started, stay on the line and say it was a mistake. `docs/STATUS.md`, Known limitations, has the details.
+  - **The repair** is the one of December 30 ([above](#2026-12-30)). No release has it yet.
+
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the open Dependabot alert on `plist` in Expo's build tooling (#292; the first scan's 11 are all fixed, `docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
