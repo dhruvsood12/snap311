@@ -5,6 +5,7 @@ import {
   AccessibilityState,
   BackHandler,
   ActivityIndicator,
+  type GestureResponderEvent,
   type HostInstance,
   Platform,
   Pressable,
@@ -158,6 +159,7 @@ export function PrimaryButton({
 export function DestructiveButton({
   label,
   onPress,
+  onTouchStart,
   disabled,
   height = control.primary,
   icon,
@@ -167,6 +169,7 @@ export function DestructiveButton({
 }: {
   label: string;
   onPress: () => void;
+  onTouchStart?: (event: GestureResponderEvent) => void;
   disabled?: boolean;
   height?: number;
   icon?: IconName;
@@ -180,6 +183,7 @@ export function DestructiveButton({
   return (
     <Pressable
       onPress={onPress}
+      onTouchStart={onTouchStart}
       ref={ref}
       disabled={disabled}
       accessibilityRole="button"
@@ -316,6 +320,7 @@ export function toggleAction(expanded: boolean | undefined, platform: string) {
 export function TextLink({
   label,
   onPress,
+  onTouchStart,
   style,
   accessibilityLabel,
   accessibilityHint,
@@ -326,6 +331,7 @@ export function TextLink({
 }: {
   label: string;
   onPress: () => void;
+  onTouchStart?: (event: GestureResponderEvent) => void;
   style?: StyleProp<TextStyle>;
   accessibilityLabel?: string;
   accessibilityHint?: string;
@@ -341,6 +347,7 @@ export function TextLink({
     <Pressable
       ref={linkRef}
       onPress={onPress}
+      onTouchStart={onTouchStart}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}

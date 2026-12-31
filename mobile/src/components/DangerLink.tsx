@@ -1,4 +1,5 @@
 import { Linking } from 'react-native';
+import { noLatePress } from '../latePress';
 import { TextLink } from './ui';
 
 export function DangerLink({ minHeight }: { minHeight?: number }) {
@@ -6,7 +7,7 @@ export function DangerLink({ minHeight }: { minHeight?: number }) {
     <TextLink
       label="In danger? Call 911"
       accessibilityRole="link"
-      onPress={() => Linking.openURL('tel:911').catch(() => {})}
+      {...noLatePress(() => Linking.openURL('tel:911').catch(() => {}))}
       minHeight={minHeight}
     />
   );
