@@ -812,6 +812,7 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 were open.
       - ***Call 911* on the red card:** *Write my report* and the line "Claude is writing it in …" go away as the card comes. A finger that still rests there is enough. If the category was changed while Claude was writing, "Checking open city reports…" can go away too while the card is up.
       - **The link at the end of a result:** the same button and line go away when the report comes, and "Checking open city reports…" when the city answers.
       - **The link on Report:** "Finding the location…", and "Looking up …" after an address was sent with the keyboard's search key.
+    - **After v2.0.2** the link stands in the bar above Result (#380), and the page under it is swapped when the photo has been identified. So it can happen there too, until the repair is in.
     - **Not seen on a phone.** It's read from the app's code and from React Native 0.88.1. The order where the page changes after the tap was also tried with simulated fingers. The red card's, where it changes before, wasn't yet. Nobody should try it with a 911 button.
     - **The repair** belongs to #361. It isn't built yet.
 - **With one of the three largest text sizes and the phone sideways, a late 911 alert on an iPhone can hide its *Close* button.** Turn the phone upright. *Close* is right under *Call 911*. If only part of it shows, close the app and open it again. What you were typing is then gone (#362).
