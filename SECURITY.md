@@ -5,7 +5,7 @@ Fixline is a solo project. It runs from source: there is no app store build and 
 ## Report a problem
 Please don't open a public issue with the details of a security problem.
 
-The route for private reports is GitHub's private vulnerability reporting: open this repository's **Security** tab and choose **Report a vulnerability**. If you don't see that button, private reporting isn't switched on yet. In that case, open an [issue](https://github.com/dhruvsood12/snap311/issues) that says only that you have a security problem to report, with no details, and wait for a private place to send them.
+The route for private reports is GitHub's private vulnerability reporting: open this repository's **Security** tab and choose **Report a vulnerability**. If you don't see that button, open an [issue](https://github.com/dhruvsood12/snap311/issues) that says only that you have a security problem to report, with no details, and wait for a private place to send them.
 
 Say what you found, where it is in the code, and how to reproduce it against a copy you run yourself. There is no promised response time.
 
