@@ -58,11 +58,12 @@ def test_san_francisco_filing_is_unchanged(label):
 
 
 def test_generic_places_keep_their_filing_and_get_no_label():
-    fontana = next(p for p in pack("ca_generic")["places"] if p["name"] == "Fontana")
-    j = SimpleNamespace(id="ca_generic", kind="ca_city", name="Fontana", county="San Bernardino", county_fips=None)
+    pasadena = next(p for p in pack("ca_generic")["places"] if p["name"] == "Pasadena")
+    j = SimpleNamespace(id="ca_generic", kind="ca_city", name="Pasadena", county="Los Angeles", county_fips=None)
     out = packs.filing(j, "graffiti")
-    assert out == {"name": "Fontana", "url": fontana["web"], "phone": fontana["phone"], "app": fontana["app"],
-                   "verified_on": fontana["verified_on"]}
+    assert pasadena["phone"] and pasadena["phone_line"]
+    assert out == {"name": "Pasadena", "url": pasadena["web"], "phone": pasadena["phone"], "app": pasadena["app"],
+                   "verified_on": pasadena["verified_on"]}
 
 
 def test_a_generic_filing_carries_takes_exactly_when_the_pack_has_them():
