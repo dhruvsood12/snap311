@@ -750,22 +750,23 @@ test('render: a demo card says demo reports at the top and that Fixline made the
     return { html, shown: shownText(html), labels: labels(html) };
   };
   try {
-    for (const [count, top, spoken, line] of [
-      [3, '3 demo reports within 160 m', '3 demo reports within 160 meters, first 3 days ago', texts.demoCardText(true)],
-      [1, '1 demo report', '1 demo report, today', texts.demoCardText(false)],
-      [null, 'demo reports', 'demo reports, today', texts.demoCardText(true)],
+    for (const [count, top, spoken, when, line] of [
+      [3, '3 demo reports within 160 m', '3 demo reports within 160 meters', ', first 3 days ago', texts.demoCardText(true)],
+      [1, '1 demo report', '1 demo report', ', today', texts.demoCardText(false)],
+      [null, 'demo reports', 'demo reports', ', today', texts.demoCardText(true)],
     ]) {
       const where = JSON.stringify(count);
       const demo = await card({ ...pothole, count, latest: { ...pothole.latest, demo: true } });
       assert.ok(demo.shown.startsWith(`${top} `), `${where}: ${demo.shown}`);
       assert.ok(demo.labels.includes(spoken), `${where}: ${demo.labels.join(' | ')}`);
+      assert.doesNotMatch([demo.shown, ...demo.labels].join(' | '), /today|yesterday|\bago\b/i, `${where}: a demo report stays for good, so its card has no age (#343)`);
       assert.ok(demo.shown.includes(`Streets and sidewalks ${line} `), `${where}: the line comes right after the title and the kind of work: ${demo.shown}`);
       assert.doesNotMatch(demo.shown, /Same issue\? \+1|\+1 this report|\+1 added|Retry \+1|Saving|Report it too|sf311|To tell the city|counts on this map only|\bfile\b/i, `${where}: ${demo.shown}`);
       assert.ok(!demo.labels.some((label) => /Plus one|\+1|Report it too/.test(label)), `${where}: ${demo.labels.join(' | ')}`);
       assert.doesNotMatch(demo.html, /https?:/, `${where}: no link`);
       const real = await card({ ...pothole, count });
       assert.doesNotMatch(real.shown, /demo|made (?:it|them) up/i, `${where}: ${real.shown}`);
-      assert.ok(real.labels.includes(spoken.replace('demo reports, ', '').replace(' demo ', ' ')), `${where}: ${real.labels.join(' | ')}`);
+      assert.ok(real.labels.includes(`${spoken}${when}`.replace('demo reports, ', '').replace(' demo ', ' ')), `${where}: ${real.labels.join(' | ')}`);
       assert.ok(real.shown.includes('Report it too'), where);
       assert.ok(real.shown.includes('+1 added once on this map'), `${where}: ${real.shown}`);
       assert.ok(real.shown.endsWith('+1 counts on this map only. To tell the city, file on sf311.org.'), `${where}: ${real.shown}`);

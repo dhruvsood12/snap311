@@ -43,7 +43,9 @@ export default defineSchema({
     ...legacyFields,
     place: v.optional(v.union(v.string(), v.null())),
     confirmations: v.optional(v.number()),
-  }).index('by_jurisdiction', ['jurisdiction']),
+  })
+    .index('by_jurisdiction', ['jurisdiction'])
+    .index('by_model_version', ['model_version']),
   writeLimits: defineTable({ name: v.string(), windowStart: v.number(), count: v.number() }).index('by_name', ['name']),
   writeRequests: defineTable({
     request_id: v.string(),

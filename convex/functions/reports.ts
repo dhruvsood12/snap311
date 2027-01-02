@@ -51,7 +51,7 @@ function retentionEnabled() {
 }
 
 function hidden(doc: Doc<'reports'>) {
-  return !MAPPED.has(doc.category) || doc._creationTime < retentionCutoff();
+  return !MAPPED.has(doc.category) || (doc._creationTime < retentionCutoff() && doc.model_version !== SEED_MODEL_VERSION);
 }
 
 export function groupOf(category: string): AuthorityGroup | null {
@@ -221,6 +221,27 @@ function newestMapped(ctx: QueryCtx, jurisdiction: string | undefined) {
   return ordered.filter((q) => q.or(...[...MAPPED].map((category) => q.eq(q.field('category'), category))));
 }
 
+function demosPastRetention(ctx: QueryCtx, jurisdiction: string | undefined) {
+  return ctx.db
+    .query('reports')
+    .withIndex('by_model_version', (q) => q.eq('model_version', SEED_MODEL_VERSION).lt('_creationTime', retentionCutoff()))
+    .order('desc')
+    .filter((q) =>
+      q.and(
+        jurisdiction === undefined || q.eq(q.field('jurisdiction'), jurisdiction),
+        q.or(...[...MAPPED].map((category) => q.eq(q.field('category'), category))),
+      ),
+    );
+}
+
+async function newestShown(ctx: QueryCtx, jurisdiction: string | undefined, limit: number) {
+  const recent = await newestMapped(ctx, jurisdiction).take(limit);
+  if (recent.length >= limit) {
+    return recent;
+  }
+  return [...recent, ...(await demosPastRetention(ctx, jurisdiction).take(limit - recent.length))];
+}
+
 export const listRecent = query({
   args: { limit: v.optional(v.number()), jurisdiction: v.optional(v.string()) },
   handler: async (ctx, { limit, jurisdiction }): Promise<PublicReport[]> => {
@@ -228,7 +249,7 @@ export const listRecent = query({
       return [];
     }
     const n = Math.max(1, Math.min(limit ?? 200, MAX_LIST));
-    const recent = await newestMapped(ctx, jurisdiction).take(n);
+    const recent = await newestShown(ctx, jurisdiction, n);
     return recent.map(publicReport);
   },
 });
@@ -250,7 +271,7 @@ export const clusters = query({
     if (unknownFilter(jurisdiction)) {
       return [];
     }
-    const recent = await newestMapped(ctx, jurisdiction).take(MAX_LIST);
+    const recent = await newestShown(ctx, jurisdiction, MAX_LIST);
     const result: Cluster[] = [];
     for (const doc of recent) {
       const report = publicReport(doc);
@@ -291,6 +312,7 @@ export const expireOld = internalMutation({
     const old = await ctx.db
       .query('reports')
       .withIndex('by_creation_time', (q) => q.lt('_creationTime', cutoff))
+      .filter((q) => q.neq(q.field('model_version'), SEED_MODEL_VERSION))
       .take(EXPIRE_BATCH);
     for (const doc of old) {
       await ctx.db.delete(doc._id);
@@ -309,6 +331,7 @@ export const countExpired = internalQuery({
     const old = await ctx.db
       .query('reports')
       .withIndex('by_creation_time', (q) => q.lt('_creationTime', cutoff))
+      .filter((q) => q.neq(q.field('model_version'), SEED_MODEL_VERSION))
       .collect();
     return { expired: old.length, cutoff, enabled: retentionEnabled() };
   },

@@ -109,7 +109,7 @@ export function placeOrGroup(report: MapReport) {
   return [placeInSF(report) || placeNear(report) ? null : text(report.place), group === placeName(report) ? null : group].filter(Boolean).join(', ');
 }
 
-type Dated = Pick<ListedCluster, 'first_reported_at' | 'last_reported_at' | 'first_day' | 'last_day' | 'shape'>;
+type Dated = Pick<ListedCluster, 'first_reported_at' | 'last_reported_at' | 'first_day' | 'last_day' | 'shape'> & { latest?: Pick<MapReport, 'demo'> };
 
 export type ClusterShape = 'v1' | 'public';
 
@@ -263,7 +263,7 @@ function dayOf(day: unknown, at: unknown) {
 
 export function placeWhen(cluster: Dated, now = Date.now()): PlaceWhen | null {
   const lastDay = dayOf(cluster.last_day, cluster.last_reported_at);
-  if (!lastDay) {
+  if (!lastDay || placeDemo(cluster.latest)) {
     return null;
   }
   const firstDay = dayOf(cluster.first_day, cluster.first_reported_at) ?? lastDay;
@@ -274,7 +274,7 @@ export function placeWhen(cluster: Dated, now = Date.now()): PlaceWhen | null {
   return first && last && firstSpoken && lastSpoken ? { first, last, firstSpoken, lastSpoken } : null;
 }
 
-export function placeCount(cluster: Dated & { count: unknown; latest?: Pick<MapReport, 'demo'> }, now = Date.now()) {
+export function placeCount(cluster: Dated & { count: unknown }, now = Date.now()) {
   const when = placeWhen(cluster, now);
   const radius = placeRadius(cluster);
   const reports = reportCount(cluster.count);
