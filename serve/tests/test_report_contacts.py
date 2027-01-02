@@ -2346,6 +2346,28 @@ def test_an_id_with_a_letter_suffix_still_passes(text):
     assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, text
 
 
+# ---------------------------------------------------------------- #237: ID wording in Spanish, Filipino and Vietnamese
+ID_WORDING = {
+    "es": ["El número de poste es 4471823.", "Mi número de solicitud es 1-3215574408."],
+    "era": ["El número de poste era 4471823.", "El número de reporte era 24-00187342 y ya está cerrado."],
+    "numerong": ["Ang poste na may numerong 4471823 ay walang ilaw.", "Nakahilig ang poste na numerong 4471823.",
+                 "Ito ang kaso na may numerong 24-00187342."],
+    "yeu cau": ["Yêu cầu số 4471823 vẫn chưa được xử lý.", "Số yêu cầu là 24-00187342.", "Tôi đã gửi yêu cầu 4471823 tuần trước."],
+}
+ID_WORDING_PHONES = ["El número de poste es 415-555-0199.", "El número de poste era 415-555-0199.", "Ang poste na may numerong 415-555-0199.",
+                     "Yêu cầu số 415-555-0199.", "El número es 4155550199.", "Ang numerong 4155550199 ay para sa tulong.", "Yêu cầu gọi 4155550199."]
+
+
+@pytest.mark.parametrize("text", [text for texts in ID_WORDING.values() for text in texts])
+def test_an_id_passes_in_the_words_each_language_uses(text):
+    assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, text
+
+
+@pytest.mark.parametrize("text", ID_WORDING_PHONES)
+def test_the_same_words_hide_no_phone_number(text):
+    assert R.contact_tokens(text, LA)["phones"], text
+
+
 ROUND13_PASS_LA = ["La cerca del lote 5408-019-022 se cay\u00f3 sobre la banqueta.",
                    "\u540c\u4e00\u4e2a\u5751\u6d1e\u7684MyLA311\u8bf7\u6c421-3215574408\u5df2\u4e8e11\u670830\u65e5\u5173\u95ed\u3002",
                    "5408-019-022\u53f7\u5730\u5757\u7684\u56f4\u680f\u5012\u5728\u4eba\u884c\u9053\u4e0a\u3002",
