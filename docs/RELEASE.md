@@ -416,6 +416,7 @@ v2.0.3 is v2.0.2 with everything that merged after it, up to January 2, 2027 (`g
 - **`/classify` answers 400 to a location that isn't on the map** (#370).
 - **San Diego's file in `serve/cache/` gets smaller at the first start** (#386). Only the eight columns Fixline uses stay. A whole copy from an earlier version is cut down or removed.
 - **A report title over 80 characters ends with "…"** (#349).
+- **Six scripts that ask public sites send nothing without `--run`** (#299), and `scripts/check_all.sh` fails when an installed Python package differs from `serve/constraints.txt` (#281, in part).
 - **The pack for the rest of California is 1.2.0** (#313): ten phone numbers without a source are gone. No answer carried them.
 
 **Packages** (#331): 51 security alerts are fixed, all in packages that other packages bring along. None was in the app on a phone.
