@@ -76,7 +76,7 @@ BOX_M_PER_DEG = 111_000.0
 SD_REACH = math.ceil(RADII_M[-1] / sd.CELL_M) + 1
 SF_NAME = "analysis_neighborhood"
 LA_NAME = "locator_sr_neigborhood_council_1"
-SD_NAME = "comm_plan_name"
+SD_NAME = sd.AREA_COLUMN
 
 NAME_MAX = 60
 AREA_NAME_LETTERS = r"A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF"

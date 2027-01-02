@@ -10,7 +10,8 @@ class CityAdapter(Protocol):
     """context() returns the v1 /context body fields for this city (the keys serve.citydata.get_context returns).
     Parts the city does not support are null, with nearby_checked False. It never raises: on any failure it
     returns unchecked(label). warm() fills the adapter's caches at startup and may use the network. When it goes on in a
-    thread of its own, it returns that thread, which looks at serve.warmup.stop between two calls to the city.
+    thread of its own, it returns that thread, which looks at serve.warmup.stop between two calls to the city. An
+    adapter may also have a tidy(), which never uses the network: serve/app.py calls it at a start that doesn't warm it.
 
     An adapter whose context() never uses the network sets offline = True, and serve/app.py answers it on the request
     thread. Every other adapter runs in its own slots there (serve.app.CITY_SLOTS), apart from the other cities, and

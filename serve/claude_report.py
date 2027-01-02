@@ -1811,6 +1811,15 @@ ONE_NUMBER_RE = re.compile(r"\+?\d{7,15}|\+1" + GAP + r"\d{10}|(?![39]11)[2-9]\d
                            r"|(?:\+1" + GAP + r"?|1[-\u2010\u2011])?(?:(?!(?:[39]11|[01]\d{2})[ .\u00a0])\d{3}" + GAP + r"\d{3}" + GAP + r"\d{4}"
                            r"|\(\d{3}\)" + GAP + r"?\d{3}" + GAP + r"?\d{4})")
 ABBREVIATED = frozenset(a.casefold() for listed in ABBREVIATIONS.values() for a in listed)
+TITLE_ABBREVIATIONS = sorted({*ABBREVIATED, "pkwy.", "ter.", "cir.", "sq.", "bldg.", "fl.", "nos.", "co.", "inc.", "sta.", "sto.", "dra.",
+                              "n\u00fam.", "aprox."}, key=len, reverse=True)
+NO_SENTENCE_END_RE = re.compile(r"(?<![^\W_])(?:(?:[^\W\d_]\.)+|" + "|".join(map(re.escape, TITLE_ABBREVIATIONS)) + r")(?=\s)", re.IGNORECASE)
+NUMBERED_STREET_RE = re.compile(r"\d(?:st|nd|rd|th)\s(?:St|Ave|Blvd|Rd|Dr|Ln|Ct|Pl)\.(?=\s)")
+SENTENCE_END_RE = re.compile("(?:[.!?]+[\"'\u201d\u2019\u00bb)\\]]*(?=\\s)|[\u3002\uff01\uff1f\uff61]+[\"'\u201d\u2019\u300d\u300f\uff09)]*)")
+TITLE_TRIMMED = " \t\n\r.,;:([{-\u2013\u2014\u00bf\u00a1\u00ab\u201c\u2018\uff0c\u3001\uff1b\uff1a\uff08\u300c\u300e\u2026"
+TITLE_PAIRS = ("()", "[]", "\uff08\uff09", "\u201c\u201d", "\u00ab\u00bb", "\u300c\u300d", "\u300e\u300f")
+ELLIPSIS = "\u2026"
+ZWJ = "\u200d"
 
 
 def _sf_words(language: Any) -> dict[str, str]:
@@ -2054,6 +2063,52 @@ def _cut(text: str, note: str, *gate: Any) -> tuple[str | None, bool]:
     return None, True
 
 
+def _sentence_ends(text: str) -> list[int]:
+    """Where a whole sentence of text surely ends, in the app's six languages. Not after an abbreviation or one letter
+    ("St. Mary's", "J. Serra"), before a word in small letters, before the first word ("1. Lamp"), or inside a quotation or
+    brackets. "5th St." ends one when the next word is written like the first of a sentence (_sentence_word)."""
+    unsure = {m.end() for m in NO_SENTENCE_END_RE.finditer(text)}
+    for m in NUMBERED_STREET_RE.finditer(text):
+        word = ENDING_RE.match(text, m.end() + 1)
+        if word is not None and _sentence_word(text, word.start(), word.end()):
+            unsure.discard(m.end())
+    return [end for end in (m.end() for m in SENTENCE_END_RE.finditer(text))
+            if end not in unsure and not text[end:].lstrip()[:1].islower() and any(c.isalpha() for c in text[:end])
+            and text.count('"', 0, end) % 2 == 0 and all(text.count(a, 0, end) <= text.count(b, 0, end) for a, b in TITLE_PAIRS)]
+
+
+def _joined(text: str, at: int) -> bool:
+    """Whether text[at] is drawn as one character with what stands before it: a mark, a skin tone, a part of an emoji."""
+    return unicodedata.category(text[at]) in ("Mn", "Mc", "Me", "Sk") or ZWJ in text[at - 1:at + 1]
+
+
+def _word_ends(text: str) -> list[int]:
+    """Where text can be cut without cutting a word: before a blank, and on both sides of a Chinese character."""
+    return [at for at in range(1, len(text)) if text[at].isspace()
+            or (CJK_RE.match(text[at - 1]) or CJK_RE.match(text[at])) and not _joined(text, at)]
+
+
+def short_title(title: str) -> str:
+    """title itself when it has at most TITLE_MAX characters, else its beginning, in at most TITLE_MAX. A cut in the middle
+    of a sentence could take a "never" along and still look whole (issue #349). So it ends after the last whole sentence that
+    fits (_sentence_ends), else after a word, and always with an ellipsis, which shows that something is missing: what
+    followed can be a whole warning. A word is cut only when no other word stands before the place. Never for an emergency:
+    _emergency puts the fixed words in place of a title that is too long, and an evaluation gets it whole (_body)."""
+    if len(title) <= TITLE_MAX:
+        return title
+    title = title.rstrip()
+    if len(title) <= TITLE_MAX:
+        return title
+    title = title[:2 * TITLE_MAX]
+    marked = [title[:end] + (" " if title[end].isspace() else "") + ELLIPSIS for end in _sentence_ends(title) if end < TITLE_MAX]
+    sentences = [text for text in marked if len(text) <= TITLE_MAX]
+    if sentences:
+        return sentences[-1]
+    words = [title[:at].rstrip(TITLE_TRIMMED) for at in _word_ends(title) if at < TITLE_MAX]
+    letters = [title[:TITLE_MAX - 1], *(title[:at] for at in range(1, TITLE_MAX) if not _joined(title, at))]
+    return (next(filter(None, reversed(words)), "") or letters[-1]) + ELLIPSIS
+
+
 def filter_sf_report(report: dict[str, Any], request: dict[str, Any],
                      context: dict[str, Any] | None = None) -> dict[str, Any]:
     """A San Francisco report without web addresses and phone numbers in its TEXT_FIELDS, as a new dict. report is the
@@ -2065,7 +2120,8 @@ def filter_sf_report(report: dict[str, Any], request: dict[str, Any],
       whole, with at most a missing space put in after a full stop, or it is SF_WORDS' fixed words (_emergency).
     - Any other report: a text field has three outcomes and no fourth. It is whole, with at most missing spaces put in; or
       each contact in it is cut by itself and SF_WORDS' note stands there; or, when anything in it is in doubt, SF_WORDS'
-      "gone" takes the place of all of it. So no word is lost from a text that stays. A field and its English copy are
+      "gone" takes the place of all of it. So no word is lost from a text that stays, except from a title over TITLE_MAX
+      (short_title). A field and its English copy are
       replaced together (SF_PAIRS), since the resident reads one and files the other. After any of this next_steps starts
       with a sentence that says so, right under the marks it explains. It stands there because the app shows next_steps
       and never copies it, so it isn't filed as part of the report.
@@ -2080,8 +2136,8 @@ def explained_sf_report(report: dict[str, Any], request: dict[str, Any],
     """(filter_sf_report's answer, why each text field that lost words did). In an emergency each of these fields has the
     fixed words: "contact" for a contact or what could be one, "unreadable" for one that is no string or holds what
     UTF-8 can't encode, "failed" when the filter raised, "long" for a title over TITLE_MAX. In any other report
-    "contact" is a contact cut by itself, and the field is replaced as a whole for "doubt", for "long", a title that the
-    note made longer than TITLE_MAX, and for "copy", when its copy in the other language was. For an evaluation: the
+    "contact" is a contact cut by itself, and the field is replaced as a whole for "doubt", for "long", a title that
+    is over TITLE_MAX with the note in it, or that looks like a contact once short_title has shortened it, and for "copy", when its copy in the other language was. For an evaluation: the
     resident, the API and the contract see the answer only."""
     if report["emergency"]:
         return _emergency(report, request, context)
@@ -2163,10 +2219,10 @@ def _cleaned(report: dict[str, Any], request: dict[str, Any],
         if cut:
             why[field] = "contact" if out[field] is not None else "doubt"
     if len(out["title"] or "") > TITLE_MAX:
-        if "title" in why:
-            out["title"], why["title"] = None, "long"
-        else:
-            out["title"] = str(report["title"])[:TITLE_MAX]
+        title = str(report["title"])
+        out["title"] = None if "title" in why else title if len(title) <= TITLE_MAX else _whole(short_title(out["title"]), *gate)
+        if out["title"] is None:
+            why["title"] = "long"
     for pair in SF_PAIRS:
         if any(out[field] is None for field in pair):
             for field in pair:
@@ -2473,7 +2529,7 @@ def _body(request: dict[str, Any], parsed, resp, agency: str) -> dict[str, Any]:
         "category": category,
         "agrees_with_classifier": category == top1,
         "agency": agency,
-        "title": parsed.title[:80],
+        "title": parsed.title if parsed.emergency else short_title(parsed.title),
         "description": parsed.description,
         "title_en": parsed.title_en,
         "description_en": parsed.description_en,
@@ -2504,8 +2560,6 @@ def _draft_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdict
         parsed, resp = _ask(owned, messages, timeout, meter, fallbacks, heard)
     fields = v2_fields(jurisdiction, _category(parsed))
     out = _body(request, parsed, resp, (fields["request_type"] or {}).get("department") or "")
-    if heard is not None and out["emergency"]:
-        out["title"] = parsed.title
     out.update(fields)
     return _checked(out)
 

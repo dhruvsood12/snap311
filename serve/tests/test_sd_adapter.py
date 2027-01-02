@@ -1,3 +1,4 @@
+import csv
 import http.client
 import io
 import json
@@ -78,13 +79,21 @@ def clock(monkeypatch):
     return c
 
 
+def kept(body):
+    """body as the cached copy has it: its rows with the columns that are used."""
+    rows = list(csv.reader(io.StringIO(body.decode())))
+    used = ("service_request_id", "service_name", "service_name_detail", "status", "date_requested", "lat", "lng")
+    at = [i for i, name in enumerate(rows[0]) if name in used]
+    return "".join(",".join(row[i] for i in at) + "\n" for row in rows).encode()
+
+
 def fake_download(calls=None, status=200, body=GOOD, etag='"abc"'):
     def _dl(url, dest, etag_in, last_modified):
         if calls is not None:
             calls.append((url, etag_in, last_modified))
         if status == 304:
             return None
-        Path(dest).write_bytes(body)
+        dest.write(body)
         return {"etag": etag, "last_modified": LAST_MODIFIED}
 
     return _dl
@@ -302,7 +311,7 @@ def test_context_rewarms_in_the_background_after_a_day(tmp_path, monkeypatch, cl
         ran_on.append((threading.current_thread(), etag))
         started.set()
         gate.wait(5)
-        Path(dest).write_bytes(NEWER)
+        dest.write(NEWER)
         return {"etag": '"e2"', "last_modified": LAST_MODIFIED}
 
     monkeypatch.setattr(sd, "_download", slow)
@@ -425,78 +434,78 @@ def patch_open(monkeypatch, *responses, seen=None):
 def test_download_sends_conditional_headers(tmp_path, monkeypatch):
     seen = []
     patch_open(monkeypatch, full(GOOD), seen=seen)
-    dest = tmp_path / "f.part"
+    dest = io.BytesIO()
     info = sd._download("https://example.invalid/f", dest, '"old"', "Wed, 16 Dec 2026 10:00:00 GMT")
     req, timeout = seen[0]
     assert req.get_header("If-none-match") == '"old"'
     assert req.get_header("If-modified-since") == "Wed, 16 Dec 2026 10:00:00 GMT"
     assert timeout == sd.TIMEOUT_S
     assert info == {"etag": '"e1"', "last_modified": LAST_MODIFIED}
-    assert dest.read_bytes() == GOOD
+    assert dest.getvalue() == GOOD
 
 
 def test_download_no_headers_when_unknown(tmp_path, monkeypatch):
     seen = []
     patch_open(monkeypatch, FakeResponse(GOOD), seen=seen)
-    sd._download("https://example.invalid/f", tmp_path / "f.part", None, None)
+    sd._download("https://example.invalid/f", io.BytesIO(), None, None)
     assert seen[0][0].get_header("If-none-match") is None
     assert seen[0][0].get_header("If-modified-since") is None
 
 
 def test_download_304_returns_none_and_writes_nothing(tmp_path, monkeypatch):
     patch_open(monkeypatch, not_modified())
-    dest = tmp_path / "f.part"
+    dest = io.BytesIO()
     assert sd._download("https://example.invalid/f", dest, '"e"', None) is None
-    assert not dest.exists()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_download_other_http_error_raises(tmp_path, monkeypatch):
     err = urllib.error.HTTPError("https://example.invalid/f", 500, "boom", http.client.HTTPMessage(), None)
     patch_open(monkeypatch, err)
     with pytest.raises(urllib.error.HTTPError):
-        sd._download("https://example.invalid/f", tmp_path / "f.part", None, None)
+        sd._download("https://example.invalid/f", io.BytesIO(), None, None)
 
 
 def test_download_refuses_plain_http(tmp_path, monkeypatch):
     seen = []
     patch_open(monkeypatch, full(GOOD), seen=seen)
     with pytest.raises(ValueError):
-        sd._download("http://example.invalid/f", tmp_path / "f.part", None, None)
+        sd._download("http://example.invalid/f", io.BytesIO(), None, None)
     assert seen == []
 
 
 def test_download_rejects_a_status_other_than_200(tmp_path, monkeypatch):
     patch_open(monkeypatch, FakeResponse(GOOD, {"Content-Length": str(len(GOOD))}, status=206))
-    dest = tmp_path / "f.part"
+    dest = io.BytesIO()
     with pytest.raises(ValueError):
         sd._download("https://example.invalid/f", dest, None, None)
-    assert not dest.exists()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_download_rejects_a_body_shorter_than_its_content_length(tmp_path, monkeypatch):
     patch_open(monkeypatch, FakeResponse(GOOD[:-40], {"Content-Length": str(len(GOOD))}))
-    dest = tmp_path / "f.part"
+    dest = io.BytesIO()
     with pytest.raises(ValueError, match="short"):
         sd._download("https://example.invalid/f", dest, None, None)
-    assert not dest.exists()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_download_rejects_a_content_length_over_the_cap(tmp_path, monkeypatch):
     patch_open(monkeypatch, FakeResponse(GOOD, {"Content-Length": str(sd.MAX_BYTES + 1)}))
-    dest = tmp_path / "f.part"
+    dest = io.BytesIO()
     with pytest.raises(ValueError):
         sd._download("https://example.invalid/f", dest, None, None)
-    assert not dest.exists()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_download_stops_at_the_cap_without_a_content_length(tmp_path, monkeypatch):
     monkeypatch.setattr(sd, "MAX_BYTES", 100)
     monkeypatch.setattr(sd, "CHUNK", 64)
     patch_open(monkeypatch, FakeResponse(GOOD))
-    dest = tmp_path / "f.part"
+    dest = io.BytesIO()
     with pytest.raises(ValueError):
         sd._download("https://example.invalid/f", dest, None, None)
-    assert not dest.exists()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_the_cap_is_128_mb_and_the_deadline_is_set():
@@ -512,19 +521,19 @@ def test_download_has_a_wall_clock_deadline(tmp_path, monkeypatch, clock):
         clock.t += 100
 
     patch_open(monkeypatch, FakeResponse(GOOD, on_read=tick))
-    dest = tmp_path / "f.part"
+    dest = io.BytesIO()
     with pytest.raises(TimeoutError):
         sd._download("https://example.invalid/f", dest, None, None)
-    assert not dest.exists()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_download_deletes_the_part_on_a_read_error(tmp_path, monkeypatch):
     monkeypatch.setattr(sd, "CHUNK", 64)
     patch_open(monkeypatch, FakeResponse(GOOD, fail_after=1))
-    dest = tmp_path / "f.part"
+    dest = io.BytesIO()
     with pytest.raises(OSError):
         sd._download("https://example.invalid/f", dest, None, None)
-    assert not dest.exists()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_redirects_only_to_the_same_https_host():
@@ -682,14 +691,14 @@ def serve_redirects(monkeypatch, location_for):
 def test_a_real_redirect_response_ends_in_a_refusal_with_every_reply_closed(location, requests, tmp_path,
                                                                             monkeypatch, real_open):
     seen, replies = serve_redirects(monkeypatch, location)
-    dest = tmp_path / "f.part"
+    dest = io.BytesIO()
     with pytest.raises(urllib.error.HTTPError) as refused:
         sd._download("https://seshat.datasd.org/a/open.csv", dest, None, None)
     assert refused.value.code == 302
     assert len(seen) == requests
     assert all(reply.isclosed() for reply, _ in replies)
     assert all(stream.taken <= io.DEFAULT_BUFFER_SIZE for _, stream in replies)
-    assert not dest.exists()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_download_follows_a_same_host_redirect_without_reading_its_body(tmp_path, monkeypatch, real_open):
@@ -704,11 +713,11 @@ def test_download_follows_a_same_host_redirect_without_reading_its_body(tmp_path
             return replies.pop(0)
 
     monkeypatch.setattr(sd, "_TrackedHTTPSHandler", lambda context, dog: FakeCityHTTPS(context=context))
-    dest = tmp_path / "f.part"
+    dest = io.BytesIO()
     info = sd._download("https://seshat.datasd.org/a/open.csv", dest, None, None)
     assert seen == ["https://seshat.datasd.org/a/open.csv", "https://seshat.datasd.org/b/open.csv"]
     assert info == {"etag": '"e1"', "last_modified": LAST_MODIFIED}
-    assert dest.read_bytes() == GOOD
+    assert dest.getvalue() == GOOD
     assert redirect.closed and redirect.read_open == 0
 
 
@@ -773,12 +782,12 @@ def test_a_truncated_download_is_rejected_and_a_later_304_cannot_pin_it(tmp_path
     a.warm()
     with pytest.raises(RuntimeError):
         a.warm()
-    assert a.csv_path.read_bytes() == GOOD
+    assert a.csv_path.read_bytes() == kept(GOOD)
     assert json.loads(a.meta_path.read_text())["etag"] == '"e1"'
     assert ids(a) == ["4100002", "4100001"]
     a.warm()
     assert seen[2][0].get_header("If-none-match") == '"e1"'
-    assert a.csv_path.read_bytes() == NEWER
+    assert a.csv_path.read_bytes() == kept(NEWER)
     assert json.loads(a.meta_path.read_text())["etag"] == '"e2"'
     assert ids(a) == NEWER_IDS
 
@@ -830,7 +839,7 @@ def test_concurrent_warm_is_serialized(tmp_path, monkeypatch):
         active.append(1)
         peak.append(len(active))
         time.sleep(0.05)
-        shutil.copy(FIXTURE, dest)
+        dest.write(FIXTURE.read_bytes())
         active.pop()
         return {"etag": None, "last_modified": LAST_MODIFIED}
 
@@ -844,21 +853,18 @@ def test_concurrent_warm_is_serialized(tmp_path, monkeypatch):
 
 def test_two_adapters_warming_one_cache_at_once_never_mix_files(tmp_path, monkeypatch):
     a_wrote_half, b_done = threading.Event(), threading.Event()
-    dests, results = {}, {}
+    parts, results = [], {}
 
     def download(url, dest, etag, last_modified):
         who = threading.current_thread().name
-        dests[who] = Path(dest)
         if who == "A":
-            with open(dest, "wb") as f:
-                f.write(GOOD[:len(GOOD) // 2])
-                f.flush()
-                a_wrote_half.set()
-                b_done.wait(5)
-                f.write(GOOD[len(GOOD) // 2:])
+            dest.write(GOOD[:len(GOOD) // 2])
+            a_wrote_half.set()
+            b_done.wait(5)
+            dest.write(GOOD[len(GOOD) // 2:])
             return {"etag": '"a"', "last_modified": LAST_MODIFIED}
         assert a_wrote_half.wait(5)
-        Path(dest).write_bytes(NEWER)
+        dest.write(NEWER)
         return {"etag": '"b"', "last_modified": LAST_MODIFIED}
 
     def warm(name, adapter):
@@ -868,6 +874,8 @@ def test_two_adapters_warming_one_cache_at_once_never_mix_files(tmp_path, monkey
         except RuntimeError as e:
             results[name] = str(e)
 
+    replace = os.replace
+    monkeypatch.setattr(sd.os, "replace", lambda src, dst: (parts.append(Path(src)), replace(src, dst)))
     monkeypatch.setattr(sd, "_download", download)
     first, second = sd.SDAdapter(cache_dir=tmp_path), sd.SDAdapter(cache_dir=tmp_path)
     ta = threading.Thread(target=warm, args=("A", first), name="A")
@@ -877,11 +885,12 @@ def test_two_adapters_warming_one_cache_at_once_never_mix_files(tmp_path, monkey
     tb.join(10)
     ta.join(10)
     assert results == {"A": "ok", "B": "ok"}
-    assert dests["A"] != dests["B"]
-    for p in dests.values():
-        assert p.parent == tmp_path and p.name.startswith("sd.") and p.name.endswith(".part") and not p.exists()
+    parts = [p for p in parts if p.name.endswith(sd.PART_SUFFIX)]
+    assert len(set(parts)) == 2
+    for p in parts:
+        assert p.parent == tmp_path and p.name.startswith("sd.") and not p.exists()
     data, etag = first.csv_path.read_bytes(), json.loads(first.meta_path.read_text())["etag"]
-    assert (data, etag) in ((GOOD, '"a"'), (NEWER, '"b"'))
+    assert (data, etag) in ((kept(GOOD), '"a"'), (kept(NEWER), '"b"'))
     assert [p.name for p in tmp_path.iterdir() if p.name.endswith((".part", ".tmp"))] == []
 
 
@@ -1162,13 +1171,13 @@ def test_a_slow_stream_is_cut_at_the_deadline(stall, tmp_path, monkeypatch, cloc
     monkeypatch.setattr(sd, "DEADLINE_S", 600)
     r = Trickle(clock, [59] * 10 if stall else [1] * 2000, stall)
     patch_open(monkeypatch, r)
-    dest = tmp_path / "f.part"
+    dest = io.BytesIO()
     start = clock.t
     with pytest.raises(TimeoutError):
         sd._download("https://example.invalid/f", dest, None, None)
     assert clock.t - start <= sd.DEADLINE_S + 1
     assert r.sock.set and max(r.sock.set) <= sd.TIMEOUT_S
-    assert not dest.exists()
+    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.parametrize("trickle", [True, False])
@@ -1198,7 +1207,7 @@ def test_a_real_socket_that_trickles_or_stalls_is_cut_at_the_deadline(trickle, t
         r = conn.getresponse()
         t0 = time.monotonic()
         with pytest.raises(TimeoutError):
-            sd._save(r, tmp_path / "f.part")
+            sd._save(r, io.BytesIO())
         took = time.monotonic() - t0
     finally:
         done.set()
@@ -1222,7 +1231,7 @@ def test_a_file_far_shorter_than_the_last_good_one_is_rejected_and_the_cache_kep
     assert a.csv_path.read_bytes() == before and a.meta_path.read_bytes() == meta_before
     assert ids(a) == ["4100002", "4100001"]
     a.warm()
-    assert a.csv_path.read_bytes() == half
+    assert a.csv_path.read_bytes() == kept(half)
     assert json.loads(a.meta_path.read_text())["etag"] == '"e3"'
 
 
@@ -1234,13 +1243,13 @@ def test_the_last_good_row_count_survives_a_lost_meta_file(tmp_path, monkeypatch
     a.meta_path.unlink()
     with pytest.raises(RuntimeError, match="12"):
         a.warm()
-    assert a.csv_path.read_bytes() == GOOD
+    assert a.csv_path.read_bytes() == kept(GOOD)
     assert ids(a) == ["4100002", "4100001"]
 
 
 def test_warm_sweeps_part_files_older_than_a_day(tmp_path, monkeypatch):
     monkeypatch.setattr(sd, "_download", fake_download())
-    old, fresh, other = (tmp_path / n for n in ("sd.abc.part", "sd.def.part", "la.abc.part"))
+    old, fresh, other = (tmp_path / n for n in ("sd.abc.part", "sd.def.kept.part", "la.abc.part"))
     for p in (old, fresh, other):
         p.write_bytes(b"x")
     day_ago = time.time() - 86400 - 600
@@ -1304,7 +1313,7 @@ def test_context_starts_no_second_background_refresh_while_one_runs(tmp_path, mo
         calls.append(etag)
         started.set()
         gate.wait(5)
-        Path(dest).write_bytes(GOOD)
+        dest.write(GOOD)
         return {"etag": '"e2"', "last_modified": LAST_MODIFIED}
 
     monkeypatch.setattr(sd, "_download", slow)
@@ -1336,10 +1345,10 @@ def test_download_closes_an_http_error_response(code, tmp_path, monkeypatch):
     body = io.BytesIO(b"error page")
     patch_open(monkeypatch, urllib.error.HTTPError(sd.FILE_URL, code, "x", http.client.HTTPMessage(), body))
     if code == 304:
-        assert sd._download("https://example.invalid/f", tmp_path / "f.part", '"e"', None) is None
+        assert sd._download("https://example.invalid/f", io.BytesIO(), '"e"', None) is None
     else:
         with pytest.raises(urllib.error.HTTPError):
-            sd._download("https://example.invalid/f", tmp_path / "f.part", None, None)
+            sd._download("https://example.invalid/f", io.BytesIO(), None, None)
     assert body.closed
 
 
@@ -1384,7 +1393,7 @@ def test_deleting_the_kept_files_lets_the_next_download_through_without_a_restar
     a.csv_path.unlink()
     a.meta_path.unlink()
     a.warm()
-    assert a.csv_path.read_bytes() == SMALL
+    assert a.csv_path.read_bytes() == kept(SMALL)
     assert json.loads(a.meta_path.read_text())["rows"] == 5
 
 
@@ -1400,7 +1409,7 @@ def test_a_real_shrink_is_accepted_once_the_kept_file_is_too_old_to_serve(tmp_pa
     monkeypatch.setattr(sd, "_pacific_now", lambda: now[0])
 
     def download(url, dest, etag, last_modified):
-        Path(dest).write_bytes(body[0])
+        dest.write(body[0])
         return {"etag": None, "last_modified": http_date(now[0])}
 
     monkeypatch.setattr(sd, "_download", download)
@@ -1412,7 +1421,7 @@ def test_a_real_shrink_is_accepted_once_the_kept_file_is_too_old_to_serve(tmp_pa
         clock.t += 3600
         now[0] += timedelta(hours=1)
         poll(a)
-        if accepted is None and a.csv_path.read_bytes() == SMALL:
+        if accepted is None and a.csv_path.read_bytes() == kept(SMALL):
             accepted = hour
     assert accepted is not None
     assert 24 * sd.STALE_DAYS < accepted <= 24 * (sd.STALE_DAYS + 1)
@@ -1582,13 +1591,13 @@ def test_a_stalled_or_trickling_peer_cannot_hold_the_download_past_the_deadline(
                                                                                 monkeypatch):
     monkeypatch.setattr(sd, "DEADLINE_S", 1.0)
     server = tls_server(behaviour)
-    dest = tmp_path / "f.part"
+    dest = io.BytesIO()
     t0 = time.monotonic()
     with pytest.raises(TimeoutError):
         sd._download(server.url, dest, None, None)
     took = time.monotonic() - t0
     assert 0.9 <= took < 1.0 + 1.5
-    assert not dest.exists()
+    assert list(tmp_path.iterdir()) == []
     assert lingering() == []
 
 
@@ -1597,7 +1606,7 @@ def test_a_redirect_loop_ends_at_the_deadline(tls_server, tmp_path, monkeypatch)
     server = tls_server("redirect")
     t0 = time.monotonic()
     with pytest.raises(OSError):
-        sd._download(server.url, tmp_path / "f.part", None, None)
+        sd._download(server.url, io.BytesIO(), None, None)
     assert time.monotonic() - t0 < 1.0 + 1.5
     assert lingering() == []
 
@@ -1610,14 +1619,14 @@ def test_a_download_that_finishes_after_the_watchdog_fired_is_not_accepted(tmp_p
     patch_open(monkeypatch, full(GOOD))
     monkeypatch.setattr(sd, "_save", late)
     with pytest.raises(TimeoutError):
-        sd._download("https://example.invalid/f", tmp_path / "f.part", None, None)
+        sd._download("https://example.invalid/f", io.BytesIO(), None, None)
 
 
 def test_the_watchdog_download_still_succeeds_over_tls(tls_server, tmp_path):
     server = tls_server("ok")
-    dest = tmp_path / "f.part"
+    dest = io.BytesIO()
     out = sd._download(server.url, dest, None, None)
-    assert dest.read_bytes() == GOOD and out["etag"] == '"w"'
+    assert dest.getvalue() == GOOD and out["etag"] == '"w"'
     assert lingering() == []
 
 
@@ -1625,8 +1634,9 @@ def test_an_https_proxy_tunnel_is_kept(tls_server, tmp_path, monkeypatch):
     server = tls_server("proxy_ok")
     monkeypatch.setenv("https_proxy", f"http://127.0.0.1:{server.port}")
     monkeypatch.setenv("no_proxy", "")
-    out = sd._download(f"https://fake-sd.test:{server.port}/open.csv", tmp_path / "f.part", None, None)
-    assert out["etag"] == '"w"' and (tmp_path / "f.part").read_bytes() == GOOD
+    dest = io.BytesIO()
+    out = sd._download(f"https://fake-sd.test:{server.port}/open.csv", dest, None, None)
+    assert out["etag"] == '"w"' and dest.getvalue() == GOOD
     assert server.seen.startswith(b"CONNECT fake-sd.test:")
     assert server.sni == "fake-sd.test"
 
@@ -1640,7 +1650,7 @@ def test_an_interrupt_after_the_deadline_is_not_turned_into_a_timeout(exc, tmp_p
     patch_open(monkeypatch, full(GOOD))
     monkeypatch.setattr(sd, "_save", interrupted)
     with pytest.raises(exc):
-        sd._download("https://example.invalid/f", tmp_path / "f.part", None, None)
+        sd._download("https://example.invalid/f", io.BytesIO(), None, None)
 
 
 def test_stuck_name_lookups_leave_at_most_one_helper_thread(tmp_path, monkeypatch, real_open):
@@ -1651,7 +1661,7 @@ def test_stuck_name_lookups_leave_at_most_one_helper_thread(tmp_path, monkeypatc
         errors = []
         for _ in range(6):
             with pytest.raises(OSError) as e:
-                sd._download("https://dns.invalid/f", tmp_path / "f.part", None, None)
+                sd._download("https://dns.invalid/f", io.BytesIO(), None, None)
             errors.append(getattr(e.value, "reason", e.value))
         assert sum(t.name == "sd-dns" for t in threading.enumerate()) == 1
         assert all(isinstance(e, (TimeoutError, socket.gaierror)) for e in errors)
@@ -1671,7 +1681,7 @@ def test_a_name_lookup_that_never_returns_is_cut_at_the_deadline(tmp_path, monke
     t0 = time.monotonic()
     try:
         with pytest.raises(TimeoutError):
-            sd._download("https://dns.invalid/f", tmp_path / "f.part", None, None)
+            sd._download("https://dns.invalid/f", io.BytesIO(), None, None)
         assert time.monotonic() - t0 < 0.5 + 1.5
     finally:
         release.set()
@@ -1735,7 +1745,7 @@ def test_each_connect_is_capped_by_the_time_left_and_the_addresses_share_one_dea
     monkeypatch.setattr(sd, "_new_socket", Stuck)
     start = clock.t
     with pytest.raises(TimeoutError):
-        sd._download("https://stuck.invalid/f", tmp_path / "f.part", None, None)
+        sd._download("https://stuck.invalid/f", io.BytesIO(), None, None)
     assert waits == [120, 120, 60] and clock.t - start == 300
     assert lingering() == []
 
@@ -1823,7 +1833,7 @@ def shrink_adapter(tmp_path, monkeypatch, bodies, clock=None):
 
     def dl(url, dest, etag, last_modified):
         body, tag, lm = queue.pop(0) if len(queue) > 1 else queue[0]
-        Path(dest).write_bytes(body)
+        dest.write(body)
         return {"etag": tag, "last_modified": lm}
 
     monkeypatch.setattr(sd, "_download", dl)
@@ -1844,10 +1854,9 @@ def shrunk_variant(extra):
 NEARLY = shrunk_variant(b"4100009,Pothole,,Street,New,2026-12-16 09:30:00,,32.7,-117.1,x\n")
 
 
-def test_the_variants_are_under_the_floor(tmp_path):
-    for name, body in (("a", SMALL), ("b", NEARLY)):
-        (tmp_path / name).write_bytes(body)
-        assert sd.build_index(tmp_path / name)[1] == 5 < 12 * sd.MIN_ROWS_VS_LAST
+def test_the_variants_are_under_the_floor():
+    for body in (SMALL, NEARLY):
+        assert sd.build_index(io.BytesIO(body))[1] == 5 < 12 * sd.MIN_ROWS_VS_LAST
 
 
 HEADER_FLIPS = {
@@ -1869,7 +1878,7 @@ def test_the_same_bytes_under_any_headers_are_one_publication_and_never_installe
         clock.slept += 3600 * hour
         with pytest.raises(RuntimeError, match="12"):
             a.warm()
-        assert a.csv_path.read_bytes() == GOOD, hour
+        assert a.csv_path.read_bytes() == kept(GOOD), hour
     assert len(a._shrunk) == 1
 
 
@@ -1881,7 +1890,7 @@ def test_a_wall_clock_jump_does_not_make_the_same_bytes_a_new_publication(jump, 
     clock.slept += jump
     with pytest.raises(RuntimeError):
         a.warm()
-    assert a.csv_path.read_bytes() == GOOD
+    assert a.csv_path.read_bytes() == kept(GOOD)
 
 
 def test_the_same_shrunken_file_served_again_and_again_is_never_installed(tmp_path, monkeypatch, clock):
@@ -1891,7 +1900,7 @@ def test_the_same_shrunken_file_served_again_and_again_is_never_installed(tmp_pa
         clock.slept += 3600 * hours
         with pytest.raises(RuntimeError, match="12"):
             a.warm()
-        assert a.csv_path.read_bytes() == GOOD, hours
+        assert a.csv_path.read_bytes() == kept(GOOD), hours
         assert ids(a) == ["4100002", "4100001"]
     assert len(a._shrunk) == 1
 
@@ -1901,10 +1910,10 @@ def test_two_distinct_agreeing_publications_are_installed_on_the_second(tmp_path
     a = shrink_adapter(tmp_path, monkeypatch, [pub(GOOD, 0), pub(SMALL, 1), pub(NEARLY, 2)])
     with pytest.raises(RuntimeError, match="12"):
         a.warm()
-    assert a.csv_path.read_bytes() == GOOD
+    assert a.csv_path.read_bytes() == kept(GOOD)
     clock.t += sd.MIN_PUBLICATION_GAP_S
     a.warm()
-    assert a.csv_path.read_bytes() == NEARLY
+    assert a.csv_path.read_bytes() == kept(NEARLY)
     assert json.loads(a.meta_path.read_text())["rows"] == 5
     assert a._rejections == 0 and a._shrunk == []
 
@@ -1917,7 +1926,7 @@ def test_distinct_bytes_count_even_when_the_headers_never_change(tmp_path, monke
         a.warm()
     clock.t += sd.MIN_PUBLICATION_GAP_S
     a.warm()
-    assert a.csv_path.read_bytes() == NEARLY
+    assert a.csv_path.read_bytes() == kept(NEARLY)
 
 
 def test_a_body_regenerated_on_every_request_is_not_installed_before_the_gap(tmp_path, monkeypatch, clock):
@@ -1928,7 +1937,7 @@ def test_a_body_regenerated_on_every_request_is_not_installed_before_the_gap(tmp
         body = GOOD if n == 0 else SMALL.replace(b"Synthetic", f"Synth{n:04d}".encode(), 1)
         assert n == 0 or body != SMALL
         served.append(body)
-        Path(dest).write_bytes(body)
+        dest.write(body)
         return {"etag": f'"g{n}"', "last_modified": LAST_MODIFIED}
 
     monkeypatch.setattr(sd, "_download", dl)
@@ -1939,18 +1948,18 @@ def test_a_body_regenerated_on_every_request_is_not_installed_before_the_gap(tmp
         clock.slept += 3600
         with pytest.raises(RuntimeError):
             a.warm()
-        assert a.csv_path.read_bytes() == GOOD
+        assert a.csv_path.read_bytes() == kept(GOOD)
     clock.slept += 13 * 3600
     with pytest.raises(RuntimeError):
         a.warm()
-    assert a.csv_path.read_bytes() == GOOD
+    assert a.csv_path.read_bytes() == kept(GOOD)
     clock.t += sd.MIN_PUBLICATION_GAP_S - 3 * 3600
     with pytest.raises(RuntimeError):
         a.warm()
-    assert a.csv_path.read_bytes() == GOOD
+    assert a.csv_path.read_bytes() == kept(GOOD)
     clock.t += 3600
     a.warm()
-    assert a.csv_path.read_bytes() == served[-1]
+    assert a.csv_path.read_bytes() == kept(served[-1])
     assert json.loads(a.meta_path.read_text())["rows"] == 5
 
 
@@ -1963,7 +1972,7 @@ def test_a_second_publication_after_the_gap_is_installed_only_if_it_agrees(tmp_p
     clock.t += 2 * sd.MIN_PUBLICATION_GAP_S
     with pytest.raises(RuntimeError):
         a.warm()
-    assert a.csv_path.read_bytes() == GOOD
+    assert a.csv_path.read_bytes() == kept(GOOD)
     assert [r for r, _, _ in a._shrunk] == [2]
 
 
@@ -1987,11 +1996,11 @@ def test_a_good_file_that_fails_to_install_still_ends_the_shrink_streak(tmp_path
         a.warm()
     assert [Path(d) for d in refused] == [a.csv_path]
     monkeypatch.setattr(sd.os, "replace", real)
-    assert a.csv_path.read_bytes() == GOOD and a._shrunk == []
+    assert a.csv_path.read_bytes() == kept(GOOD) and a._shrunk == []
     clock.t += sd.MIN_PUBLICATION_GAP_S
     with pytest.raises(RuntimeError, match="12"):
         a.warm()
-    assert a.csv_path.read_bytes() == GOOD
+    assert a.csv_path.read_bytes() == kept(GOOD)
     assert len(a._shrunk) == 1
 
 
@@ -2006,7 +2015,7 @@ def test_a_304_between_two_bad_files_makes_the_second_a_new_streak(tmp_path, mon
         step[0] += 1
         if item is None:
             return None
-        Path(dest).write_bytes(item[0])
+        dest.write(item[0])
         return {"etag": item[1], "last_modified": LAST_MODIFIED}
 
     monkeypatch.setattr(sd, "_download", dl)
@@ -2022,7 +2031,7 @@ def test_a_304_between_two_bad_files_makes_the_second_a_new_streak(tmp_path, mon
     clock.t += sd.MIN_PUBLICATION_GAP_S
     with pytest.raises(RuntimeError, match="12"):
         a.warm()
-    assert a.csv_path.read_bytes() == GOOD
+    assert a.csv_path.read_bytes() == kept(GOOD)
     assert len(a._shrunk) == 1
 
 
@@ -2034,7 +2043,7 @@ def test_a_restart_between_the_two_publications_starts_again_from_the_first(tmp_
     b = sd.SDAdapter(cache_dir=tmp_path)
     with pytest.raises(RuntimeError):
         b.warm()
-    assert b.csv_path.read_bytes() == GOOD
+    assert b.csv_path.read_bytes() == kept(GOOD)
     assert len(b._shrunk) == 1
 
 
@@ -2045,7 +2054,7 @@ def test_two_distinct_publications_more_than_ten_percent_apart_are_not_installed
     for _ in range(3):
         with pytest.raises(RuntimeError):
             a.warm()
-        assert a.csv_path.read_bytes() == GOOD
+        assert a.csv_path.read_bytes() == kept(GOOD)
     assert [r for r, _, _ in a._shrunk] == [2]
 
 
@@ -2056,7 +2065,7 @@ def test_a_parse_failure_in_between_restarts_the_count(tmp_path, monkeypatch, cl
         with pytest.raises(RuntimeError):
             a.warm()
         clock.t += sd.MIN_PUBLICATION_GAP_S
-    assert a.csv_path.read_bytes() == GOOD
+    assert a.csv_path.read_bytes() == kept(GOOD)
     assert [r for r, _, _ in a._shrunk] == [5]
 
 
@@ -2065,7 +2074,7 @@ def test_the_accept_rule_does_not_apply_to_a_file_that_fails_to_parse(tmp_path, 
     for _ in range(6):
         with pytest.raises(RuntimeError):
             a.warm()
-    assert a.csv_path.read_bytes() == GOOD
+    assert a.csv_path.read_bytes() == kept(GOOD)
 
 
 def test_a_valid_cache_survives_a_broken_pack(tmp_path, monkeypatch):
@@ -2094,7 +2103,7 @@ def test_a_cache_that_does_not_fit_the_pack_is_kept_and_a_download_replaces_it(t
     a = sd.SDAdapter(cache_dir=tmp_path)
     with pytest.raises(RuntimeError):
         a.warm()
-    assert (tmp_path / sd.CSV_NAME).read_bytes() == renamed
+    assert (tmp_path / sd.CSV_NAME).read_bytes() == kept(renamed)
     assert json.loads((tmp_path / sd.META_NAME).read_text())["etag"] == '"k"'
     assert calls == [(None, None)]
     assert a.context("pavement_defect", *POINT)["nearby_checked"] is False

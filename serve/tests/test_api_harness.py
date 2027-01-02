@@ -130,7 +130,7 @@ def test_assert_loopback_refuses_a_missing_setting_a_proxy_or_a_dotenv_it_could_
 
 
 SEES = '''
-import json, os, sys
+import io, json, os, sys
 from pathlib import Path
 from serve import citydata, claude_report
 from serve.cities import la, sd
@@ -142,7 +142,7 @@ seen = {"SNAP311_SF_API_URL": citydata.API, "SNAP311_LA_API_URL": la.HOST,
         "SNAP311_SD_FILE_URL": sd._CFG.file_url, "ANTHROPIC_BASE_URL": str(client.base_url).rstrip("/"),
         "redirect_hosts": [citydata._HOSTNAME, la._HOSTNAME]}
 calls = {"sf": lambda: citydata._soql({"$limit": 1}, 3), "la": lambda: la._soql(la._LIVE["dataset"], {"$limit": 1}, 3),
-         "sd": lambda: sd._download(sd._CFG.file_url, tmp / "sd.part", None, None), "anthropic": client.models.list}
+         "sd": lambda: sd._download(sd._CFG.file_url, io.BytesIO(), None, None), "anthropic": client.models.list}
 errors = {}
 for name in sys.argv[2].split(","):
     try:
