@@ -2092,7 +2092,8 @@ def short_title(title: str) -> str:
     """title itself when it has at most TITLE_MAX characters, else its beginning, in at most TITLE_MAX. A cut in the middle
     of a sentence could take a "never" along and still look whole (issue #349). So it ends at the last whole sentence that
     fits (_sentence_ends), or after a word with an ellipsis, which shows that something is missing. A word is cut only when
-    no other word stands before the place."""
+    no other word stands before the place. Never for an emergency: _emergency puts the fixed words in place of a title that
+    is too long, and an evaluation gets it whole (_body)."""
     if len(title) <= TITLE_MAX:
         return title
     title = title.rstrip()
@@ -2527,7 +2528,7 @@ def _body(request: dict[str, Any], parsed, resp, agency: str) -> dict[str, Any]:
         "category": category,
         "agrees_with_classifier": category == top1,
         "agency": agency,
-        "title": short_title(parsed.title),
+        "title": parsed.title if parsed.emergency else short_title(parsed.title),
         "description": parsed.description,
         "title_en": parsed.title_en,
         "description_en": parsed.description_en,
@@ -2558,8 +2559,6 @@ def _draft_v2(request: dict[str, Any], context: dict[str, Any] | None, jurisdict
         parsed, resp = _ask(owned, messages, timeout, meter, fallbacks, heard)
     fields = v2_fields(jurisdiction, _category(parsed))
     out = _body(request, parsed, resp, (fields["request_type"] or {}).get("department") or "")
-    if heard is not None and out["emergency"]:
-        out["title"] = parsed.title
     out.update(fields)
     return _checked(out)
 
