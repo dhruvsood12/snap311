@@ -682,7 +682,7 @@ function Result({ input }: { input: IdentifyRequest }) {
           } else if (!fits || result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
-            settle(lost && !known?.jurisdiction ? placeNews('lost', retry) : checkFails(known, location, NEARBY_RADIUS_M, retry));
+            settle(lost && !known?.jurisdiction ? placeNews('lost', retry) : checkFails(known, location, NEARBY_RADIUS_M, retry, !!refused));
           } else {
             setContextState('ready');
             settle(
@@ -700,7 +700,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (!cancelled) {
           setContextError(e instanceof Error ? e.message : String(e));
           setContextState('error');
-          tell(lost ? placeNews('lost', retry) : checkFails(null, location, NEARBY_RADIUS_M, retry));
+          tell(lost ? placeNews('lost', retry) : checkFails(null, location, NEARBY_RADIUS_M, retry, !!refused));
         }
       });
     return () => {
@@ -1180,7 +1180,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const mapped = !!report && onMap(report.category);
   const fileHint = plan ? fileHintText(plan) : sf ? SF_FILE_HINT : NO_REPORT_HINT;
   const failedHint = plan ? reportFailedHintText(plan) : sf ? SF_FAILED_HINT : '';
-  const noReportLine = lost ? writerOffHereText() : checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error' && !missing, selected);
+  const noReportLine = lost ? writerOffHereText() : checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error' && !missing && !refused, selected);
   const copyLabel = !placed || plan?.outside ? COPY_DETAILS_NO_PLACE : elsewhere === 'county' ? COPY_DETAILS_COUNTY : COPY_DETAILS;
   const details = detailsText(
     {

@@ -197,7 +197,7 @@ test('tell moves focus with the speech queued behind it, or just speaks', () => 
   assert.equal(calls.length, 3, 'while a 911 card is up, the check moves no focus and says nothing over it (#304)');
 });
 
-function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, saved = [], body, told = [] }) {
+function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, saved = [], body, told = [], refused = null }) {
   const calls = [];
   const retrying = { current: retry };
   const states = [];
@@ -230,7 +230,7 @@ function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, sav
     offersReport,
     setContextState: (state) => states.push(state),
     retrying,
-    refused: null,
+    refused,
     placeNews: texts.placeNews,
     NEARBY_RADIUS_M: RADIUS,
     NEARBY_MAX: MAX,
@@ -296,6 +296,22 @@ test('a first check that fails only speaks, both ways it can fail', async () => 
       ['say', texts.duplicateCheckStartText(RADIUS)],
       ['say', texts.duplicateCheckFailedText()],
     ], outcome);
+  }
+});
+
+test('a check that fails after the server said "not yet" speaks of no tick box and no retry for a report, both ways it can fail (#242)', async () => {
+  for (const [location, line] of [
+    [{ lat: 37.77, lng: -122.42 }, "Fixline can't write reports for San Francisco yet. Copy the details and file them with SF311."],
+    [{ lat: 34.05, lng: -118.25 }, "Fixline can't write reports for Los Angeles yet. Copy the details and file them with MyLA311."],
+  ]) {
+    for (const outcome of ['fail', 'unchecked']) {
+      const run = checkRun({ retry: false, outcome, location, refused: 'city' });
+      await run.settle();
+      assert.deepEqual(run.calls, [
+        ['say', texts.duplicateCheckStartText(RADIUS)],
+        ['say', `Duplicate check failed. ${line}`],
+      ], outcome);
+    }
   }
 });
 

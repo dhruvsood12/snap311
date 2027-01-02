@@ -266,12 +266,12 @@ export function checkStarts(location: Point | null, radius: number, retry: boole
   return placeKnown(null, location) ? checkNews({ state: 'loading' }, radius, retry) : placeNews('finding', retry);
 }
 
-export function checkFails(city: CityContext | null, location: Point | null, radius: number, retry: boolean): CheckNews {
+export function checkFails(city: CityContext | null, location: Point | null, radius: number, retry: boolean, refused = false): CheckNews {
   if (!placeKnown(city, location)) {
     return placeNews('lost', retry);
   }
   const incomplete = !!city && missingYear(city) !== null;
-  return checkNews({ state: 'error', incomplete }, radius, retry, offersReport(city, location) ? null : noReportText(city, location, !incomplete));
+  return checkNews({ state: 'error', incomplete }, radius, retry, !refused && offersReport(city, location) ? null : noReportText(city, location, !incomplete && !refused));
 }
 
 export function elsewhereNews(context: CityAnswer, location: Point | null): CheckNews | null {
