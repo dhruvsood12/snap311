@@ -107,7 +107,8 @@ def test_v2_contacts_come_from_the_server_filled_filing_field(monkeypatch):
     fontana = R.write_report(request(), client=StubClient(answer(next_steps="Copy this report into Fontana 311. Fontana handles it.")),
                              jurisdiction=FONTANA)
     assert fontana["filing"]["url"] == "https://www.fontana311.org/s/" and fontana["filing"]["phone"] is None
-    sacramento = R.write_report(request(), client=StubClient(answer()), jurisdiction=SACRAMENTO)
+    sacramento = R.write_report(request(), client=StubClient(answer(next_steps="Report it to the city. Sacramento handles it.")),
+                                jurisdiction=SACRAMENTO)
     assert sacramento["filing"]["phone"] == "311; (916) 808-5011 if outside city limits"
     example = json.loads((EX / "report.response.la.json").read_text(encoding="utf-8"))
     assert example["filing"] == body["filing"]
