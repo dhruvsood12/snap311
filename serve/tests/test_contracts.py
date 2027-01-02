@@ -71,6 +71,32 @@ def test_classify(client, form):
     assert probs == sorted(probs, reverse=True)
 
 
+@pytest.mark.parametrize("form", [{"lat": "91", "lng": "-122.4"}, {"lat": "-91", "lng": "-122.4"}, {"lat": "37.8", "lng": "181"},
+                                  {"lat": "37.8", "lng": "-181"}, {"lat": "nan", "lng": "-122.4"}, {"lat": "37.8", "lng": "nan"},
+                                  {"lat": "inf", "lng": "-122.4"}, {"lat": "37.8", "lng": "-inf"}, {"lat": "999"}, {"lng": "nan"}])
+def test_classify_refuses_a_point_off_the_map_before_the_classifier(client, monkeypatch, form):
+    import serve.app as appmod
+    reached = []
+    monkeypatch.setattr(appmod.classifier, "classify", lambda data, latlng=None: reached.append(latlng))
+    r = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}, data=form)
+    assert r.status_code == 400
+    assert r.json() == {"error": "bad_request", "detail": "lat and lng must be a point on the map"}
+    assert reached == []
+
+
+@pytest.mark.parametrize("form, point", [({"lat": "90", "lng": "180"}, (90.0, 180.0)), ({"lat": "-90", "lng": "-180"}, (-90.0, -180.0)),
+                                         ({"lat": "0", "lng": "0"}, (0.0, 0.0)), ({"lat": "37.8"}, None), ({"lng": "-122.4"}, None)])
+def test_classify_passes_on_a_whole_point_and_ignores_half_of_one(client, monkeypatch, form, point):
+    import serve.app as appmod
+    passed = []
+    classify = appmod.classifier.classify
+    monkeypatch.setattr(appmod.classifier, "classify", lambda data, latlng=None: passed.append(latlng) or classify(data, latlng))
+    r = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}, data=form)
+    assert r.status_code == 200, r.text
+    assert passed == [point]
+    validate(r.json(), "classify.response.schema.json")
+
+
 def test_classify_is_deterministic(client):
     a = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}).json()
     b = client.post("/classify", files={"image": ("p.jpg", jpeg(), "image/jpeg")}).json()

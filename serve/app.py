@@ -771,6 +771,8 @@ def health():
 
 @app.post("/classify")
 async def classify(image: UploadFile = File(...), lat: float | None = Form(None), lng: float | None = Form(None)):
+    if not _on_map(lat or 0, lng or 0):
+        return _off_the_map()
     data = await image.read(MAX_IMAGE_BYTES + 1)
     if not data or len(data) > MAX_IMAGE_BYTES:
         raise HTTPException(413 if data else 400, "image missing or larger than 10 MB")
@@ -807,11 +809,14 @@ def _on_map(lat, lng):
     return abs(lat) <= 90 and abs(lng) <= 180
 
 
+def _off_the_map():
+    return JSONResponse(status_code=400, content={"error": "bad_request", "detail": "lat and lng must be a point on the map"})
+
+
 @app.get("/jurisdiction")
 def jurisdiction(lat: float = Query(...), lng: float = Query(...)):
     if not _on_map(lat, lng):
-        return JSONResponse(status_code=400, content={"error": "bad_request",
-                                                      "detail": "lat and lng must be a point on the map"})
+        return _off_the_map()
     if not resolver.available():
         return JSONResponse(status_code=503, content={"error": "jurisdiction_unavailable",
                                                       "detail": "the boundary file is not loaded"})
