@@ -3,10 +3,10 @@
 POST /classify      multipart `image` (+ optional `lat`, `lng`)  -> classify.response.schema.json
 GET  /context       ?label=&lat=&lng=                            -> context.response.schema.json  (serve/context.py)
 GET  /jurisdiction  ?lat=&lng=                                   -> the jurisdiction plus boundaries_version, or 503
-POST /report        report.request.schema.json                   -> report.response.schema.json   (B: serve/claude_report.py)
+POST /report        report.request.schema.json                   -> report.response.schema.json   (serve/claude_report.py)
 GET  /health                                                     -> health.response.schema.json
 
-B's modules are imported on first use, so the stub API runs before they exist.
+serve/claude_report.py is imported at startup, so a broken TLD list stops the API there (_startup).
 Never files anything to SF 311.
 """
 import asyncio
@@ -968,7 +968,7 @@ def report(body: dict, request: Request):
     if retry_after:
         return JSONResponse(status_code=429, headers={"retry-after": str(retry_after)},
                             content={"error": "rate_limited", "detail": f"too many reports, try again in {_how_long(retry_after)}"})
-    from serve.claude_report import ReportError, ReportUnavailable, write_report  # B
+    from serve.claude_report import ReportError, ReportUnavailable, write_report
 
     ctx = None
     label = body.get("chosen_label") or ((body.get("classification") or {}).get("top_k") or [{}])[0].get("label")
