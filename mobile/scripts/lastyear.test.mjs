@@ -177,6 +177,11 @@ for (const [now, requested, said] of [
   });
 }
 
+test('the distance is the nearest case\'s and the day is the newest one\'s, also when those are two cases (#366)', async (t) => {
+  const screen = await open(t, { where: LA, check: answer('2026-12-29T10:00:00', [['2026-12-29T09:00:00', 60.4], ['2026-12-27T09:00:00', 11.2]], { data_as_of: '2026-12-29T10:00:00' }) });
+  assert.ok(screen.text().includes('Nearest 11 m, newest filed today, last 30 days 2'), screen.text());
+});
+
 test('a case with no readable date still gets its age in days', () => {
   assert.equal(filedText({ requested_at: 'soon', days_open: 0.2 }), 'today');
   assert.equal(filedText({ requested_at: 'soon', days_open: 2.4 }), '2 days ago');
