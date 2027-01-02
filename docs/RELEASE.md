@@ -238,6 +238,7 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 1. Revert the PR with `git revert`, through a PR. Never push to `main`, force-push or rewrite history (`CLAUDE.md`).
 2. API: once the revert is merged, run `git pull --ff-only` in the main checkout. Then stop and start `api-real`, and repeat the smoke tests above. A restart cuts any request in flight. The app keeps its state, and Retry works (`docs/STATUS.md`, the Android pass).
 3. Convex: once the revert is merged, push the functions from `main` again. Then check that `npx convex function-spec` matches the source.
+   - **Going back to before #343** takes the 7 demo reports off the map once they are over 90 days old, from about January 22, 2027. They're hidden at once, and the next daily job, at 11:00 UTC, deletes them. The privacy policy says that they stay, so only Dhruv decides it. Export the map first.
    - **Going back to before #251** opens the map to writes from anyone again, so only Dhruv decides it. The lead tried these steps twice on December 24, 2026, on a local copy, never on the live map, and the entries stayed:
      - Empty `MAP_AREA_CITIES` and restart the API.
      - Before you push the older functions, add `area: v.optional(v.string())` to the `reports` table in their `convex/functions/schema.ts`. Without that line, Convex refuses them while any stored entry has an area name, and the new ones stay live.
@@ -406,7 +407,7 @@ v2.0.3 is v2.0.2 with everything that merged after it, up to January 2, 2027 (`g
 
 **Los Angeles in January** (#240): the city starts a new dataset each year, and the one for 2027 isn't out yet. Until Fixline can read it, the check looks in the 2026 records through January 30 and says that newer reports may be missing. From January 31 it asks nothing and says that it's incomplete. It never says that there are none. In v2.0.2 and earlier the check is off from January 1 ([STATUS](STATUS.md#now-dec-23-2026), One date).
 
-**The live map's demo reports stay** (#343). By the 90-day limit they would have gone around January 22, 2027. Real reports still go after 90 days. It works once the map's functions are deployed from this change, for every version of the app. The app no longer says how old a demo report is, and the Privacy Policy, dated January 2, 2027, says that they stay.
+**The live map's demo reports stay** (#343). By the 90-day limit they would have gone around January 22, 2027. Real reports still go after 90 days. It works once the map's functions are deployed from this change, for every version of the app. That has to come before January 22, or the limit takes them first. The app no longer says how old a demo report is, and the Privacy Policy, dated January 2, 2027, says that they stay.
 
 **Small things in the app** (#242, #261, #329, #345, #388, and parts of #334 and #366): what they are and which were seen is in [STATUS](STATUS.md#now-dec-23-2026), under "New in v2.0.3".
 
