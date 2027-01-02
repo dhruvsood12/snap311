@@ -838,6 +838,11 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
 - **All open Dependabot alerts get fixed: Dhruv** (typed on January 2, 2027, in the coordinator's session: "go through all dependabot alerts exhaustively and fix all vulnarabilities to the ebst of ability"). 51 were open. All were in packages that other packages bring along: in the tools that build the app, and in a part of the icon package that the app doesn't use. None was in the app on a phone.
   - **An override may go across major versions here:** `css-select` 7 in place of 5, for `react-native-svg`, because no version of `react-native-svg` asks for a fixed `domutils` (#331). When one does, the override goes.
   - **Left as it is, because no fix fits:** Pillow 13.0.0 (no fix is out, and nothing here uses `ImageMath`), and convex's own copy of `ws` in a file that nothing here loads (`docs/STATUS.md`, Known limitations, security).
+- **APPROVED: v2.0.3, with everything that had merged after v2.0.2.** The question was asked as a card in the coordinator's session on January 2, 2027, at 09:04:52 UTC: "Release v2.0.3 today?" Dhruv chose "Yes, release v2.0.3" at 09:05:09 UTC.
+  - **What the card said about the limits:** "Two known 911 limits stay and are named in the notes: a tap beside a resting finger can get lost (#361), and a second warning can come up in front of a call (#383). v2.0.2 has both too."
+  - **What goes in:** the merges from #387 to this release's own pull request (`git log --first-parent --merges --oneline v2.0.2..v2.0.3`).
+  - **Before that,** the plan was to wait for #383's repair. Dhruv's yes, with that limit named, goes over it. The repair is next.
+  - **Not on the card:** two looks at the late 911 alert that `docs/RELEASE.md` asked for before the tag hadn't been done by then. The coordinator had them done the same morning, before the tag, on simulated phones. Both went as they should. One part, an early *Close* on the second alert, was seen on Android only ([RELEASE](RELEASE.md#v203)).
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.

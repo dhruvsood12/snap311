@@ -429,15 +429,17 @@ v2.0.3 is v2.0.2 with everything that merged after it, up to January 2, 2027 (`g
    - the title "Another possible emergency" on Android, 360 dp wide, at 200 % text. It takes two lines, and "emergency" isn't cut off. All of the text and both buttons are in sight;
    - two alerts with different words at the iPhone's largest text size (#359), on an iPhone 17 Pro and an SE 3. The hidden one doesn't stick out, and the front one's title and both buttons are whole. The end of its text is out of sight, with one alert as with two ([STATUS](STATUS.md#known-limitations)).
 5. **The late alert in a model of both phones,** besides the app's tests ([decision](DECISIONS.md#2026-12-30)). On the iPhone Simulator, on a plain page and not in our app, an alert asked for while the app was being left didn't appear, 3 of 3 times, and two alerts stood whole one behind the other, 2 of 2 times.
-6. **The 12 report pages** outside the three cities, on January 2, 2027, each opened once: 11 still name what Fixline says they take. Hayward's didn't load ([DATA_SOURCES](DATA_SOURCES.md#where-to-file-destinations-not-data)).
+6. **The late alert, answered,** on January 2, 2027, 09:32 to 09:44 UTC, with the app's code of `767daf4`, in a test copy that can't call anyone. One round each, and only *Close* was pressed on an alert:
+   - **two alerts, one after the other,** in the iPhone 17 Pro Simulator and on an Android emulator: the second warning came while the first alert was up, and its own alert came at once after *Close* on the first. A later *Close* ended it, and no alert was left;
+   - **an early *Close* on the second alert,** on Android: 431 ms after the first *Close* it didn't count, and the alert came back with the same words;
+   - **a warning that is still owed comes back,** on Android (#360): the app's own "Replace the photo" took the alert's place, and the warning was back at once. "Replace the photo" is gone then, so *Retake* has to be pressed again.
+7. **The 12 report pages** outside the three cities, on January 2, 2027, each opened once: 11 still name what Fixline says they take. Hayward's didn't load ([DATA_SOURCES](DATA_SOURCES.md#where-to-file-destinations-not-data)).
 
 **What has to pass before the tag,** on the commit that gets it: `scripts/check_all.sh --no-cache`, and one CI run on `main`, started by hand (Pre-deploy, above).
 
 **What wasn't checked:**
 - **No real phone has shown v2.0.3,** and its own build wasn't opened.
-- **Two looks at the late alert that were planned before the tag** weren't done. Only the tests and the model of both phones show these:
-  - two alerts, one after the other, on each phone: the second comes after *Close* on the first, and *Close* doesn't count on it for 2.1 seconds;
-  - on Android, a warning that is still owed comes back after another alert of the app has replaced it (#360).
+- **An early *Close* on the second late alert, on an iPhone.** Our own rule for tests near a 911 button allows one touch at a time there, and that takes longer than the 2.1 seconds. The tests and the model show it, and the emulator did (above).
 - **How long a phone takes to open a call.** Never press a 911 button to test it.
 
 **What stays as in v2.0.2:**
