@@ -74,7 +74,10 @@ These are links the app can open. Nothing is sent to them. Their names appear on
 
 **The rule for a link outside the three cities:** someone opened the page, and the page itself names at least two kinds of street problem and offers a way to report online. The pack keeps the address the page ended on (`web`), the day it was read (`verified_on`) and which of four kinds it named (`takes`: pothole, streetlight, graffiti, dumping). A page may still turn down a kind it doesn't name, so the app never promises that it takes the resident's problem. When the category the resident picked isn't a kind the page named, the app asks them to check the page first (`pageNames` in `mobile/src/filing.ts`). `serve/tests/test_jurisdictions.py` fails for a new link or phone number without its record.
 
-**To recheck:** pages move. Read these again before each release, and read Garden Grove's after January 4, 2027: its page said on December 23, 2026 that the reporting system was off for the holidays, with offices back that day. Riverside's reporting address is http and refused to open that day, so it has no link until an https address works.
+**To recheck:** pages move. Read these again before each release.
+- **Last time: January 2, 2027, for v2.0.3,** each page opened once, nothing filled in. 11 of the 12 still name every kind that `takes` lists. Modesto's says "tagging" for graffiti. Hayward's couldn't be read: its address answered, but the page stayed at "Loading...", because the service behind it refused the browser. Whether it works for a resident isn't known. `verified_on` stays December 23, 2026, the day the records were written.
+- **Garden Grove's** can be read after January 4, 2027: its page said on December 23, 2026 that the reporting system was off for the holidays, with offices back that day.
+- **Riverside's** reporting address is http and refused to open on December 23, 2026, so it has no link until an https address works.
 
 ## Notes for the lawyer's review
 

@@ -1,6 +1,6 @@
 # Release checklist: Fixline (Snap311)
 
-This checklist is v1.0's. For what came after v2.0, go to [Since v2.0](#since-v20), which is v2.0.1, and to [v2.0.2](#v202). What will be in the release after that is under [Next version](#next-version).
+This checklist is v1.0's. For what came after v2.0, go to [Since v2.0](#since-v20), which is v2.0.1, to [v2.0.2](#v202) and to [v2.0.3](#v203).
 
 Built from `engineering:deploy-checklist`, adapted to this stack. Every line gives its evidence: a command and its output, or a file. A box is ticked only when that evidence is on `main`. An unticked line names who still has to do it.
 
@@ -375,10 +375,17 @@ v2.0.2 is v2.0.1 (`ddb6d0e`) with two more pull requests, both merged on Decembe
 
 **What stays as in v2.0.1:**
 - **From January 1, 2027, no check for existing reports in Los Angeles,** until the city publishes its 2027 dataset and Fixline has it. #240 isn't in v2.0.2.
-- **A 911 warning can still be missed** (#317, #359), or be lost in a few rare faults on the server (#339). A second one can be lost if it arrives just as the first late alert is being closed (#379). On Android, a late 911 alert can, in rare cases, come up once more after it was answered (#317, #360). Nobody can tell from the alert whether it's new. If anyone is in danger, call 911. Only if you know that nobody is, press *Close* again. [STATUS](STATUS.md#known-limitations) has all of these. What #359 does in v2.0.2 stands there under [Now](STATUS.md#now-dec-23-2026), "After v2.0.2", because the next version repairs it.
+- **A 911 warning can still be missed** (#317, #359), or be lost in a few rare faults on the server (#339). A second one can be lost if it arrives just as the first late alert is being closed (#379). On Android, a late 911 alert can, in rare cases, come up once more after it was answered (#317, #360). Nobody can tell from the alert whether it's new. If anyone is in danger, call 911. Only if you know that nobody is, press *Close* again. [STATUS](STATUS.md#known-limitations) has all of these. What #359 does in v2.0.2 stands there under [Now](STATUS.md#now-dec-23-2026), "New in v2.0.3", because v2.0.3 repairs it.
 
-## Next version
-What is on its way into the release after v2.0.2. It isn't released, and it has no number and no date yet. Three changes to the 911 warnings and the 911 link stand here. The other fixes after v2.0.2 are in [STATUS](STATUS.md#now-dec-23-2026), under "After v2.0.2".
+## v2.0.3
+v2.0.3 is v2.0.2 with everything that merged after it, up to January 2, 2027 (`git log --first-parent --merges --oneline v2.0.2..v2.0.3`), and one change on top that sets the version number and updates these pages. Dhruv said yes to it that day ([decision](DECISIONS.md#2027-01-02)), and knew that two limits with 911 stay (below).
+
+**911, the reason for this release.** Five repairs:
+1. **A tap on a 911 button no longer goes out late** (#393). In v2.0.2 and earlier, on an iPhone, a tap beside a finger that rests on the screen can wait and go out with the next tap somewhere else. Now a press on a 911 button counts only if it belongs to a touch in which a finger landed on that button ([decision](DECISIONS.md#2026-12-30)).
+2. **A second late warning is no longer lost behind the first** (#379, #360), below.
+3. **On the iPhone, a late warning is no longer lost if it lands just as you leave the app** (#359), below.
+4. **A few rare faults on the server no longer cost a warning that Claude has given** (#339, [decision](DECISIONS.md#2026-12-27)).
+5. **The link *In danger? Call 911* stands at the top of every view of Result** (#380, #384), below.
 
 **The late 911 alert: a second warning is no longer lost behind the first** (#379, and with it #360). That's the phone's own alert, which comes when Claude flags a danger after you've left that report's page. The [rule](DECISIONS.md#2026-12-28) says what it does and why.
 - **A second warning gets its own alert.** If you have two reports on the way and Claude flags both, the second alert comes after you've answered the first. In v2.0.2 and v2.0.1 the second warning can be lost. The second alert has words of its own: "Another possible emergency" and "This is a new warning about something you sent. If anyone is in danger, call 911."
@@ -390,19 +397,50 @@ What is on its way into the release after v2.0.2. It isn't released, and it has 
 - **What it costs:** you can see two alerts about the same thing, and the same warning can come up twice if you press *Call 911* on it within 2.1 seconds. The rest is in [STATUS](STATUS.md#known-limitations), with the rare cases that are left.
 - **A warning can still be missed** as before, if Fixline is closed or in the background when Claude answers (#317), and if Claude's answer is broken in a way that the server can't tell from the text on a sign (#339).
 
-**What has been checked of the late alert:** the app's tests, a model of both phones, and pictures on simulated phones on December 30, 2026, in a test copy that can't call anyone (points 1 and 4 below). Nobody pressed a button in them. No real phone has shown it. On the iPhone Simulator, on a plain page and not in our app, an alert asked for while the app was being left didn't appear, 3 of 3 times, and two alerts stood whole one behind the other, 2 of 2 times.
-
-**What has to be looked at in the late alert before the tag,** on the iPhone Simulator and the Android emulator, only in the test copy that can't call anyone:
-1. **Done: the title "Another possible emergency"** on Android, 360 dp wide, at 200 % text. It takes two lines, and "emergency" isn't cut off. All of the text and both buttons are in sight.
-2. **Two alerts, one after the other,** on each phone: the second comes after *Close* on the first, and *Close* doesn't count on it for 2.1 seconds.
-3. **A warning that is still owed comes back after another alert of the app has replaced it** (#360), on Android.
-4. **Done: two alerts with different words at the iPhone's largest text size** (#359), on an iPhone 17 Pro and an SE 3. The hidden one doesn't stick out, and the front one's title and both buttons are whole. The end of its text is out of sight, with one alert as with two ([STATUS](STATUS.md#known-limitations)).
-
-These checks can't show how long a phone takes to open a call. Never press *Call 911* to test it.
-
 **The link *In danger? Call 911* stands at the top right on every view of Result** (#380, #384):
 - **What was wrong:** v2.0.1 and v2.0.2 don't have it while a photo is being identified, after that failed, or on the list of categories. On the finished result it was at the very end. In v2.0.2, if the result was short, that was exactly where *Cancel* or *Use this category* had been a moment before, so a finger could land on it and open the phone's call screen. For v2.0.1 that wasn't worked out.
 - **What is new:** it stands in the bar at the top, opposite the back arrow, and doesn't scroll. It's there beside the red *Call 911* card too. "Step 2 of 2" and the time are now the first line of the page. With large text on a phone held upright, the bar shows only the arrow and the link. On the iPhone, the page of Report starts 4 points lower.
 - **What can still happen** ([STATUS](STATUS.md#known-limitations)): the link can come up under your finger if you turn the phone just as you press a button on Result. It can also on a small, old Android phone with the largest text, if *Identify* is tapped twice quickly while the keyboard is open.
 - **A distance no longer breaks before its "m"** at large text, as in "within 75 m" (#380).
-- **Not checked:** no phone has shown any of this. The places of the buttons and the link are calculated.
+- **Seen** on December 29 and 30, 2026, on two simulated iPhones (17 Pro and SE 3) and an Android emulator in two sizes, in a test copy that can't call anyone ([decision](DECISIONS.md#2026-12-28)). No real phone has shown it.
+
+**Los Angeles in January** (#240): the city starts a new dataset each year, and the one for 2027 isn't out yet. Until Fixline can read it, the check looks in the 2026 records through January 30 and says that newer reports may be missing. From January 31 it asks nothing and says that it's incomplete. It never says that there are none. In v2.0.2 and earlier the check is off from January 1 ([STATUS](STATUS.md#now-dec-23-2026), One date).
+
+**Small things in the app** (#242, #261, #329, #345, #388, and parts of #334 and #366): what they are and which were seen is in [STATUS](STATUS.md#now-dec-23-2026), under "New in v2.0.3".
+
+**For whoever runs the server:**
+- **Update the server together with the app.** The change for Los Angeles and the one for #339 are on the server.
+- **`/map/save` takes a report only from a place where `/report` would write one** (#354). Anywhere else it answers 422.
+- **An upload that stops arriving gets a 408** after 60 seconds, and its connection is closed (#371, in part). One that keeps moving is never cut.
+- **The 413 for an upload over 11 MB goes out at once,** and the server reads the rest before it closes the connection (#326).
+- **`/classify` answers 400 to a location that isn't on the map** (#370).
+- **San Diego's file in `serve/cache/` gets smaller at the first start** (#386). Only the eight columns Fixline uses stay. A whole copy from an earlier version is cut down or removed.
+- **A report title over 80 characters ends with "…"** (#349).
+- **The pack for the rest of California is 1.2.0** (#313): ten phone numbers without a source are gone. No answer carried them.
+
+**Packages** (#331): 51 security alerts are fixed, all in packages that other packages bring along. None was in the app on a phone.
+
+**What was checked:**
+1. **The tests,** with each pull request and on the last content of this release.
+2. **Los Angeles in January:** on January 1, 2027, at 08:07 UTC, just after midnight there, every test file about Los Angeles passed on `main` at `cf6490c`, 4,898 tests for the server and 939 for the app. They use stand-ins for the city. Nobody has asked the city's real records in January.
+3. **One finger on a 911 button still presses every time:** 41 of 41 presses on both simulated phones on December 30, 2026, with harmless buttons that use the same code (#393).
+4. **The late alert in pictures,** on both simulated phones on December 30, 2026, in a test copy that can't call anyone. Nobody pressed a button in them:
+   - the title "Another possible emergency" on Android, 360 dp wide, at 200 % text. It takes two lines, and "emergency" isn't cut off. All of the text and both buttons are in sight;
+   - two alerts with different words at the iPhone's largest text size (#359), on an iPhone 17 Pro and an SE 3. The hidden one doesn't stick out, and the front one's title and both buttons are whole. The end of its text is out of sight, with one alert as with two ([STATUS](STATUS.md#known-limitations)).
+5. **The late alert in a model of both phones,** besides the app's tests ([decision](DECISIONS.md#2026-12-30)). On the iPhone Simulator, on a plain page and not in our app, an alert asked for while the app was being left didn't appear, 3 of 3 times, and two alerts stood whole one behind the other, 2 of 2 times.
+6. **The 12 report pages** outside the three cities, on January 2, 2027, each opened once: 11 still name what Fixline says they take. Hayward's didn't load ([DATA_SOURCES](DATA_SOURCES.md#where-to-file-destinations-not-data)).
+
+**What has to pass before the tag,** on the commit that gets it: `scripts/check_all.sh --no-cache`, and one CI run on `main`, started by hand (Pre-deploy, above).
+
+**What wasn't checked:**
+- **No real phone has shown v2.0.3,** and its own build wasn't opened.
+- **Two looks at the late alert that were planned before the tag** weren't done. Only the tests and the model of both phones show these:
+  - two alerts, one after the other, on each phone: the second comes after *Close* on the first, and *Close* doesn't count on it for 2.1 seconds;
+  - on Android, a warning that is still owed comes back after another alert of the app has replaced it (#360).
+- **How long a phone takes to open a call.** Never press a 911 button to test it.
+
+**What stays as in v2.0.2:**
+- **A tap beside a resting finger can be lost,** *Call 911* included (#361). Lift all your fingers and tap again.
+- **A late 911 alert can come up in front of a call that is just starting** from the red card or the link (#383). If anyone is in danger and the call hasn't started, press *Call 911* on the alert. In v2.0.3 the link stands in more places, so this can happen in more places too.
+- **A 911 warning can still be missed** if Fixline is closed or in the background when Claude answers (#317), and in rare cases while it's open. [STATUS](STATUS.md#known-limitations) has all of these.
+- **On the live map,** a place's own pin is usually hidden behind its card (#336), and on the iPhone, pins and rings stand 8 to 11 points to the right of and below their place (#367). If you turn the phone while a card is open and close it there, the pin can be cut off or off the map (#390).

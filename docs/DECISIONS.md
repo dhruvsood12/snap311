@@ -824,7 +824,7 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
 ## 2026-12-31
 - **DECIDED (2026-12-31): the repository may go public while the late 911 tap (#393) is still in the released version.** Dhruv's yes of December 30 was for a tap that gets lost (#361). This one is different: a call can start when nobody expects it any more, *Call 911* on the red card included. Dhruv had been told that, and that the repair was ready. They typed at 13:01 UTC, in the coordinator's session: "ill make it public". They added: "but before going public I need a final progress check in percentage". Dhruv made it public themself a few minutes later, at about 13:08 UTC.
   - **What to do in v2.0.2 and earlier:** if a call has started, stay on the line and say it was a mistake. `docs/STATUS.md`, Known limitations, has the details.
-  - **The repair** is the one of December 30 ([above](#2026-12-30)). No release has it yet.
+  - **The repair** is the one of December 30 ([above](#2026-12-30)). No release had it then. v2.0.3 has it ([2027-01-02](#2027-01-02)).
 
 ## 2027-01-02
 - **A California city's phone number stays on file only if a page of that city says that the line takes street reports (#313).** The rule is the reply on the issue, after SHOOP111 had checked the numbers there. 13 numbers had no record of what their line is for. One was the Sheriff's, in Santa Clarita.
