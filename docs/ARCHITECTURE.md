@@ -65,7 +65,7 @@ The JSON schemas in [contracts](../contracts/README.md) define the messages betw
 
 Each category was measured before it was switched on: [Los Angeles](evidence/v2/la_tiers.md), [San Diego](evidence/v2/sd_tiers.md).
 
-Anywhere else in California there is no source, so nothing is looked up. One more pack lists links and phone numbers for some of those places. The server sends a link only when someone has read the page and written down which problems it names (`takes` in [ca_generic.json](../contracts/jurisdictions/ca_generic.json)). The rest stay on the server, because nobody has written down what each one is for (`answer_filing` in [context.py](../serve/context.py)).
+Anywhere else in California there is no source, so nothing is looked up. One more pack lists links for some of those places, and a phone number for three. The server sends a link only when someone has read the page and written down which problems it names (`takes` in [ca_generic.json](../contracts/jurisdictions/ca_generic.json)). The other links stay on the server, because nobody has written down what each one is for. So do the phone numbers, which the app doesn't show (`answer_filing` in [context.py](../serve/context.py)).
 
 ## Trust boundaries
 | Who | What they get | What they don't get |

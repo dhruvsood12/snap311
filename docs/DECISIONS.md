@@ -826,11 +826,21 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
   - **What to do in v2.0.2 and earlier:** if a call has started, stay on the line and say it was a mistake. `docs/STATUS.md`, Known limitations, has the details.
   - **The repair** is the one of December 30 ([above](#2026-12-30)). No release has it yet.
 
+## 2027-01-02
+- **A California city's phone number stays on file only if a page of that city says that the line takes street reports (#313).** The rule is the reply on the issue, after SHOOP111 had checked the numbers there. 13 numbers had no record of what their line is for. One was the Sheriff's, in Santa Clarita.
+  - **Three stay,** each with a `phone_line`, what the page says the line is for: Sacramento, San Bernardino and Pasadena. The pages were opened on January 2, 2027, and the links are in each place's `note` in `contracts/jurisdictions/ca_generic.json`.
+  - **Ten are gone.** Garden Grove's page lists its number for general questions. Santa Ana's page on potholes gives another number. On the pages opened for Irvine, Fontana and Escondido it is City Hall's. The sites of Fresno, Santa Clarita, Salinas, Torrance and Victorville refused our request, so their pages weren't read. Fresno's 311 probably takes street reports, and its number can come back once someone has read the page.
+  - **From now on** the schema refuses a number without a `phone_line`.
+  - **Nothing changes in the app.** No answer of the server carried these numbers before, and none does now.
+- **DECIDED: nobody reads the second evaluation run's answers for now (#341).** The coordinator's list for Dhruv had, as number 2, reading the second run's 119 answers. Dhruv typed on January 2, 2027, in the coordinator's session: "skip 2 and 3".
+  - **What was done instead:** two agents and a script looked through the 119 answers for anything about a person, such as a name or a license plate, and found nothing. No person has read them. Dhruv had gone through the first run's.
+  - **What it doesn't change:** the evaluation's own rule asks a person to read every answer before its result counts ([2026-12-21](#2026-12-21)). So run 2 stays without a final result, and written reports in Los Angeles and San Diego stay off.
+
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the open Dependabot alert on `plist` in Expo's build tooling (#292; the first scan's 11 are all fixed, `docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
   - Note (2026-12-24): GitHub withdrew the `plist` alert. Six newer ones are open (`docs/STATUS.md`, Known limitations, security).
-- Open with Dhruv: the read of run 2's 119 answers (2026-12-23). Until it is done, run 2 has no final result.
+- Skipped by Dhruv on January 2, 2027 ([2027-01-02](#2027-01-02)): the read of run 2's 119 answers (2026-12-23). Until somebody does it, run 2 has no final result.
 - Deferred past v1 (2026-12-17): the Gradle download for an Android dev build, a server-side `reports:save` dedupe, react-native 0.88.2, and the ring merge pass (`docs/STATUS.md`, Deferred past v1).
 - V2, open with Dhruv:
   - **Note, December 24, 2026: only the first of these three is still open.** The back end has merged, so the moment for the second has passed. Everything in the third has an answer:

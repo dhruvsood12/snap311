@@ -1,6 +1,7 @@
-"""No answer of the server carries a link, phone number or app that nobody has read a page for. The generic pack
-(contracts/jurisdictions/ca_generic.json) lists them from the first link check. They stay in the file because the report
-writer's evaluation builds two of its places' prompts from it. The app's half is in mobile/scripts/unread.test.mjs."""
+"""No answer of the server carries a link that nobody has read a page for, or any phone number or app outside the three
+cities. The generic pack (contracts/jurisdictions/ca_generic.json) lists them. The links and apps come from the first
+link check, and they stay in the file because the report writer's evaluation builds two of its places' prompts from it.
+The app's half is in mobile/scripts/unread.test.mjs."""
 import json
 from types import SimpleNamespace
 
@@ -34,7 +35,7 @@ def key(place):
     return f"{place['kind']}-{place['name']}"
 
 
-def test_the_pack_still_lists_contacts_nobody_has_read_a_page_for():
+def test_the_pack_still_lists_contacts_that_stay_on_the_server():
     assert sum(1 for p in PLACES if p["web"] and not p.get("takes")) >= 1
     assert sum(1 for p in PLACES if p["phone"]) >= 1
 
