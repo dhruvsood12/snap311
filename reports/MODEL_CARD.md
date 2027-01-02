@@ -12,7 +12,6 @@ A 17-way (`contracts/categories.json: classes`) image classifier that maps a res
 
 ### Intended use
 - **For:** suggesting one of the 17 categories for a street photo in San Francisco, with a person confirming.
-- **Not for:** any decision about a person, or enforcement.
 - **Outside San Francisco:** Fixline runs the model there too, but its accuracy there is unmeasured.
 - **The photos' licence,** in the words of [DATA_SOURCES.md](../docs/DATA_SOURCES.md#training-photos-for-fixlines-model): "The dataset is PDDL. Whether the PDDL also covers the photos residents attached to cases, which the dataset only links to, is UNVERIFIED and is a question for the lawyer's review."
 
