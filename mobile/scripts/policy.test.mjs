@@ -158,7 +158,7 @@ test('the operator line, the contact paragraph and its GitHub Issues link are ex
     assert.deepEqual(contact.body, [OPERATOR, CONTACT, { links: [CONTACT_LINK] }], `${document.title}: the operator line, the paragraph, then the one link`);
     assert.equal(contact.body[2].links[0], CONTACT_LINK, `${document.title}: the link is the shared constant`);
   }
-  assert.equal(PRIVACY_UPDATED, 'Last updated: December 28, 2026', 'the privacy date moves whenever the policy text changes');
+  assert.equal(PRIVACY_UPDATED, 'Last updated: January 2, 2027', 'the privacy date moves whenever the policy text changes');
   assert.equal(TERMS_UPDATED, 'Last updated: December 28, 2026', 'and so does the date of the terms');
   assert.equal(PRIVACY.updated, PRIVACY_UPDATED);
   assert.equal(TERMS.updated, TERMS_UPDATED);
@@ -319,7 +319,7 @@ test('everything that depends on the map backend deploy sits in the one live map
     'publicReport marks a SEED_MODEL_VERSION entry demo: true and gives out nothing else about model_version (#333)',
   );
   assert.match(live, /and the map service refuses them\./, 'save throws encampment_not_mapped');
-  assert.match(live, /Map entries are hidden from the map after 90 days and deleted within about a day after that\./, 'the 90-day query window and the daily expireOld with RETENTION_ENABLED true');
+  assert.match(live, /Map entries are hidden from the map after 90 days and deleted within about a day after that\. The demo reports, which we made up, stay\. To ask us to remove an entry,/, 'the 90-day query window and the daily expireOld with RETENTION_ENABLED true, and the demo reports neither touches (#343)');
   for (const gone of [/not rounded/, /no automatic expiry/, /by hand/, /earlier versions/i, /every stored detail/, /exact location/]) {
     assert.doesNotMatch(live, gone, `the post-#160 section drops the v1 wording ${gone}`);
   }

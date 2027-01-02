@@ -85,7 +85,7 @@ Claude's cost is the same in all three. It depends on the reports written, not o
 | Connections that stall | **Partly done** (#371) | A request body that stops arriving gets a 408 after about a minute, and its connection is closed. Still open: a cap on the number of connections (`--limit-concurrency`), and a time limit for one that sends nothing or never finishes its headers. uvicorn has no such limit, so that part needs a proxy in front, or another server. A sender that drips one byte every few seconds can still hold a connection ([serve/README.md](../serve/README.md)) |
 | A tap that can be lost while another finger rests on the screen | **Open** (#361) | *Call 911* is among those buttons. The repair comes before the app is hosted ([decision](DECISIONS.md#2026-12-30)) |
 | HTTPS only | **Open** (#255) | The app still accepts an `http` address |
-| Data retention | **Done.** The API saves no photo, location or note. The map hides entries after 90 days, then deletes them | Set `RETENTION_ENABLED` and `MAP_WRITE_KEY` again on any new map deployment |
+| Data retention | **Done.** The API saves no photo, location or note. The map hides entries after 90 days, then deletes them, except for the made-up demo reports | Set `RETENTION_ENABLED` and `MAP_WRITE_KEY` again on any new map deployment |
 | Privacy policy | **Open** (#316) | It names a tunnel service, but not a company that hosts our server |
 | "No public API" | **Open** (#316) | [SECURITY.md](../SECURITY.md) and the [README](../README.md) say so today |
 | Knowing when it's down | **Open** (#244) | `/health` doesn't report San Diego's file, and nothing watches `/health` |
