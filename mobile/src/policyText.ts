@@ -19,11 +19,11 @@ export const CONTACT =
 
 export const CONTACT_LINK: PolicyLink = { label: 'snap311 issues on GitHub', url: 'https://github.com/dhruvsood12/snap311/issues' };
 
-export const PRIVACY_UPDATED = 'Last updated: December 28, 2026';
+export const PRIVACY_UPDATED = 'Last updated: January 2, 2027';
 
 export const TERMS_UPDATED = 'Last updated: December 28, 2026';
 
-export const MAP_BACKEND_DESCRIBED = '6f2f47f';
+export const MAP_BACKEND_DESCRIBED = 'ba34103';
 
 export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
   id: 'live-map',
@@ -47,7 +47,7 @@ export const DEPLOY_DEPENDENT_MAP_SECTION: PolicySection = {
     "For about a day, the map service also keeps a short record of each Add to map and +1, so that a repeated request isn't counted twice. The record has a random number, the map entry and, for a +1, the new count. It doesn't say who tapped.",
     'Anyone can see the map. The map service gives out only the kind of problem, the kind of city work it belongs to, the rounded location, the day it was added, the +1 count and, if one was found, the name of the area near it. Entries we made up to show how the map works are marked as demo.',
     "The app doesn't offer to add encampment reports to the map, and the map service refuses them.",
-    "Map entries are hidden from the map after 90 days and deleted within about a day after that. To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address. An entry doesn't say who added it.",
+    "Map entries are hidden from the map after 90 days and deleted within about a day after that. The demo reports, which we made up, stay. To ask us to remove an entry, use the contact details below. Tell us the neighborhood or a rough area, the day and the kind of problem. Requests are public, so never give a street address. An entry doesn't say who added it.",
   ],
 };
 
