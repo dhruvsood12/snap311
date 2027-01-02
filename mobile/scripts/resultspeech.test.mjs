@@ -3,7 +3,7 @@ import test from 'node:test';
 import { appModule, stubModule } from './appModules.mjs';
 import { liveApp } from './renderApp.mjs';
 import { BACK } from './linkInBar.mjs';
-import { CLASSIFIED, example, json, log, open, reports, type } from './resultScreen.mjs';
+import { CHECKED, CLASSIFIED, checkWith, copied, example, json, log, open, reports, type } from './resultScreen.mjs';
 
 const lookups = [];
 stubModule('../location', { ...(await appModule('location.ts')), geocodeAddress: (query) => new Promise((resolve) => lookups.push({ query, resolve })) });
@@ -27,6 +27,72 @@ test('Result opens on "Identifying…": it takes focus, so the first thing heard
 test('a quick answer replaces the opening focus move, so focus lands once, on the category', async (t) => {
   await open(t);
   assert.deepEqual(log.filter(([kind]) => kind === 'focus'), [['focus', 'Pothole or street pavement damage']]);
+});
+
+const NOT_YET = { error: 'report_unavailable', detail: 'the report writer is not yet available for this city' };
+const tickBox = (screen) => screen.parts().find((part) => part.host && part.props.accessibilityRole === 'checkbox');
+
+test('a spot the app takes for San Francisco and the server does not: "not yet" is final there, whatever is pressed next, and San Francisco is no longer named (#242)', async (t) => {
+  const NOT_HERE = "Fixline can't write reports for this spot yet. Copy the details and report the problem to your city or county.";
+  const screen = await open(t, { check: () => json({}, 500) });
+  tickBox(screen).props.onPress();
+  await screen.pass(2000);
+  await screen.press(WRITE);
+  log.length = 0;
+  await screen.answer(0, NOT_YET, 503);
+  await screen.pass(2000);
+  assert.deepEqual(log, [['focus', NOT_HERE]], 'the line is read once, by focus');
+  const final = (when) => {
+    assert.ok(screen.text().includes(NOT_HERE), `${when}: ${screen.text()}`);
+    assert.ok(screen.text().includes('City or county not found') && screen.text().includes("Couldn't find the city or county"), when);
+    assert.doesNotMatch(screen.text(), /sf311|SF Public Works|Retry check|File without the check/, when);
+    assert.deepEqual([tickBox(screen), screen.has(WRITE), screen.has('Open sf311.org')], [undefined, false, false], when);
+    assert.equal(reports.length, 1, `${when}: nothing more is sent`);
+  };
+  final('at once');
+  copied.length = 0;
+  await screen.press('Copy details');
+  assert.equal(copied.length, 1);
+  assert.doesNotMatch(copied[0], /Usually handled by|PW/, 'the copied details name no San Francisco department');
+  log.length = 0;
+  await screen.press('Try again');
+  final('after another failed check');
+  assert.doesNotMatch(JSON.stringify(log), /Duplicate check|open reports/i, 'and the failed check is spoken as the screen shows it');
+  await screen.press('Change category');
+  await screen.press(SIDEWALK_OPTION);
+  await screen.press('Use this category');
+  final('with another category');
+  const oakland = example('context.response.ca_generic.json');
+  checkWith(() => json(oakland));
+  await screen.press('Try again');
+  assert.doesNotMatch(screen.text(), /City or county not found|this spot/, 'the server names the city in the end, and the page follows');
+  assert.ok(screen.text().includes(oakland.filing.name));
+  assert.equal(screen.has(WRITE), false);
+});
+
+test('in San Francisco itself "not yet" is final too: another category keeps the city, its link and the line, and offers no second try (#242)', async (t) => {
+  const HERE = { ...CHECKED, jurisdiction: { id: 'sf', kind: 'adapter_city', name: 'San Francisco', county: 'San Francisco', near_boundary: false } };
+  const screen = await open(t, { check: HERE });
+  await screen.press(WRITE);
+  await screen.answer(0, NOT_YET, 503);
+  await screen.pass(2000);
+  const final = (when) => {
+    assert.ok(screen.text().includes("Fixline can't write reports for San Francisco yet. Copy the details and file them with SF311."), `${when}: ${screen.text()}`);
+    assert.ok(screen.text().includes('SF Public Works') && screen.has('Open sf311.org') && screen.has('Copy details for the city'), when);
+    assert.deepEqual([screen.has(WRITE), screen.has('Try again'), reports.length], [false, false, 1], when);
+  };
+  final('at once');
+  let answer;
+  checkWith(() => new Promise((resolve) => {
+    answer = resolve;
+  }));
+  await screen.press(CHANGE);
+  await screen.press(SIDEWALK_OPTION);
+  await screen.press('Use this category');
+  assert.ok(screen.text().includes('SF Public Works') && !screen.has(WRITE), `while the check runs: ${screen.text()}`);
+  answer(json(HERE));
+  await screen.pass(2000);
+  final('with another category');
 });
 
 for (const [name, fail, reason] of [

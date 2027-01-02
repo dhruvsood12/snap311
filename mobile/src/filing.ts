@@ -116,7 +116,7 @@ function howToFile(plan: FilingPlan) {
     return `Paste the report into the ${plan.app} app.`;
   }
   if (plan.phone) {
-    return `Call ${plan.phone} to report it.`;
+    return `Call ${plan.phone}${plan.phoneLabel ? ` (${plan.phoneLabel})` : ''} to report it.`;
   }
   if (plan.outside) {
     return 'There is no filing link outside California.';

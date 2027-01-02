@@ -1,6 +1,7 @@
 import type { CityContext, Filing, Jurisdiction, NearbyReport, RequestType } from './api/types';
 import { type CheckNews, checkNews, countyText, findingPlaceText, lastYearText, linkText, noLinkText, outsideCaliforniaText, placeLostText, placeNews, reportPageText, retryOrCopyText, writerOffText } from './a11yText';
 import { agencyTitle } from './categories';
+import { daysAgo } from './elapsed';
 import { type FilingPlan, filingPlan, pageNames, routeDetailText, routeWhyText, safeUrl } from './filing';
 import { type CityId, PLACE_CITIES, type Point, cityAt, pacificDate } from './place';
 
@@ -208,14 +209,24 @@ const AGE_ROUNDING_DAYS = 0.005;
 
 type CheckAnswer = { jurisdiction?: Jurisdiction | null; nearby_open: readonly NearbyReport[]; data_as_of: string };
 
+function checkedAt(report: Pick<NearbyReport, 'requested_at' | 'days_open'>, rounding = 0) {
+  return Date.parse(`${report.requested_at}Z`) + (report.days_open + rounding) * DAY_MS;
+}
+
+export function filedText(report: Pick<NearbyReport, 'requested_at' | 'days_open'>) {
+  const now = checkedAt(report);
+  const filed = Date.parse(report.requested_at.slice(0, 10));
+  const days = Number.isFinite(now) && Number.isFinite(filed) ? Math.floor(now / DAY_MS) - filed / DAY_MS : Math.round(report.days_open);
+  return daysAgo(Math.max(0, days));
+}
+
 export function lastYearChecked(context: CheckAnswer): number | null {
   const [newest] = context.nearby_open;
   if (context.jurisdiction?.id !== 'la' || !newest) {
     return null;
   }
   const lastRecord = Number(context.data_as_of.slice(0, 4));
-  const checkedAt = new Date(Date.parse(`${newest.requested_at}Z`) + (newest.days_open + AGE_ROUNDING_DAYS) * DAY_MS);
-  return lastRecord < checkedAt.getUTCFullYear() ? lastRecord : null;
+  return lastRecord < new Date(checkedAt(newest, AGE_ROUNDING_DAYS)).getUTCFullYear() ? lastRecord : null;
 }
 
 export function lastYearLine(context: CheckAnswer) {
@@ -255,12 +266,12 @@ export function checkStarts(location: Point | null, radius: number, retry: boole
   return placeKnown(null, location) ? checkNews({ state: 'loading' }, radius, retry) : placeNews('finding', retry);
 }
 
-export function checkFails(city: CityContext | null, location: Point | null, radius: number, retry: boolean): CheckNews {
+export function checkFails(city: CityContext | null, location: Point | null, radius: number, retry: boolean, refused = false): CheckNews {
   if (!placeKnown(city, location)) {
     return placeNews('lost', retry);
   }
   const incomplete = !!city && missingYear(city) !== null;
-  return checkNews({ state: 'error', incomplete }, radius, retry, offersReport(city, location) ? null : noReportText(city, location, !incomplete));
+  return checkNews({ state: 'error', incomplete }, radius, retry, !refused && offersReport(city, location) ? null : noReportText(city, location, !incomplete && !refused));
 }
 
 export function elsewhereNews(context: CityAnswer, location: Point | null): CheckNews | null {
