@@ -161,7 +161,8 @@
           {"if": {"required": ["takes"]},
            "then": {"properties": {"web": {"type": "string"}, "verified_on": {"type": "string"}, "verification": {"const": "page_read"}}},
            "else": {"properties": {"verification": {"not": {"const": "page_read"}}}}},
-          {"if": {"required": ["phone_line"]}, "then": {"properties": {"phone": {"type": "string"}}}}
+          {"if": {"required": ["phone_line"]}, "then": {"properties": {"phone": {"type": "string"}}}},
+          {"if": {"properties": {"phone": {"type": "string"}}}, "then": {"required": ["phone_line"]}}
         ],
         "properties": {
           "name": {"type": "string", "minLength": 1},
@@ -171,7 +172,7 @@
           "takes": {"type": "array", "minItems": 2, "uniqueItems": true, "items": {"enum": ["pothole", "streetlight", "graffiti", "dumping"]},
                     "description": "Which of four kinds of problem the page itself named when someone opened it on verified_on. The app opens no link without it"},
           "phone": {"type": ["string", "null"]},
-          "phone_line": {"type": "string", "minLength": 1, "description": "What the page says the phone line is for. A phone without it is shown to nobody"},
+          "phone_line": {"type": "string", "pattern": "\\S", "description": "What a city page that someone read says the phone line is for. Every phone needs it. The app shows neither"},
           "app": {"type": ["string", "null"], "description": "App name, not a link"},
           "verified_on": {"oneOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
           "verification": {"enum": ["page_read", "curl_ok", "read_from_official_page", null],
