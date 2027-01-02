@@ -449,12 +449,12 @@ test('source guard: the duplicate check announces its result where it arrives, n
   const errors = effect.split("setContextState('error');").length - 1;
   assert.equal(errors, 2, 'the check fails in two places: nearby_checked false and a rejected request');
   assert.equal(
-    [...effect.matchAll(/setContextState\('error'\); (?:settle\(checkFails\(known|tell\(checkFails\(null), location, NEARBY_RADIUS_M, retry\)\);/g)].length,
+    [...effect.matchAll(/setContextState\('error'\); (?:settle\(lost && !known\?\.jurisdiction \? placeNews\('lost', retry\) : checkFails\(known|tell\(lost \? placeNews\('lost', retry\) : checkFails\(null), location, NEARBY_RADIUS_M, retry\)\);/g)].length,
     errors,
     'each failure must be announced right after the state changes, and say whether the tick box is there',
   );
-  assert.ok(effect.includes('const known = fits ? answerFor(result) : null; setContext(known); const unavailable = (failed: boolean) => (offersReport(known, location) ? null : noReportText(known, location, failed));'), 'what is said and what is shown come from the same answer');
-  assert.ok(code.includes("const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error' && !missing, selected);"), 'and from the same words');
+  assert.ok(effect.includes('const known = fits ? answerFor(result) : null; setContext(known); const unavailable = (failed: boolean) => (!refused && offersReport(known, location) ? null : noReportText(known, location, failed));'), 'what is said and what is shown come from the same answer');
+  assert.ok(code.includes("const noReportLine = lost ? writerOffHereText() : checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error' && !missing, selected);"), 'and from the same words');
   assert.equal(code.split('checkFails(').length - 1, 2, 'unticking the box must not announce the failure again');
   const service = readFileSync(join(SRC, 'cityService.ts'), 'utf8').replace(/\s+/g, ' ');
   assert.match(service, /const incomplete = !!city && missingYear\(city\) !== null; return checkNews\(\{ state: 'error', incomplete \}, radius, retry, offersReport\(city, location\) \? null : noReportText\(city, location, !incomplete\)\);/, 'and the failure says whether the tick box is there');

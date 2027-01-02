@@ -43,6 +43,7 @@ import {
   offMapText,
   placeLostBody,
   placeLostName,
+  placeNews,
   placeLostTitle,
   reportFailedText,
   reportWrittenText,
@@ -447,6 +448,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const [reportState, setReportState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [reportError, setReportError] = useState<string | null>(null);
   const [notYetLine, setNotYetLine] = useState<string | null>(null);
+  const [refused, setRefused] = useState<'place' | 'city' | null>(null);
   const reportRequest = useRef(0);
   const warned = useRef(false);
   const justWarned = useRef(false);
@@ -656,7 +658,8 @@ function Result({ input }: { input: IdentifyRequest }) {
     const retry = retrying.current;
     retrying.current = false;
     setContextState('loading');
-    tell(checkStarts(location, NEARBY_RADIUS_M, retry));
+    const lost = refused === 'place';
+    tell(lost ? placeNews('finding', retry) : checkStarts(location, NEARBY_RADIUS_M, retry));
     let cancelled = false;
     api
       .context(selected, location)
@@ -665,7 +668,7 @@ function Result({ input }: { input: IdentifyRequest }) {
           const fits = contextFits(result, location);
           const known = fits ? answerFor(result) : null;
           setContext(known);
-          const unavailable = (failed: boolean) => (offersReport(known, location) ? null : noReportText(known, location, failed));
+          const unavailable = (failed: boolean) => (!refused && offersReport(known, location) ? null : noReportText(known, location, failed));
           const settle = (news: CheckNews) => tell(withRoute(news, known, location, () => (classification ? describeCategory(selected, classification).agency : null)));
           if (fits && noLiveCheck(result)) {
             setContextError(null);
@@ -679,7 +682,7 @@ function Result({ input }: { input: IdentifyRequest }) {
           } else if (!fits || result.nearby_checked === false) {
             setContextError(null);
             setContextState('error');
-            settle(checkFails(known, location, NEARBY_RADIUS_M, retry));
+            settle(lost && !known?.jurisdiction ? placeNews('lost', retry) : checkFails(known, location, NEARBY_RADIUS_M, retry));
           } else {
             setContextState('ready');
             settle(
@@ -697,7 +700,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         if (!cancelled) {
           setContextError(e instanceof Error ? e.message : String(e));
           setContextState('error');
-          tell(checkFails(null, location, NEARBY_RADIUS_M, retry));
+          tell(lost ? placeNews('lost', retry) : checkFails(null, location, NEARBY_RADIUS_M, retry));
         }
       });
     return () => {
@@ -839,8 +842,13 @@ function Result({ input }: { input: IdentifyRequest }) {
       }
     } catch (e) {
       if (id === reportRequest.current) {
+        const notYet = e instanceof ApiError && e.code === 'not_yet';
+        const unsure = !!location && !plan && !city?.jurisdiction;
         setReportError(reportFailure(e));
-        setNotYetLine(e instanceof ApiError && e.code === 'not_yet' ? (unsurePlace ? writerOffHereText() : noReportText(city, location, false, selected)) : null);
+        setNotYetLine(notYet ? (unsure ? writerOffHereText() : noReportText(city, location, false, selected)) : null);
+        if (notYet) {
+          setRefused(unsure ? 'place' : 'city');
+        }
         setReportState('error');
       }
     }
@@ -1040,9 +1048,9 @@ function Result({ input }: { input: IdentifyRequest }) {
   const plan = resultPlan(city, location);
   const cityId = routeCityId(city, location);
   const service = cityServiceOf(cityId);
-  const sf = isSanFrancisco(city, location);
-  const unsurePlace = !plan && !city?.jurisdiction;
-  const placed = placeKnown(city, location);
+  const lost = refused === 'place' && !city?.jurisdiction;
+  const sf = !lost && isSanFrancisco(city, location);
+  const placed = !lost && placeKnown(city, location);
 
   if (picking) {
     const suggested = new Set(classification.top_k.map((candidate) => candidate.label));
@@ -1157,7 +1165,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const missing = context ? missingYear(context) : null;
   const contextSettled = !location || contextState === 'ready' || contextState === 'none' || contextState === 'skipped';
   const canWrite = contextSettled && (!hasDuplicate || duplicate !== null);
-  const canReport = offersReport(context, location);
+  const canReport = !refused && offersReport(context, location);
   const checking = !context && (contextState === 'idle' || contextState === 'loading');
   const notCityIssue = report?.category === 'not_a_311_issue';
   const knownReportLabel =
@@ -1172,7 +1180,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const mapped = !!report && onMap(report.category);
   const fileHint = plan ? fileHintText(plan) : sf ? SF_FILE_HINT : NO_REPORT_HINT;
   const failedHint = plan ? reportFailedHintText(plan) : sf ? SF_FAILED_HINT : '';
-  const noReportLine = checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error' && !missing, selected);
+  const noReportLine = lost ? writerOffHereText() : checking && placed ? CHECKING_HINT : noReportText(city, location, contextState === 'error' && !missing, selected);
   const copyLabel = !placed || plan?.outside ? COPY_DETAILS_NO_PLACE : elsewhere === 'county' ? COPY_DETAILS_COUNTY : COPY_DETAILS;
   const details = detailsText(
     {
@@ -1187,7 +1195,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     plan.url ? (
       <OpenFiling label={elsewhere ? openReportPageLabel(plan) : openFilingLabel(plan)} url={plan.url} />
     ) : null
-  ) : sf && !(unsurePlace && reportState === 'error' && notYetLine) ? (
+  ) : sf ? (
     <OpenSf311 />
   ) : null;
   const callLink =
@@ -1273,7 +1281,7 @@ function Result({ input }: { input: IdentifyRequest }) {
       {plan ? (
         <RoutedCard nameRef={routeName} name={plan.place} detail={route?.detail} group={group} why={route?.why} />
       ) : !placed ? (
-        <RoutedCard nameRef={routeName} name={contextState === 'error' ? placeLostName() : findingPlaceText()} group={group} />
+        <RoutedCard nameRef={routeName} name={contextState === 'idle' || contextState === 'loading' ? findingPlaceText() : placeLostName()} group={group} />
       ) : chosen.agency ? (
         <RoutedCard
           name={agencyTitle(chosen.agency)}
@@ -1354,7 +1362,7 @@ function Result({ input }: { input: IdentifyRequest }) {
         </GroupedList>
       ) : null}
 
-      {!placed && contextState === 'error' && !report && reportState !== 'loading' ? (
+      {!placed && (contextState === 'error' || contextState === 'skipped') && !report && reportState !== 'loading' ? (
         <View style={styles.section}>
           <FaultCard
             compact
@@ -1475,7 +1483,7 @@ function Result({ input }: { input: IdentifyRequest }) {
           </>
         ) : !report && !canReport ? (
           <>
-            <Text style={type.bodyMuted}>{noReportLine}</Text>
+            {reportState === 'error' ? null : <Text style={type.bodyMuted}>{noReportLine}</Text>}
             <CopyButton text={details} label={copyLabel} primary />
             {filingLink ? <View style={styles.grid}>{filingLink}</View> : null}
             {callLink}
@@ -1483,24 +1491,19 @@ function Result({ input }: { input: IdentifyRequest }) {
           </>
         ) : !report ? (
           <>
-            {reportState === 'error' && notYetLine ? null : (
-              <>
-                <PrimaryButton
-                  label={reportState === 'error' ? 'Try again' : 'Write my report'}
-                  onPress={writeReport}
-                  disabled={!canWrite}
-                  loading={reportState === 'loading'}
-                  accessibilityHint={canWrite ? undefined : hint}
-                />
-                <Text style={[type.small, styles.center]}>{hint}</Text>
-              </>
-            )}
+            <PrimaryButton
+              label={reportState === 'error' ? 'Try again' : 'Write my report'}
+              onPress={writeReport}
+              disabled={!canWrite}
+              loading={reportState === 'loading'}
+              accessibilityHint={canWrite ? undefined : hint}
+            />
+            <Text style={[type.small, styles.center]}>{hint}</Text>
             <View style={styles.grid}>
               <CopyButton text={details} label={copyLabel} />
               {filingLink}
             </View>
             {callLink}
-            {reportState === 'error' && notYetLine ? <Text style={[type.small, styles.center]}>{NO_REPORT_HINT}</Text> : null}
           </>
         ) : null}
       </View>

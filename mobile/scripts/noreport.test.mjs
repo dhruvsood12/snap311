@@ -350,7 +350,7 @@ for (const city of CITIES) {
     assert.equal(reports(), 1);
   });
 
-  test(`${city.place}, yes, but /report answers not yet: today's handling is still the backstop`, async (t) => {
+  test(`${city.place}, yes, but /report answers not yet: the line that says so is final, whatever the category`, async (t) => {
     const screen = await open(t, city.id, () => json(cityBody(city.id, { on: true, found: 0 })), {
       '/report': () => json({ error: 'report_unavailable', detail: 'the report writer is not yet available for this city' }, 503),
     });
@@ -361,8 +361,8 @@ for (const city of CITIES) {
     assert.equal(said.filter((line) => /danger|911/.test(line)).length, 0, 'and it is not spoken by itself');
     assert.equal(reports(), 1);
     await pickSidewalk(screen);
-    assert.match(footerOf(screen), /^Write my report Claude writes it in English/);
-    assert.ok(!screen.text().includes(HINT) && footerOf(screen), 'a new category starts over, and the 911 link stays in the bar');
+    assert.equal(footerOf(screen), [off(city), COPY, `Open ${city.channel}`, city.called, HINT].filter(Boolean).join(' '), 'the answer is about the city, so another category changes nothing, and the 911 link stays in the bar (#242)');
+    assert.equal(reports(), 1);
   });
 
   test(`${city.place}, yes, but the writer is down: Try again stays`, async (t) => {

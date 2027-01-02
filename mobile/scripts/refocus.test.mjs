@@ -128,11 +128,11 @@ test('round 10 (design L-c focus): after a 503 not yet the unmounted Write butto
   assert.match(code, /const faultLine = useRef<ComponentRef<typeof Text>>\(null\);/);
   assert.match(code, /<FaultCard kicker="Couldn't write the report" bodyRef=\{faultLine\} body=\{/, 'the report error card puts the ref on its line');
   const card = code.indexOf('<FaultCard kicker="Couldn\'t write the report"');
-  const footer = code.indexOf(') : !report ? (', card);
+  const footer = code.indexOf(') : !report && !canReport ? (', card);
   assert.ok(card > 0 && footer > card, 'the error card comes before the footer');
   assert.match(
     code.slice(footer),
-    /^\) : !report \? \( <> \{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton [^]*?<\/Text> <\/> \)\} <View style=\{styles\.grid\}> <CopyButton text=\{details\} label=\{copyLabel\} \/>/,
+    /^\) : !report && !canReport \? \( <> \{reportState === 'error' \? null : <Text style=\{type\.bodyMuted\}>\{noReportLine\}<\/Text>\} <CopyButton text=\{details\} label=\{copyLabel\} primary \/>/,
     'with no report yet, the next control after the hidden Write button is "Copy details for the city", not the report branch\'s "Copy report"',
   );
   assert.match(code, /const COPY_DETAILS = 'Copy details for the city';/);
@@ -230,6 +230,8 @@ function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, sav
     offersReport,
     setContextState: (state) => states.push(state),
     retrying,
+    refused: null,
+    placeNews: texts.placeNews,
     NEARBY_RADIUS_M: RADIUS,
     NEARBY_MAX: MAX,
     api: {

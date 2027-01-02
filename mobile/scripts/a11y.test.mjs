@@ -1375,7 +1375,7 @@ test('the written report takes focus at its title, then says it is ready; writin
   );
   assert.match(code, /function ReportCard\(\{ report, titleRef \}: \{ report: Report; titleRef: ComponentProps<typeof Text>\['ref'\] \}\)/);
   assert.match(code, /<LangText ref=\{titleRef\} lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/);
-  assert.match(code, /setContextState\('loading'\); tell\(checkStarts\(location, NEARBY_RADIUS_M, retry\)\);/);
+  assert.match(code, /setContextState\('loading'\); const lost = refused === 'place'; tell\(lost \? placeNews\('finding', retry\) : checkStarts\(location, NEARBY_RADIUS_M, retry\)\);/);
 });
 
 test('both Copy buttons say "Copied" the same way while copied, and copied is not a selected state', () => {
@@ -2091,6 +2091,7 @@ test('from 1.3x a selectable button without its check keeps the height and has i
     assert.equal(resting.above, resting.below, `${fontScale}: the same space above and below the words`);
     assert.equal(resting.above + resting.below, chosen.above + chosen.below, `${fontScale}: as high with the check as without it`);
     assert.ok(chosen.above >= 15 * 1.3 && chosen.below === 0, `${fontScale}: the check stands above the words`);
+    assert.deepEqual(secondaryRow(fontScale, { selected: false, disabled: true }), resting, `${fontScale}: a button that can't be pressed right now stays as high`);
     const plain = secondaryRow(fontScale, {});
     assert.deepEqual([plain.above, plain.below], [0, 0], `${fontScale}: a button that never gets a check keeps no space for one`);
     const linked = secondaryRow(fontScale, { selected: false, icon: 'arrowUpRight' });
@@ -3037,7 +3038,7 @@ test('"Open [city 311]" is a tinted button announced as a link that opens the ci
     /function OpenFiling\(\{ label, url \}: \{ label: string; url: string \}\) \{ const styles = useStyles\(\); return \( <SecondaryButton label=\{label\} accessibilityRole="link" tinted icon="arrowUpRight" onPress=\{\(\) => Linking\.openURL\(url\)\} style=\{styles\.cell\} \/> \); \}/,
   );
   assert.ok(
-    code.includes('const filingLink = plan ? ( plan.url ? ( <OpenFiling label={elsewhere ? openReportPageLabel(plan) : openFilingLabel(plan)} url={plan.url} /> ) : null ) : sf && !(unsurePlace && reportState === \'error\' && notYetLine) ? ( <OpenSf311 /> ) : null;'),
+    code.includes('const filingLink = plan ? ( plan.url ? ( <OpenFiling label={elsewhere ? openReportPageLabel(plan) : openFilingLabel(plan)} url={plan.url} /> ) : null ) : sf ? ( <OpenSf311 /> ) : null;'),
     'another city opens its own https page; San Francisco keeps Open sf311.org, and only San Francisco has it (#319)',
   );
   assert.equal(code.split('<OpenSf311 />').length - 1, 1, 'SF opens sf311.org through the one filing link');
@@ -3092,7 +3093,7 @@ test('San Francisco reads exactly as before: every sf311.org string in Result is
   assert.ok(code.includes('const fileHint = plan ? fileHintText(plan) : sf ? SF_FILE_HINT : NO_REPORT_HINT;'));
   assert.ok(code.includes("const failedHint = plan ? reportFailedHintText(plan) : sf ? SF_FAILED_HINT : '';"));
   assert.ok(code.includes('Your photo, category and choices are kept. ${failedHint}`.trim() }'));
-  assert.ok(code.includes('const sf = isSanFrancisco(city, location);'), 'the SF path is for a point in San Francisco, not for any point without a plan (#319)');
+  assert.ok(code.includes("const lost = refused === 'place' && !city?.jurisdiction; const sf = !lost && isSanFrancisco(city, location);"), 'the SF path is for a point in San Francisco, not for any point without a plan (#319)');
   assert.ok(code.includes('const plan = resultPlan(city, location);'), 'the plan is the server\'s, or the bundled pack\'s for an LA or SD point, so an LA or SD Result never takes the SF path');
   assert.ok(
     code.includes('const checked = report && reportFor === selected ? report : null; const city = checked?.jurisdiction ? checked : context;'),
