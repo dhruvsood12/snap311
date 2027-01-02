@@ -341,9 +341,7 @@ def test_a_burst_on_san_diego_is_answered_from_memory_every_time(client, monkeyp
     monkeypatch.setattr(sd, "_pacific_now", lambda: NOW)
 
     def download(url, dest, etag, last_modified):
-        import shutil
-
-        shutil.copy(FIXTURE, dest)
+        dest.write(FIXTURE.read_bytes())
         return {"etag": None, "last_modified": LAST_MODIFIED}
 
     monkeypatch.setattr(sd, "_download", download)

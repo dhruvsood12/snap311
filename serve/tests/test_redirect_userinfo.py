@@ -4,6 +4,7 @@ serve/cities/sd.py), even on the guard's own host and port.
 urlsplit().hostname drops the user part, so a guard that compares hostnames alone follows https://x@<own host>/.
 Each guard now refuses a target with a username or a password, even an empty one, or an "@" anywhere in its netloc,
 through one helper, serve.overrides.has_userinfo. SD's _download refuses such a URL before any request too."""
+import io
 import logging
 import urllib.error
 import urllib.request
@@ -79,7 +80,7 @@ def test_a_live_redirect_with_a_user_part_to_the_same_host_and_port_is_refused(c
             la._soql("2cy6-i7zn", {"$limit": 1}, 3)
     else:
         with pytest.raises(urllib.error.HTTPError) as refused:
-            sd._download(sd_url_for(monkeypatch, stub), tmp_path / "f.part", None, None)
+            sd._download(sd_url_for(monkeypatch, stub), io.BytesIO(), None, None)
     assert refused.value.code == 302
     stub.settle()
     assert len(stub.paths) == 1 and stub.hits == 1
@@ -91,5 +92,5 @@ def test_sd_download_refuses_a_url_with_a_user_part_before_any_request(url, monk
     opened = []
     monkeypatch.setattr(sd, "_open", lambda req, timeout: opened.append(req.full_url))
     with pytest.raises(ValueError, match="user part"):
-        sd._download(url, tmp_path / "f.part", None, None)
-    assert opened == [] and not (tmp_path / "f.part").exists()
+        sd._download(url, io.BytesIO(), None, None)
+    assert opened == [] and list(tmp_path.iterdir()) == []

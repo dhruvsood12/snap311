@@ -10,6 +10,7 @@
 - No code under serve/ outside serve/tests turns TLS verification off or adds a CA: the stubs here are trusted only
   in the test process, through the client context of serve/tests/loopback.py's certificate."""
 import ast
+import io
 import json
 import logging
 import re
@@ -243,7 +244,7 @@ def test_with_an_override_a_redirect_off_its_host_or_port_is_refused(city, away,
                 la._soql("2cy6-i7zn", {"$limit": 1}, 3)
         else:
             with pytest.raises(urllib.error.HTTPError) as refused:
-                sd._download(sd_url_for(monkeypatch, stub), tmp_path / "f.part", None, None)
+                sd._download(sd_url_for(monkeypatch, stub), io.BytesIO(), None, None)
         assert refused.value.code == 302
         assert len(stub.paths) == 1 and probe.hits == 0
     finally:
@@ -264,7 +265,7 @@ def test_with_an_override_the_response_size_cap_still_holds(city, monkeypatch, s
     else:
         monkeypatch.setattr(sd, "MAX_BYTES", la.MAX_RESPONSE_BYTES)
         with pytest.raises(ValueError, match="cap"):
-            sd._download(sd_url_for(monkeypatch, stub), tmp_path / "f.part", None, None)
+            sd._download(sd_url_for(monkeypatch, stub), io.BytesIO(), None, None)
 
 
 def test_la_refuses_a_redirect_to_its_own_host_on_another_port():
