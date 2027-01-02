@@ -256,7 +256,7 @@ def test_a_title_over_80_gets_the_fixed_words_and_its_end_is_never_cut_off(ask, 
     assert an_emergency(*ask(place, said(title=long[:80])))["title"] == long[:80]
     assert an_emergency(*ask(place, said(title=long, agency=HALF)))["title"] == TITLE["es"]
     status, answer = ask(place, said(title=long, emergency=False, next_steps=steps_for(place)))
-    assert status == 200 and answer["title"] == long[:80]
+    assert status == 200 and answer["title"] == "A live wire is down on the sidewalk and children are near it, so keep everybody…"
 
 
 def steps_for(place):
@@ -607,7 +607,7 @@ def test_with_a_meter_a_whole_emergency_is_the_same_report_as_before(monkeypatch
     if place == "sf":
         assert shown(title) == written(title=TITLE["es"]) and shown(contact) == written(description=DESCRIPTION["es"]) and shown(glued) == written()
     else:
-        assert shown(title) == written(title=long[:80])
+        assert shown(title) == written(title=long)
         assert contact == (R.ReportContactMismatch, "the report text has 0 URL-like and 1 phone-like piece(s); v2 text carries none")
         assert glued[0] is R.ReportContactMismatch and " and 0 phone-like piece(s); v2 text carries none" in glued[1]
 
@@ -703,6 +703,43 @@ def test_a_field_with_a_contact_and_one_that_cant_be_shown_are_named_apart(ask, 
         "an emergency report was sent with fixed words because of text that can't be shown in: description"]
 
 
+LONG_WARNING = {
+    "en": "a live wire is down on the sidewalk next to the school gate and children are walking right past it every day",
+    "es": "hay un cable suelto en la acera junto a la entrada de la escuela y los niños pasan muy cerca de él todos los días",
+    "zh-Hans": "学校门口的人行道上有一根带电的电线掉了下来" * 5,
+    "fil": "may nahulog na kable ng kuryente sa bangketa sa tabi ng paaralan at dumadaan ang mga bata sa tabi nito araw-araw",
+    "vi": "có dây điện bị đứt rơi xuống vỉa hè ngay cạnh cổng trường học và trẻ em đi ngang qua đó mỗi ngày rất gần dây",
+    "ru": "на тротуаре рядом со школой лежит оборванный провод под напряжением и дети каждый день проходят совсем рядом",
+}
+PHRASE_AT = {"at the start": 0, "after a short sentence": 6, "across character 80": 74, "after character 80": 84}
+
+
+def long_warning(language, where):
+    """A title over 80 characters with the fixed 911 phrase of its language at one place, and that phrase."""
+    phrase, at, words = TITLE[language], PHRASE_AT[where], LONG_WARNING[language]
+    before = {0: "", 6: "危险！" if language == "zh-Hans" else "Ah! "}.get(at, words[:at].ljust(at, "x"))
+    title = before + phrase + (", " if language != "zh-Hans" else "，") + words
+    assert len(title) > R.TITLE_MAX and title.count(phrase) == 1
+    assert where != "across character 80" or title.index(phrase) < R.TITLE_MAX < title.index(phrase) + len(phrase)
+    assert where != "after character 80" or title.index(phrase) >= R.TITLE_MAX
+    return title, phrase
+
+
+@pytest.mark.parametrize("where", list(PHRASE_AT))
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_no_emergency_title_ever_loses_its_911_phrase(ask, language, where):
+    """What a resident gets in each city is the fixed title, which is that phrase. What an evaluation measures in Los Angeles
+    and San Diego is the title as Claude wrote it, whole (#349)."""
+    title, phrase = long_warning(language, where)
+    for place in CITIES:
+        for reply in (said(title=title, language=language), said(title=title, language=language, agency=HALF)):
+            assert an_emergency(*ask(place, reply, language=language))["title"] == phrase, place
+    parsed = R.Report(**{**GOOD, "title": title, "language": language})
+    for city in (LA, {**LA, "id": "sd", "name": "San Diego", "county": "San Diego"}):
+        draft = R.draft_report_v2(sent_request(lang=language), None, city, client=StubClient(parsed))
+        assert draft["emergency"] is True and draft["title"] == title and phrase in draft["title"], city["id"]
+
+
 def test_a_script_can_tell_a_text_that_cant_be_shown():
     out, why = R.explained_sf_report({**GOOD, "title": HALF, "title_en": None, "description": "evil.com"}, {"location": None})
     assert why == {"title": "unreadable", "title_en": "unreadable", "description": "contact"} and out["next_steps"] == GOOD["next_steps"]
@@ -711,7 +748,7 @@ def test_a_script_can_tell_a_text_that_cant_be_shown():
 def test_the_evaluations_draft_still_shows_the_check_what_claude_wrote(monkeypatch):
     """eval/city_report_eval.py counts what the checks find, so its draft is neither filtered nor rescued."""
     long = "A live wire is down. " * 5
-    assert R.draft_report_v2(sent_request(), None, LA, client=StubClient(R.Report(**{**GOOD, "title": long})))["title"] == long[:80]
+    assert R.draft_report_v2(sent_request(), None, LA, client=StubClient(R.Report(**{**GOOD, "title": long})))["title"] == long
     client = StubClient(R.Report(**{**GOOD, "description": "Call 213-555-0199."}))
     assert R.draft_report_v2(sent_request(), None, LA, client=client)["description"] == "Call 213-555-0199."
     client.content = [text(said(title=HALF))]

@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { listening } from '../latePress';
 import { convex } from '../live';
 import { loadJournal, sweepPhotoCache } from '../photo';
 import { useReduceMotion } from '../reduceMotion';
@@ -58,7 +59,7 @@ export default function RootLayout() {
         },
       }}
     >
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View {...listening} style={{ flex: 1, backgroundColor: colors.background }}>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
         {convex ? (
           <ConvexProvider client={convex}>

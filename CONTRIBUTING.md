@@ -7,7 +7,7 @@ Fork the repo first if you don't have write access. You need Python 3.12 and Nod
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install uv==0.13.7
-uv pip install -c serve/constraints.txt -r scripts/requirements.txt -r eval/requirements.txt -r serve/requirements.txt pytest
+uv pip install -c serve/pinned/requirements.txt -r scripts/requirements.txt -r eval/requirements.txt -r serve/requirements.txt pytest
 ```
 Then run what CI runs:
 ```bash
@@ -65,6 +65,7 @@ CI runs on pull requests, not on `main` after a merge ([docs/DECISIONS.md](docs/
 1. **Full local suite** on the head commit:
    - `python3 scripts/verify_data.py`
    - `python3 scripts/guard_repo.py`
+   - `python3 scripts/check_python_env.py`, which compares the installed Python packages with `serve/pinned/requirements.txt`. A package with another version fails, and so does a missing one that `serve/requirements.txt` needs. Any other missing one is only named
    - `.claude/hooks/selftest.sh`
    - `python3 -m pytest -q eval/tests serve/tests`, including the real-model tests when the artifact is present
    - `npx tsc --noEmit` in `mobile/` and `convex/`, plus `npm test` where `package.json` has one
@@ -88,7 +89,7 @@ Dhruv still decides model, calibration and test-set questions, Anthropic spend, 
 The deny rules in `.claude/settings.json` and the guards in `.claude/hooks/` enforce the sealed test set, secrets, no pushes to `main`, no history rewrites and the guard before each commit, for every Claude session in this checkout. They are a speed bump, not a seal: a script can still open any file, so `guard_repo.py` in CI and the committed ledger line remain the real checks. Changes to these files go through a PR and need Dhruv's explicit instruction. The full working rules are in [CLAUDE.md](CLAUDE.md).
 
 ## Branch protection
-GitHub enforces branch protection on a private repository only on paid plans (GitHub Pro is free with the Student Developer Pack), and on a public one for free. Until it is on, the rules above hold by convention, the Claude hooks, and a local `.git/hooks/pre-push` that refuses pushes to `main`. When it is available (GitHub, Settings, Rules, Rulesets for `main`): require a pull request, require the `guards`, `convex` and `mobile` checks, require branches to be up to date before merging, and block force pushes and deletions. Until then, only step 4 of the merge checklist stops a merge without the current `main`: the merge guard doesn't look for it.
+GitHub has protected `main` since January 2, 2027. A change needs a pull request and green `guards`, `convex` and `mobile` checks, and `main` can't be force-pushed or deleted. The Claude hooks and a local `.git/hooks/pre-push` that refuses pushes to `main` stay as they are. GitHub doesn't ask that a branch holds the current `main`, and the merge guard doesn't look for it either. So step 4 of the merge checklist is the only thing that stops a merge without it.
 
 ## Things that don't belong in git
 | Thing | How |

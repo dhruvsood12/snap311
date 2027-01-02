@@ -7,7 +7,7 @@ import { CHECKED, copied, example, json, log, open, reports } from './resultScre
 stubModule('../../location', { ...(await appModule('location.ts')), photoLocation: async () => null, locateHere: async () => ({ lat: 37.7614, lng: -122.4313, address: '200 Main St', accuracy: 12, source: 'gps' }) });
 stubModule('../../photo', { discardPhoto() {}, photoFinished: () => false, recordPicked() {}, releasePhoto() {}, sweepPhotoCache() {} });
 stubModule('react-native-safe-area-context', { ...globalThis.__appStubs['react-native-safe-area-context'], useSafeAreaInsets: () => phone.insets });
-stubModule('expo-constants', { default: { expoConfig: { version: '2.0.2' } } });
+stubModule('expo-constants', { default: { expoConfig: { version: '2.0.3' } } });
 stubModule('expo-image-picker', {
   requestCameraPermissionsAsync: async () => ({ granted: true }),
   launchCameraAsync: async () => ({ canceled: false, assets: [{ uri: 'file:///one.jpg', exif: null }] }),

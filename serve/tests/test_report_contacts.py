@@ -106,7 +106,10 @@ def test_v2_contacts_come_from_the_server_filled_filing_field(monkeypatch):
     assert not [e.message for e in Draft202012Validator(SCHEMA).iter_errors(body)]
     fontana = R.write_report(request(), client=StubClient(answer(next_steps="Copy this report into Fontana 311. Fontana handles it.")),
                              jurisdiction=FONTANA)
-    assert fontana["filing"]["url"] == "https://www.fontana311.org/s/" and fontana["filing"]["phone"] == "909-350-7600"
+    assert fontana["filing"]["url"] == "https://www.fontana311.org/s/" and fontana["filing"]["phone"] is None
+    sacramento = R.write_report(request(), client=StubClient(answer(next_steps="Report it to the city. Sacramento handles it.")),
+                                jurisdiction=SACRAMENTO)
+    assert sacramento["filing"]["phone"] == "311; (916) 808-5011 if outside city limits"
     example = json.loads((EX / "report.response.la.json").read_text(encoding="utf-8"))
     assert example["filing"] == body["filing"]
 
@@ -2344,6 +2347,28 @@ def test_a_vanity_number_after_an_id_noun_fails_closed_and_leaves_a_note(text):
 @pytest.mark.parametrize("text", ["The streetlight on pole 7734412-S is out.", "Pole 4471823-B leans.", "Permit 26010-10000-01234-A is posted."])
 def test_an_id_with_a_letter_suffix_still_passes(text):
     assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, text
+
+
+# ---------------------------------------------------------------- #237: ID wording in Spanish, Filipino and Vietnamese
+ID_WORDING = {
+    "es": ["El número de poste es 4471823.", "Mi número de solicitud es 1-3215574408."],
+    "era": ["El número de poste era 4471823.", "El número de reporte era 24-00187342 y ya está cerrado."],
+    "numerong": ["Ang poste na may numerong 4471823 ay walang ilaw.", "Nakahilig ang poste na numerong 4471823.",
+                 "Ito ang kaso na may numerong 24-00187342."],
+    "yeu cau": ["Yêu cầu số 4471823 vẫn chưa được xử lý.", "Số yêu cầu là 24-00187342.", "Tôi đã gửi yêu cầu 4471823 tuần trước."],
+}
+ID_WORDING_PHONES = ["El número de poste es 415-555-0199.", "El número de poste era 415-555-0199.", "Ang poste na may numerong 415-555-0199.",
+                     "Yêu cầu số 415-555-0199.", "El número es 4155550199.", "Ang numerong 4155550199 ay para sa tulong.", "Yêu cầu gọi 4155550199."]
+
+
+@pytest.mark.parametrize("text", [text for texts in ID_WORDING.values() for text in texts])
+def test_an_id_passes_in_the_words_each_language_uses(text):
+    assert R.contact_tokens(text, LA) == {"urls": [], "phones": []}, text
+
+
+@pytest.mark.parametrize("text", ID_WORDING_PHONES)
+def test_the_same_words_hide_no_phone_number(text):
+    assert R.contact_tokens(text, LA)["phones"], text
 
 
 ROUND13_PASS_LA = ["La cerca del lote 5408-019-022 se cay\u00f3 sobre la banqueta.",

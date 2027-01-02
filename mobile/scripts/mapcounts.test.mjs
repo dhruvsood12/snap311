@@ -248,9 +248,9 @@ test("a demo place's pin name and list row say demo reports where the count goes
   Date.now = () => NOW;
   try {
     for (const [count, demo, pin, row] of [
-      [3, true, 'Pothole or street pavement damage, 3 demo reports, latest today, near Mission, Streets and sidewalks', '3 demo reports, latest today, Streets and sidewalks'],
-      [1, true, 'Pothole or street pavement damage, 1 demo report, today, near Mission, Streets and sidewalks', '1 demo report, today, Streets and sidewalks'],
-      [null, true, 'Pothole or street pavement damage, demo reports, today, near Mission, Streets and sidewalks', 'demo reports, today, Streets and sidewalks'],
+      [3, true, 'Pothole or street pavement damage, 3 demo reports, near Mission, Streets and sidewalks', '3 demo reports, Streets and sidewalks'],
+      [1, true, 'Pothole or street pavement damage, 1 demo report, near Mission, Streets and sidewalks', '1 demo report, Streets and sidewalks'],
+      [null, true, 'Pothole or street pavement damage, demo reports, near Mission, Streets and sidewalks', 'demo reports, Streets and sidewalks'],
       [3, false, 'Pothole or street pavement damage, 3 reports, latest today, near Mission, Streets and sidewalks', '3 reports, latest today, Streets and sidewalks'],
       [1, false, 'Pothole or street pavement damage, 1 report, today, near Mission, Streets and sidewalks', '1 report, today, Streets and sidewalks'],
       [null, false, 'Pothole or street pavement damage, today, near Mission, Streets and sidewalks', 'today, Streets and sidewalks'],
@@ -266,7 +266,9 @@ test("a demo place's pin name and list row say demo reports where the count goes
       assert.equal(/demo/i.test(list), demo, where);
     }
     const [demoPlace] = readPlaces(demoed([pothole], [pothole.id]));
-    assert.equal(placeLabel(demoPlace, false, NOW + 3 * 86_400_000), 'Pothole or street pavement damage, 3 demo reports, latest 3 days ago, near Mission, Streets and sidewalks', "design's example, word for word");
+    assert.equal(placeLabel(demoPlace, false, NOW + 3 * 86_400_000), 'Pothole or street pavement damage, 3 demo reports, near Mission, Streets and sidewalks', 'a demo report stays for good, so its age is left out (#343)');
+    const [realPlace] = readPlaces([pothole]);
+    assert.equal(placeLabel(realPlace, false, NOW + 3 * 86_400_000), 'Pothole or street pavement damage, 3 reports, latest 3 days ago, near Mission, Streets and sidewalks', 'a real one keeps its age');
   } finally {
     Date.now = realNow;
   }

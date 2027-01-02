@@ -7,8 +7,9 @@ RUN apt-get update \
 
 WORKDIR /app
 
-COPY serve/requirements.txt serve/constraints.txt serve/
-RUN pip install --no-cache-dir -c serve/constraints.txt -r serve/requirements.txt \
+COPY serve/requirements.txt serve/
+COPY serve/pinned/ serve/pinned/
+RUN pip install --no-cache-dir -c serve/pinned/requirements.txt -r serve/requirements.txt \
     torch==2.15.0 torchvision timm==1.0.30
 
 COPY contracts/ contracts/

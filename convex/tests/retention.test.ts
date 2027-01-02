@@ -1,9 +1,10 @@
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { internal } from '../functions/_generated/api';
+import { api, internal } from '../functions/_generated/api';
 import crons from '../functions/crons';
 import { EXPIRE_BATCH, RETENTION_MS } from '../functions/reports';
 import schema from '../functions/schema';
+import { SEED_MODEL_VERSION } from '../functions/seed';
 
 const modules = import.meta.glob('../functions/**/*.*s');
 
@@ -139,4 +140,75 @@ test('countExpired counts the rows older than 90 days, says whether retention is
   vi.stubEnv('RETENTION_ENABLED', 'true');
   expect(await t.query(internal.reports.countExpired, {})).toEqual({ expired: 3, cutoff, enabled: true });
   expect(await remaining(t)).toHaveLength(9);
+});
+
+const demo = { model_version: SEED_MODEL_VERSION };
+
+test.each([91, 400])('expireOld keeps a demo report %i days old and deletes the real one of the same age right beside it', async (days) => {
+  const t = convexTest(schema, modules);
+  const [kept] = await insertAt(t, START, 1, demo);
+  await insertAt(t, START);
+  const [fresh] = await insertAt(t, START + (days - 1) * DAY);
+  vi.setSystemTime(new Date(START + days * DAY));
+  expect(await t.mutation(internal.reports.expireOld, {})).toEqual({ deleted: 1 });
+  expect((await remaining(t)).map((doc) => doc._id)).toEqual([kept, fresh]);
+  expect(await t.mutation(internal.reports.expireOld, {})).toEqual({ deleted: 0 });
+});
+
+test.each(['demo-seed-2', 'Demo-Seed', ' demo-seed', 'demo', 'live-check', 'mock', 'stub', ''])(
+  'expireOld deletes an old report whose model version is %j, because only the exact demo version stays',
+  async (model_version) => {
+    const t = convexTest(schema, modules);
+    await insertAt(t, START, 1, { model_version });
+    vi.setSystemTime(new Date(START + 91 * DAY));
+    expect(await t.query(api.reports.listRecent, {})).toEqual([]);
+    expect(await t.mutation(internal.reports.expireOld, {})).toEqual({ deleted: 1 });
+    expect(await remaining(t)).toHaveLength(0);
+  },
+);
+
+test('old demo reports never fill a batch: every old real one still goes, and the job stops by itself', async () => {
+  const t = convexTest(schema, modules);
+  const demos = await insertAt(t, START, EXPIRE_BATCH + 1, demo);
+  await insertAt(t, START + DAY, EXPIRE_BATCH + 5);
+  vi.setSystemTime(new Date(START + 100 * DAY));
+  expect(await t.mutation(internal.reports.expireOld, {})).toEqual({ deleted: EXPIRE_BATCH });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect((await remaining(t)).map((doc) => doc._id)).toEqual(demos);
+  expect(await t.mutation(internal.reports.expireOld, {})).toEqual({ deleted: 0 });
+  const jobs = await t.run(async (ctx) => await ctx.db.system.query('_scheduled_functions').collect());
+  expect(jobs).toHaveLength(1);
+});
+
+test('countExpired counts what expireOld would delete, so no demo report', async () => {
+  const t = convexTest(schema, modules);
+  await insertAt(t, START, 7, demo);
+  await insertAt(t, START, 2);
+  vi.setSystemTime(new Date(START + 91 * DAY));
+  expect((await t.query(internal.reports.countExpired, {})).expired).toBe(2);
+});
+
+test.each([-1, 0, 1, 30 * 60_000, DAY])('a demo report is listed exactly once at 90 days and %i ms', async (past) => {
+  const t = convexTest(schema, modules);
+  await insertAt(t, START, 1, demo);
+  vi.setSystemTime(new Date(START + RETENTION_MS + past));
+  expect(await t.query(api.reports.listRecent, {})).toHaveLength(1);
+  expect((await t.query(api.reports.clusters, {})).map((place) => place.count)).toEqual([1]);
+});
+
+test('the 7 seeded demo reports are on the map in the same 5 places a year later, after the daily job', async () => {
+  const t = convexTest(schema, modules);
+  await t.mutation(internal.seed.demo, {});
+  const list = await t.query(api.reports.listRecent, {});
+  const places = await t.query(api.reports.clusters, {});
+  expect([list.length, places.length]).toEqual([7, 5]);
+  await insertAt(t, START);
+  vi.setSystemTime(new Date(START + 365 * DAY));
+  for (const job of [false, true]) {
+    if (job) {
+      expect(await t.mutation(internal.reports.expireOld, {})).toEqual({ deleted: 1 });
+    }
+    expect(await t.query(api.reports.listRecent, {})).toEqual(list);
+    expect(await t.query(api.reports.clusters, {})).toEqual(places);
+  }
 });

@@ -1,6 +1,5 @@
 """/context for San Diego through serve.context and serve/app.py, on the recorded Get It Done fixture: no network."""
 import logging
-import shutil
 import urllib.error
 
 import pytest
@@ -30,7 +29,7 @@ def sd_offline(monkeypatch):
 @pytest.fixture()
 def sd_city_hall(synthetic, monkeypatch, tmp_path):
     def download(url, dest, etag, last_modified):
-        shutil.copy(FIXTURE, dest)
+        dest.write(FIXTURE.read_bytes())
         return {"etag": None, "last_modified": LAST_MODIFIED}
 
     monkeypatch.setattr(sd, "_download", download)
@@ -140,7 +139,7 @@ def test_startup_logs_sd_warmed_only_when_the_warm_works(synthetic, fake_v1, mon
     def download(url, dest, etag, last_modified):
         if not works:
             raise urllib.error.URLError("down")
-        shutil.copy(FIXTURE, dest)
+        dest.write(FIXTURE.read_bytes())
         return {"etag": None, "last_modified": LAST_MODIFIED}
 
     monkeypatch.setattr(sd, "_download", download)

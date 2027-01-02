@@ -604,6 +604,65 @@ test('public queries leave out reports older than 90 days before expireOld delet
   expect(await storedRows(t)).toHaveLength(3);
 });
 
+test('a demo report stays listed past 90 days, and a real one of the same age right beside it still goes', async () => {
+  const t = convexTest(schema, modules);
+  await insertAgo(t, 120, { model_version: 'demo-seed', jurisdiction: 'sf' });
+  await insertAgo(t, 120, { jurisdiction: 'sf' });
+  for (const args of [{}, { jurisdiction: 'sf' }]) {
+    const rows = await t.query(api.reports.listRecent, args);
+    expect(rows.map((row) => row.demo)).toEqual([true]);
+    const clusters = await t.query(api.reports.clusters, args);
+    expect(clusters.map((cluster) => [cluster.latest.demo, cluster.count])).toEqual([[true, 1]]);
+  }
+  expect(await t.query(api.reports.listRecent, { jurisdiction: 'la' })).toEqual([]);
+  expect(await t.query(api.reports.clusters, { jurisdiction: 'la' })).toEqual([]);
+  expect(await storedRows(t)).toHaveLength(2);
+});
+
+test('old demo reports come after every real one, newest first, and count toward the limit', async () => {
+  const t = convexTest(schema, modules);
+  const demo = { model_version: 'demo-seed' };
+  await insertAgo(t, 300, { ...demo, category: 'graffiti', model_label: 'graffiti' });
+  await insertAgo(t, 200, { ...demo, category: 'streetlight', model_label: 'streetlight' });
+  await insertAgo(t, 89);
+  await insertAgo(t, 1, { ...demo, category: 'traffic_sign', model_label: 'traffic_sign' });
+  const all = ['traffic_sign', 'pavement_defect', 'streetlight', 'graffiti'];
+  for (const limit of [1, 2, 3, 4, 5]) {
+    const rows = await t.query(api.reports.listRecent, { limit });
+    expect(rows.map((row) => row.category)).toEqual(all.slice(0, limit));
+  }
+  const clusters = await t.query(api.reports.clusters, {});
+  expect(clusters.map((cluster) => cluster.latest.category)).toEqual(all);
+});
+
+test('an old demo place counts only its demo reports, and a fresh real report beside it has its own place', async () => {
+  const t = convexTest(schema, modules);
+  await insertAgo(t, 120, { model_version: 'demo-seed' });
+  await insertAgo(t, 100);
+  await insertAgo(t, 95, { model_version: 'demo-seed' });
+  await insertAgo(t, 2);
+  const clusters = await t.query(api.reports.clusters, {});
+  expect(clusters.map((cluster) => [cluster.latest.demo, cluster.count])).toEqual([
+    [undefined, 1],
+    [true, 2],
+  ]);
+  expect(clusters[1].first_day < clusters[1].last_day).toBe(true);
+});
+
+test('an old demo row of a hidden category is still never served', async () => {
+  const t = convexTest(schema, modules);
+  const id = await insertAgo(t, 120, { model_version: 'demo-seed', category: 'encampment', model_label: 'encampment' });
+  expect(await t.query(api.reports.listRecent, {})).toEqual([]);
+  expect(await t.query(api.reports.clusters, {})).toEqual([]);
+  await expect(t.mutation(internal.reports.addConfirmation, { id })).rejects.toThrow(/report not found/);
+});
+
+test('confirm answers for an old demo report as for a new one', async () => {
+  const t = convexTest(schema, modules);
+  const id = await insertAgo(t, 120, { model_version: 'demo-seed' });
+  expect(await t.mutation(internal.reports.addConfirmation, { id })).toBe(1);
+});
+
 test('an old report beside a fresh one adds nothing to its cluster', async () => {
   const t = convexTest(schema, modules);
   await insertAgo(t, 120);

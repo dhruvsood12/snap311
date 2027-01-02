@@ -269,6 +269,47 @@ test('Result: the 911 link is in the bar while the photo is identified, after th
   }
 });
 
+test('when the server refuses the location (400), Result says what is kept and has the 911 link, Retry sends the same location again, and Back to the photo leaves; an address without a map point sends no location (#370)', async (t) => {
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (url, init) => {
+    if (new URL(url).pathname === '/classify') {
+      sent.push(['lat', 'lng'].map((key) => init.body.get(key)));
+    }
+    return real(url, init);
+  };
+  t.after(() => {
+    globalThis.fetch = real;
+  });
+  const refuse = () => json({ error: 'bad_request', detail: 'lat and lng must be a point on the map' }, 400);
+  const refused = (screen) => {
+    assert.ok(screen.text().includes("Couldn't identify this photo"), screen.text());
+    assert.ok(screen.text().includes('Your photo, location and note are still here.'));
+    assert.ok(screen.has('Retry') && screen.has('Back to the photo'));
+    assertLinkInBar(screen.html(), 'refused');
+    opened.length = 0;
+    screen.tap(LINK);
+    assert.deepEqual(opened, ['tel:911']);
+  };
+  await t.test('Retry, then back', async (one) => {
+    sent.length = 0;
+    const screen = await open(one, { classify: refuse });
+    refused(screen);
+    await screen.press('Retry');
+    refused(screen);
+    assert.deepEqual(sent, [['37.7614', '-122.4313'], ['37.7614', '-122.4313']]);
+    await screen.press('Back to the photo');
+    assert.equal(screen.up(), false);
+  });
+  await t.test('an address without a map point', async (one) => {
+    sent.length = 0;
+    const screen = await open(one, { where: {} });
+    assert.ok(screen.has('Write my report'), screen.text());
+    assertLinkInBar(screen.html(), 'identified');
+    assert.deepEqual(sent, [[null, null]], 'so there is nothing to refuse');
+  });
+});
+
 test('one place writes the 911 line and one the emergency button, both opening tel:911, and Result no longer carries the old sentence', () => {
   const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
   assert.doesNotMatch(read('app/result.tsx'), /If someone is in danger, call 911/);

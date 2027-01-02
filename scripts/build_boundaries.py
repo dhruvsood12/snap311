@@ -24,9 +24,10 @@ Outputs in --cache:
 This is a build tool. It needs pyshp and shapely (the geo venv); the runtime
 resolver does not.
 
+Without --run it says what it would do and sends nothing. With --run it needs --cache.
+
 Run, where <cache-dir> is a directory outside the repo that holds the geo venv and the downloads:
-  <cache-dir>/geo-venv/bin/python -I scripts/build_boundaries.py \
-      --cache <cache-dir>
+  <cache-dir>/geo-venv/bin/python -I scripts/build_boundaries.py --cache <cache-dir> --run
 """
 import argparse
 import collections
@@ -280,15 +281,36 @@ def pct(values, q):
     return float(np.percentile(values, q)) if len(values) else None
 
 
+def can_write(out):
+    """Whether out can be written, told without touching it: by out itself or, if it isn't there yet, by the nearest
+    thing above it that is."""
+    near = next(p for p in (out, *out.parents) if os.path.lexists(p))
+    return os.access(near, os.W_OK) if near == out else os.path.isdir(near) and os.access(near, os.W_OK | os.X_OK)
+
+
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--cache", required=True, type=Path)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 allow_abbrev=False)
+    ap.add_argument("--run", action="store_true", help="download and build; without it nothing is sent")
+    ap.add_argument("--cache", type=Path, help="the folder for the downloads and the outputs; --run needs it")
     ap.add_argument("--year", type=int, default=2026)
     ap.add_argument("--tolerance-m", type=float, default=15.0)
     args = ap.parse_args()
+    if args.run and args.cache is None:
+        ap.error("--run needs --cache, the folder for the downloads and the outputs")
+    if not args.run:
+        print(f"Nothing was sent. With --run, this downloads {' and '.join(tiger_urls(args.year).values())}, unless "
+              f"the copies from an earlier run are still current. It writes {OUT_NAME}, {OUT_NAME}.sha256 and "
+              f"ca_boundaries.v1.build.json to {args.cache or 'the folder named with --cache'}.")
+        return 0
 
     cache = args.cache.resolve()
     tiger_dir = cache / "tiger"
+    names = ("tiger_downloads.json", OUT_NAME, f"{OUT_NAME}.sha256", "ca_boundaries.v1.build.json")
+    zips = [url.rsplit("/", 1)[1] for url in tiger_urls(args.year).values()]
+    for place in [*(cache / name for name in names), *(tiger_dir / f"{name}.part" for name in zips)]:
+        if os.path.isdir(place) or not can_write(place):
+            ap.error(f"{place} can't be written, so nothing was sent")
     tiger_dir.mkdir(parents=True, exist_ok=True)
     state_path = cache / "tiger_downloads.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}

@@ -921,17 +921,18 @@ def test_the_whole_title_is_read_before_any_cut_at_80():
         assert ordinary(title, field="title") == gone() and R.contact_tokens(title[:80], SF)["phones"] == [], size
 
 
-@pytest.mark.parametrize("title, as_on_main", [
-    ("Several bags of trash are on the sidewalk next to the tree and it is in the way of people walking", "Several bags of trash are on the sidewalk next to the tree and it is in the way "),
-    ("Hay un cable caído en la acera frente a la escuela y por favor, vecinos, no lo toque nadie nunca", "Hay un cable caído en la acera frente a la escuela y por favor, vecinos, no lo t"),
-    ("x" * 70 + ".Keep away now", "x" * 70 + ".Keep away"), ("roto.No lo toque " + "x" * 70, "roto.No lo toque " + "x" * 63), ("roto.No lo toque " + "x" * 63, "roto.No lo toque " + "x" * 63),
-    ("x" * 63 + " case " + CASE + " here", "x" * 63 + " case 10199900000"), ("x" * 80, "x" * 80), ("x" * 81, "x" * 80), ("x" * 56 + " and use sf311.org then", "x" * 56 + " and use sf311.org then"),
-    ("x" * 60 + " and use sf311.org then", "x" * 60 + " and use sf311.org t"),
+@pytest.mark.parametrize("title, kept", [
+    ("Several bags of trash are on the sidewalk next to the tree and it is in the way of people walking", "Several bags of trash are on the sidewalk next to the tree and it is in the way…"),
+    ("Hay un cable caído en la acera frente a la escuela y por favor, vecinos, no lo toque nadie nunca", "Hay un cable caído en la acera frente a la escuela y por favor, vecinos, no lo…"),
+    ("x" * 70 + ".Keep away now", "x" * 70 + ". …"), ("roto.No lo toque " + "x" * 70, "roto. …"), ("roto.No lo toque " + "x" * 63, "roto.No lo toque " + "x" * 63),
+    ("x" * 63 + " case " + CASE + " here", "x" * 63 + " case…"), ("x" * 80, "x" * 80), ("x" * 81, "x" * 79 + "…"), ("x" * 56 + " and use sf311.org then", "x" * 56 + " and use sf311.org then"),
+    ("x" * 60 + " and use sf311.org then", "x" * 60 + " and use sf311.org…"),
 ])
-def test_a_long_title_without_a_contact_is_exactly_what_main_returns(title, as_on_main):
-    """Recorded from write_report on main at a60b823. The filter adds no space there either: with one the title would be longer than 80."""
+def test_a_long_title_without_a_contact_is_shortened_and_nothing_else_changes(title, kept):
+    """A title that fits is what write_report returned at a60b823, before the filter. The filter adds no space there either:
+    with one the title would be longer than 80. serve/tests/test_report_title.py has the rest of the rule (#349)."""
     out = filtered(title=title, context=CONTEXT)
-    assert out["title"] == as_on_main == title[:80] and {k: out[k] for k in R.TEXT_FIELDS} == untouched(title=as_on_main)
+    assert out["title"] == kept and len(kept) <= 80 and {k: out[k] for k in R.TEXT_FIELDS} == untouched(title=kept)
 
 
 def test_a_field_that_is_only_a_contact_becomes_the_note():

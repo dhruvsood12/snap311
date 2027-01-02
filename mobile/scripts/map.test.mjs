@@ -69,7 +69,17 @@ test('the grouping copied here matches the server: newest first, first match, sa
   assert.equal(CLUSTER_RADIUS_M, 160);
   assert.match(server, /const EARTH_RADIUS_M = 6_371_000;/);
   const handler = body(server, 'export const clusters = query(');
-  assert.match(handler, /const recent = await newestMapped\(ctx, jurisdiction\)\.take\(MAX_LIST\);/);
+  assert.match(handler, /const recent = await newestShown\(ctx, jurisdiction, MAX_LIST\);/);
+  assert.equal(
+    body(server, 'async function newestShown(', ') {'),
+    '{ const recent = await newestMapped(ctx, jurisdiction).take(limit); if (recent.length >= limit) { return recent; } return [...recent, ...(await demosPastRetention(ctx, jurisdiction).take(limit - recent.length))]; }',
+    'the last 90 days first, then only the demo reports older than that (#343)',
+  );
+  assert.match(
+    body(server, 'function demosPastRetention('),
+    /\.withIndex\('by_model_version', \(q\) => q\.eq\('model_version', SEED_MODEL_VERSION\)\.lt\('_creationTime', retentionCutoff\(\)\)\) \.order\('desc'\)/,
+    'nothing but a demo report is read past the 90 days',
+  );
   assert.match(handler, /const report = publicReport\(doc\);/, 'grouping reads the public report only');
   assert.doesNotMatch(handler, /doc\.(lat|lng)|cluster_/, 'grouping never sees a point finer than the public one');
   assert.doesNotMatch(server, /cluster_lat|cluster_lng|holderOf/, 'no private point and no holder oracle');
@@ -77,7 +87,7 @@ test('the grouping copied here matches the server: newest first, first match, sa
   assert.equal(body(server, 'export function roundCoord('), `{ return ${String(roundCoord).split(' => ')[1]}; }`);
   assert.equal(body(readFileSync(CLIENT, 'utf8'), 'export function roundCoord('), body(server, 'export function roundCoord('), 'the map rounds a point exactly as the server does');
   const newest = body(server, 'function newestMapped(');
-  assert.match(newest, /const cutoff = Date\.now\(\) - RETENTION_MS;/, 'a report older than 90 days is hidden on read');
+  assert.match(newest, /const cutoff = Date\.now\(\) - RETENTION_MS;/, 'a real report older than 90 days is hidden on read');
   assert.match(
     newest,
     /\? reports\.withIndex\('by_creation_time', \(q\) => q\.gte\('_creationTime', cutoff\)\)\.order\('desc'\) : reports \.withIndex\('by_jurisdiction', \(q\) => q\.eq\('jurisdiction', jurisdiction\)\.gte\('_creationTime', cutoff\)\) \.order\('desc'\);/,

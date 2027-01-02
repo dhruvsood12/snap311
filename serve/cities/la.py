@@ -80,7 +80,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from serve import logfilter, overrides, packs
+from serve import logfilter, overrides, packs, warmup
 
 log = logging.getLogger("snap311")
 
@@ -575,8 +575,10 @@ def _store(entries: dict[str, Any]) -> None:
         _save_cache(cache)
 
 
-def _spawn(fn) -> None:
-    threading.Thread(target=fn, name="la-refresh", daemon=True).start()
+def _spawn(fn) -> threading.Thread:
+    thread = threading.Thread(target=fn, name="la-refresh", daemon=True)
+    thread.start()
+    return thread
 
 
 def _refresh_async(key: str, fn) -> None:
@@ -772,7 +774,9 @@ def _live_check(label: str, lat: float, lng: float) -> list[dict[str, Any]] | No
 
 
 def warm_cache(labels: list[str] | None = None) -> dict[str, Any]:
-    """The newest record first, saved at once, then each label's fix time, each saved as it lands."""
+    """The newest record first, saved at once, then each label's fix time, each saved as it lands. Once warmup.stop is
+    set, no further label is asked."""
+    stop = warmup.stop
     labels = labels or [l for l, s in _PACK["types"].items() if s.get("fix_time")]
     out: dict[str, Any] = {}
     try:
@@ -784,6 +788,8 @@ def warm_cache(labels: list[str] | None = None) -> dict[str, Any]:
         out[META_KEY] = meta
         _store({META_KEY: meta})
     for label in labels:
+        if stop.is_set():
+            break
         try:
             entry = compute_fix_time(label)
         except Exception as e:
@@ -836,8 +842,9 @@ class LAAdapter:
             "data_as_of": _iso(newest if newest else _now()),
         }
 
-    def warm(self) -> None:
-        _spawn(warm_cache)
+    def warm(self) -> threading.Thread:
+        """Starts warm_cache on a thread of its own, so San Diego doesn't wait for it, and returns the thread."""
+        return _spawn(warmup.part(warm_cache))
 
 
 ADAPTER = LAAdapter()
