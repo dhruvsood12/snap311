@@ -1,5 +1,5 @@
-"""scripts/check_python_env.py compares the installed Python packages with serve/constraints.txt, and scripts/check_all.sh
-runs it (issue #281). The packages here are made up, so the answers are the same on any machine."""
+"""scripts/check_python_env.py compares the installed Python packages with serve/pinned/requirements.txt, and
+scripts/check_all.sh runs it (issue #281). The packages here are made up, so the answers are the same on any machine."""
 import importlib.util
 import os
 import shutil
@@ -25,9 +25,10 @@ REQUIRES = {"alpha": ["Beta_Two>=2", "extra-one>=4; extra == 'fast'", "gamma; ex
 def check(tmp_path, monkeypatch, capsys):
     """main() for these installed packages, as (exit code, what it printed)."""
     def run(installed, pins=PINS, needs=NEEDS):
-        (tmp_path / "constraints.txt").write_text(pins, encoding="utf-8")
+        (tmp_path / "pinned").mkdir(exist_ok=True)
+        (tmp_path / "pinned" / "requirements.txt").write_text(pins, encoding="utf-8")
         (tmp_path / "requirements.txt").write_text(needs, encoding="utf-8")
-        monkeypatch.setattr(C, "CONSTRAINTS", tmp_path / "constraints.txt")
+        monkeypatch.setattr(C, "CONSTRAINTS", tmp_path / "pinned" / "requirements.txt")
         monkeypatch.setattr(C, "REQUIREMENTS", tmp_path / "requirements.txt")
 
         def version(name):
@@ -86,16 +87,17 @@ def test_two_packages_that_need_each_other_end_the_search():
 
 @pytest.mark.parametrize("line", ["alpha>=1.2", "alpha", "alpha==1.*", "alpha==1,<2"])
 def test_a_constraint_that_is_no_exact_version_stops_the_check(check, line):
-    with pytest.raises(ValueError, match="is not an exact name==version"):
+    with pytest.raises(ValueError, match="^pinned/requirements.txt: alpha.* is not an exact name==version"):
         check(INSTALLED, pins=f"{line}\n")
 
 
 def test_an_empty_constraints_file_is_no_pass(check):
-    with pytest.raises(ValueError, match="has no version in it"):
+    with pytest.raises(ValueError, match="^pinned/requirements.txt has no version in it"):
         check(INSTALLED, pins="# nothing\n")
 
 
 def test_it_reads_the_committed_files_and_the_real_packages():
+    assert C.CONSTRAINTS == ROOT / "serve" / "pinned" / "requirements.txt"
     lines = [line for line in C.CONSTRAINTS.read_text(encoding="utf-8").splitlines() if "==" in line]
     assert len(C.read_pins(C.CONSTRAINTS)) == len(lines) > 0
     assert C.installed_version("packaging") and C.installed_version("no-such-package-zz") is None
