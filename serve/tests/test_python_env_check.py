@@ -51,7 +51,7 @@ def without(*names):
 
 def test_the_same_versions_pass(check):
     code, said = check(INSTALLED)
-    assert code == 0 and said == "5 constraints: 5 match, 0 wrong, 0 not installed and not needed\n"
+    assert code == 0 and said == "5 constraints: 5 match, 0 wrong, 0 not installed and not needed by the API\n"
 
 
 @pytest.mark.parametrize("name, found", [("alpha", "1.2.1"), ("beta-two", "2.9"), ("gamma", "0.10"), ("nowhere", "5.0.post1")])
@@ -59,7 +59,7 @@ def test_another_version_fails_and_names_both(check, name, found):
     """gamma and nowhere are needed by nothing, and still have to match once they are installed."""
     code, said = check({**INSTALLED, name: found})
     assert code == 1 and f"MISMATCH {name}: {found} is installed, the constraint is {INSTALLED[name]}\n" in said
-    assert said.endswith("5 constraints: 4 match, 1 wrong, 0 not installed and not needed\n")
+    assert said.endswith("5 constraints: 4 match, 1 wrong, 0 not installed and not needed by the API\n")
 
 
 def test_the_same_version_written_in_another_way_passes(check):
@@ -69,7 +69,7 @@ def test_the_same_version_written_in_another_way_passes(check):
 def test_a_package_that_nothing_needs_may_be_missing_and_is_named(check):
     code, said = check(without("gamma", "nowhere"))
     assert code == 0 and "serve/requirements.txt doesn't need them: gamma, nowhere\n" in said and "MISMATCH" not in said
-    assert said.endswith("5 constraints: 3 match, 0 wrong, 2 not installed and not needed\n")
+    assert said.endswith("5 constraints: 3 match, 0 wrong, 2 not installed and not needed by the API\n")
 
 
 @pytest.mark.parametrize("name", ["alpha", "beta-two", "extra-one"])

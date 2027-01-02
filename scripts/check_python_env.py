@@ -103,7 +103,7 @@ def main() -> int:
         print(f"MISMATCH {line}")
     if wrong:
         print("CI installs the versions in serve/constraints.txt. Install those here, or change the constraints in a pull request.")
-    print(f"{len(pins)} constraints: {len(same)} match, {len(wrong)} wrong, {len(absent)} not installed and not needed")
+    print(f"{len(pins)} constraints: {len(same)} match, {len(wrong)} wrong, {len(absent)} not installed and not needed by the API")
     return 1 if wrong else 0
 
 
