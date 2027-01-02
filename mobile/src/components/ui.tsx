@@ -30,6 +30,7 @@ export const FOCUS_DELAY_MS = 250;
 
 export const LEADING_ICON = 40;
 const LEADING_GAP = 12;
+const STACK_GAP = 4;
 const BELOW_BRAND = Platform.select({ ios: 4, default: 0 });
 
 export function moveFocus(target: HostInstance | null | undefined) {
@@ -246,6 +247,8 @@ export function SecondaryButton({
   const mark = selected ? 'check' : icon;
   const tagged = !!accessibilityLanguage && !!LocaleA11yView;
   const { fontScale } = useWindowDimensions();
+  const markSize = Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE));
+  const markRoom = !mark && selected !== undefined && stackedButton(fontScale) ? (markSize + STACK_GAP) / 2 : 0;
   return (
     <Pressable
       onPress={onPress}
@@ -276,12 +279,8 @@ export function SecondaryButton({
       {loading ? (
         <ActivityIndicator color={colors.text} />
       ) : (
-        <View style={[styles.buttonRow, stackedButton(fontScale) ? styles.stackRow : styles.markRow]} importantForAccessibility={tagged ? 'no-hide-descendants' : 'auto'}>
-          {mark ? (
-            <Icon name={mark} size={Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE))} color={selected ? colors.accentText : colors.text} />
-          ) : stackedButton(fontScale) && selected !== undefined ? (
-            <View style={{ width: Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE)), height: Math.round(15 * textScale(fontScale, CHROME_FONT_SCALE)) }} />
-          ) : null}
+        <View style={[styles.buttonRow, stackedButton(fontScale) ? styles.stackRow : styles.markRow, { paddingVertical: markRoom }]} importantForAccessibility={tagged ? 'no-hide-descendants' : 'auto'}>
+          {mark ? <Icon name={mark} size={markSize} color={selected ? colors.accentText : colors.text} /> : null}
           <Text
             style={[styles.secondaryText, tinted && styles.secondaryTextTinted, selected && styles.secondaryTextSelected]}
             maxFontSizeMultiplier={CHROME_FONT_SCALE}
@@ -566,7 +565,7 @@ const useStyles = themed(({ colors, type, shadow, glassOpacity }) =>
     statValue: { ...type.numeral },
     buttonRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16 },
     markRow: { flexWrap: 'nowrap' },
-    stackRow: { flexDirection: 'column', gap: 4 },
+    stackRow: { flexDirection: 'column', gap: STACK_GAP },
     primary: {
       alignSelf: 'stretch',
       alignItems: 'center',

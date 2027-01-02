@@ -189,7 +189,7 @@ for (const [name, more] of [
 
 test('source guard: both failed-lookup cards wait while a report is there or being written, and no other button looks again', () => {
   const code = readFileSync(new URL('../src/app/result.tsx', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(code.includes("{!placed && contextState === 'error' && !report && reportState !== 'loading' ? ("), 'the card for a place that was not found');
+  assert.ok(code.includes("{!placed && (contextState === 'error' || contextState === 'skipped') && !report && reportState !== 'loading' ? ("), 'the card for a place that was not found');
   assert.ok(code.includes("{location && placed && (contextState === 'error' || contextState === 'skipped') && !report && reportState !== 'loading' ? ("), 'the card for a check that failed');
   assert.equal(code.split('onPress: retryCheck').length - 1, 2, 'one button on each card');
   assert.equal(code.split('retryCheck').length - 1, 3, 'the function and those two buttons, nothing else');

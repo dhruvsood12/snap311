@@ -317,7 +317,7 @@ test('round 7 B1: an LA or SD Result routes from bundled pack data at once, with
   assert.match(result, /const fileHint = plan \? fileHintText\(plan\) : sf \? SF_FILE_HINT : NO_REPORT_HINT;/);
   assert.match(result, /source: service \? pickerSourceText\(service, category\.label\) : sf \? `Usually \$\{agencyTitle\(category\.primary_agency\)\}` : groupName\(groupOf\(category\.label\)\),/, 'the picker names the city category for LA and SD; SF keeps Usually, and any other place reads the kind of work (#319)');
   assert.match(result, /body=\{ notYetLine \?\? `\$\{reportError \?\? ''\} Your photo, category and choices are kept\. \$\{failedHint\}`\.trim\(\) \}/, 'a 503 not yet for LA or SD reads design line as the whole error body');
-  assert.match(result, /setNotYetLine\(e instanceof ApiError && e\.code === 'not_yet' && plan && service \? writerOffText\(plan\.place, service\.channel\) : null\);/);
+  assert.match(result, /const notYet = e instanceof ApiError && e\.code === 'not_yet'; const unsure = !!location && !plan && !city\?\.jurisdiction; setReportError\(reportFailure\(e\)\); setNotYetLine\(notYet \? \(unsure \? writerOffHereText\(\) : noReportText\(city, location, false, selected\)\) : null\); if \(notYet\) \{ setRefused\(unsure \? 'place' : 'city'\); \}/);
 });
 
 test('round 8: the picker shows the city "Routes to" card for an LA or SD pick, and the SF card only when there is no city plan', async () => {
@@ -373,8 +373,9 @@ test('round 8: the picker shows the city "Routes to" card for an LA or SD pick, 
 test('round 9: a 503 not yet speaks the writer-off line and offers no Try again (L-c)', () => {
   const result = RESULT.replace(/\s+/g, ' ');
   assert.match(result, /const line = notYetLine \?\? reportFailedText\(reportError\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \}/, 'the spoken failure is the writer-off line for not yet');
-  assert.match(result, /setNotYetLine\(e instanceof ApiError && e\.code === 'not_yet' && plan && service \? writerOffText\(plan\.place, service\.channel\) : null\);/, 'the line is the one the error card shows');
-  assert.match(result, /\{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton label=\{reportState === 'error' \? 'Try again' : 'Write my report'\} onPress=\{writeReport\} disabled=\{!canWrite\} loading=\{reportState === 'loading'\} accessibilityHint=\{canWrite \? undefined : hint\} \/> <Text style=\{\[type\.small, styles\.center\]\}>\{hint\}<\/Text> <\/> \)\}/, 'no Try again after a not yet, since it can only fail again, and no "Claude writes it" hint beside it');
+  assert.match(result, /const notYet = e instanceof ApiError && e\.code === 'not_yet'; const unsure = !!location && !plan && !city\?\.jurisdiction; setReportError\(reportFailure\(e\)\); setNotYetLine\(notYet \? \(unsure \? writerOffHereText\(\) : noReportText\(city, location, false, selected\)\) : null\); if \(notYet\) \{ setRefused\(unsure \? 'place' : 'city'\); \}/, 'the line is the one the error card shows');
+  assert.match(result, /const canReport = !refused && offersReport\(context, location\);/, 'after a not yet no report is offered again, since it can only fail again (#242)');
+  assert.match(result, /\) : !report && !canReport \? \( <> \{reportState === 'error' \? null : <Text style=\{type\.bodyMuted\}>\{noReportLine\}<\/Text>\} <CopyButton text=\{details\} label=\{copyLabel\} primary \/>/, 'the error card has the line already, so it stands there once, and Copy details comes next');
   assert.match(result, /const details = detailsText\([^]*<CopyButton text=\{details\} label=\{copyLabel\} \/>/, 'Copy details stays, the way to file it yourself');
 });
 
@@ -595,6 +596,13 @@ test('the RoutedCard group tile centres at default size and leads from the top o
   assert.equal(align(3), 'flex-start');
 });
 
+test('with only a phone line, the hint says which line it is, as the link under it does (#261)', () => {
+  const only = { ...filingFor('la'), url: null, app: null, phone: '311', phone_label: 'Inside Los Angeles' };
+  const plan = filingPlan(LA_WHERE, only, null);
+  assert.deepEqual([plan.url, plan.app, plan.phone, plan.phoneLabel], [null, null, '311', 'Inside Los Angeles']);
+  assert.ok(fileHintText(plan).endsWith('We never file for you. Call 311 (Inside Los Angeles) to report it.'), fileHintText(plan));
+});
+
 test('filing links and phone text are capped, and NUL is refused', async () => {
   const { safeUrl, telUrl } = await import('../src/filing.ts');
   const host = 'https://myla311.lacity.gov/';
@@ -692,6 +700,8 @@ async function runCheck(body, location, label = body.label) {
     location,
     setContextState: (state) => states.push(state),
     retrying: { current: false },
+    refused: null,
+    placeNews: A.placeNews,
     tell: (news) => told.push(news),
     checkNews: A.checkNews,
     NEARBY_RADIUS_M: 75,
