@@ -9,7 +9,7 @@ import { offersRetry } from '../src/mapSave.ts';
 import { revealOffset } from '../src/scroll.ts';
 import { validRegion } from '../src/mapLayout.ts';
 import { LIMIT_SETTLE_MS, keyRefused } from '../src/typingLimit.ts';
-import { STACK_SCALE, stackedButton } from '../src/textScale.ts';
+import { STACK_SCALE, stackedButton, textScale } from '../src/textScale.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -631,7 +631,7 @@ test('the secondary button check mark and icon grow with the label up to the chr
   assert.match(body, /const \{ fontScale \} = useWindowDimensions\(\);/);
   assert.match(
     body,
-    /\{mark \? \( <Icon name=\{mark\} size=\{Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\)\} color=\{selected \? colors\.accentText : colors\.text\} \/> \) :/,
+    /const markSize = Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\);.*\{mark \? <Icon name=\{mark\} size=\{markSize\} color=\{selected \? colors\.accentText : colors\.text\} \/> : null\}/,
   );
   assert.match(normalized(source('components/ui.tsx')), /import \{ (?:\w+, )*textScale(?:, \w+)* \} from '\.\.\/textScale';/);
 });
@@ -1841,7 +1841,7 @@ test('source guard: each language chip is tagged with its own language, and on A
   const pressable = button.slice(button.indexOf('<Pressable onPress={onPress}'), button.indexOf('style={({ pressed })', button.indexOf('<Pressable onPress={onPress}')));
   assert.match(pressable, /\bimportantForAccessibility=\{tagged \? 'no' : 'auto'\}/, 'on Android the Pressable steps aside for the overlay');
   assert.match(pressable, /\baccessible=\{!tagged\} focusable=\{!tagged\}/, 'the overlay takes keyboard focus, so the Pressable gives up both flags; with only accessible={false}, Pressable sends focusable: true and the two race');
-  assert.match(button, /<View style=\{\[styles\.buttonRow, stackedButton\(fontScale\) \? styles\.stackRow : styles\.markRow\]\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
+  assert.match(button, /<View style=\{\[styles\.buttonRow, stackedButton\(fontScale\) \? styles\.stackRow : styles\.markRow, \{ paddingVertical: markRoom \}\]\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
   assert.match(
     button,
     /\{accessibilityLanguage && LocaleA11yView \? \( <LocaleA11yView style=\{StyleSheet\.absoluteFill\} lang=\{accessibilityLanguage\} text=\{accessibilityLabel \?\? label\} role=\{accessibilityRole === 'radio' \? 'radio' : 'button'\} checked=\{!!selected\} disabled=\{!!\(disabled \|\| loading\)\} onActivate=\{onPress\} importantForAccessibility="yes" \/> \) : null\}/,
@@ -2027,7 +2027,7 @@ test('source guard: a selected SecondaryButton shows a check mark, so selection 
   assert.ok(start >= 0, 'SecondaryButton moved');
   const body = code.slice(start, code.indexOf('export function', start + 1));
   assert.match(body, /const mark = selected \? 'check' : icon;/, 'a selected button must show the check icon');
-  assert.match(body, /\{mark \? \( <Icon name=\{mark\}/, 'the button must render the chosen mark');
+  assert.match(body, /\{mark \? <Icon name=\{mark\}/, 'the button must render the chosen mark');
   assert.doesNotMatch(body, /\{icon \? <Icon name=\{icon\}/, 'rendering only the caller icon drops the check mark');  const label = code.slice(code.indexOf('secondaryText: {'), code.indexOf('}', code.indexOf('secondaryText: {')));
   assert.match(label, /\bflexShrink: 1\b/, 'at large text the label must wrap beside the mark, or it pushes the check out of the button');
 });
@@ -2046,7 +2046,7 @@ test('source guard: at large text a button label moves under its icon instead of
   const secondary = code.slice(code.indexOf('export function SecondaryButton('), code.indexOf('export function', code.indexOf('export function SecondaryButton(') + 1));
   assert.match(
     secondary,
-    /<View style=\{\[styles\.buttonRow, stackedButton\(fontScale\) \? styles\.stackRow : styles\.markRow\]\}/,
+    /<View style=\{\[styles\.buttonRow, stackedButton\(fontScale\) \? styles\.stackRow : styles\.markRow, \{ paddingVertical: markRoom \}\]\}/,
     'a half-width button decides by text size, not by width, so a Take and Choose pair always lays out the same way',
   );
   const markRow = code.slice(code.indexOf('markRow: {'), code.indexOf('}', code.indexOf('markRow: {')));
@@ -2063,12 +2063,44 @@ test('a secondary button stacks its mark above the label from the same text size
   assert.equal(stackedButton(3.12), true);
 });
 
-test('a selectable button keeps the space of its check while stacked, so selecting it does not push the screen down', () => {
-  const body = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
-  assert.match(
-    body,
-    /: stackedButton\(fontScale\) && selected !== undefined \? \( <View style=\{\{ width: Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\), height: Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\) \}\} \/> \) : null\}/,
-  );
+function secondaryRow(fontScale, props) {
+  const ui = source('components/ui.tsx');
+  const js = ts.transpile(`${declaration(ui, 'SecondaryButton').replace(/^export /, '')}\nreturn SecondaryButton;`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, 'ui.tsx');
+  const entry = (name) => styleEntry(ui.slice(ui.indexOf('StyleSheet.create(')), name);
+  const gap = (name) => Number(entry(name).match(/\bgap: (\w+)/)[1].replace('STACK_GAP', ui.match(/const STACK_GAP = (\d+);/)?.[1]));
+  const React = { createElement: (type, given, ...children) => ({ type, props: given ?? {}, children: children.flat() }) };
+  const sheet = new Proxy({}, { get: (_, name) => (name === 'stackRow' ? { flexDirection: 'column', gap: gap('stackRow') } : name === 'buttonRow' ? { flexDirection: 'row', gap: gap('buttonRow') } : {}) });
+  const names = { React, STACK_GAP: gap('stackRow'), useStyles: () => sheet, useTheme: () => ({ colors: {} }), useWindowDimensions: () => ({ fontScale }), stackedButton, textScale, CHROME_FONT_SCALE: 2, tintedInk: (colors) => colors, LocaleA11yView: null, StyleSheet: {}, Pressable: 'Pressable', View: 'View', Text: 'Text', Icon: 'Icon', ActivityIndicator: 'ActivityIndicator' };
+  const button = new Function(...Object.keys(names), js)(...Object.values(names))({ label: 'Add to map', onPress() {}, ...props });
+  const row = button.children.find((child) => child?.type === 'View');
+  const style = Object.assign({}, ...[row.props.style].flat(9).filter(Boolean));
+  const parts = row.children.filter(Boolean).map((child) => (child.type === 'Text' ? 'words' : child.type === 'Icon' ? child.props.size : child.props.style.height));
+  const pad = (side) => style[side] ?? style.paddingVertical ?? 0;
+  const at = parts.indexOf('words');
+  const sum = (sizes) => sizes.reduce((total, size) => total + size + style.gap, 0);
+  const stacked = style.flexDirection === 'column';
+  return { stacked, above: pad('paddingTop') + (stacked ? sum(parts.slice(0, at)) : 0), below: pad('paddingBottom') + (stacked ? sum(parts.slice(at + 1)) : 0), icon: row.children.some((child) => child?.type === 'Icon') };
+}
+
+test('from 1.3x a selectable button without its check keeps the height and has its words in the middle, so nothing looks missing and choosing it does not push the screen down (#388)', () => {
+  for (const fontScale of [1.3, 1.35, 1.5, 1.786, 2, 3.12]) {
+    const resting = secondaryRow(fontScale, { selected: false });
+    const chosen = secondaryRow(fontScale, { selected: true });
+    assert.deepEqual([resting.stacked, resting.icon, chosen.stacked, chosen.icon], [true, false, true, true], `${fontScale}`);
+    assert.equal(resting.above, resting.below, `${fontScale}: the same space above and below the words`);
+    assert.equal(resting.above + resting.below, chosen.above + chosen.below, `${fontScale}: as high with the check as without it`);
+    assert.ok(chosen.above >= 15 * 1.3 && chosen.below === 0, `${fontScale}: the check stands above the words`);
+    const plain = secondaryRow(fontScale, {});
+    assert.deepEqual([plain.above, plain.below], [0, 0], `${fontScale}: a button that never gets a check keeps no space for one`);
+    const linked = secondaryRow(fontScale, { selected: false, icon: 'arrowUpRight' });
+    assert.deepEqual([linked.icon, linked.below], [true, 0], `${fontScale}: an icon of its own stays above the words`);
+  }
+  for (const fontScale of [0.9, 1, 1.29]) {
+    for (const props of [{}, { selected: false }, { selected: true }]) {
+      const row = secondaryRow(fontScale, props);
+      assert.deepEqual([row.stacked, row.above, row.below], [false, 0, 0], `${fontScale}: as before below 1.3x`);
+    }
+  }
 });
 
 test('source guard: CopyButton names start with what they show, so "Copied" comes first while copied (WCAG 2.5.3)', () => {
