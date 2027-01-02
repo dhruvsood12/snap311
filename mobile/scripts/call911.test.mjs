@@ -229,6 +229,37 @@ for (const os of ['ios', 'android']) {
     closeIsHeld(1, 'one alert for both');
   });
 
+  test(`${os}, a call from a page starts while an alert is up, Close answers that alert, and then the call fails: the answered warning doesn't come back (#383, points 3 and 14)`, async (t) => {
+    const { warnAway, call911 } = await phone(t, os);
+    const calls = callsThatFail();
+    warnAway();
+    call911();
+    press(front(), CLOSE);
+    count(1, 0, 'Close has answered the warning');
+    calls[0]();
+    await settle();
+    count(1, 0, 'the page call has failed');
+    trip();
+    pass(WAIT);
+    count(1, 0, 'back in the app');
+  });
+
+  for (const button of [CLOSE, CALL]) {
+    test(`${os}, known limit: a call from a page is starting under an alert, and an early ${button} on it is held: the alert is back only after ten seconds if no call comes, and the page still calls (#383, point 13)`, async (t) => {
+      const { warnAway, call911 } = await phone(t, os, TYPING);
+      warnAway();
+      call911();
+      press(front(), button);
+      assert.deepEqual(opened, [NUMBER], 'the press was held');
+      pass(WAIT - 1);
+      count(1, 0, '9,999 ms after the page press');
+      pass(1);
+      count(2, 1, 'the warning is still open');
+      call911();
+      assert.deepEqual(opened, [NUMBER, NUMBER]);
+    });
+  }
+
   test(`${os}, the ten seconds of the late alert's call end while a call from a page is starting: nothing comes in front of it, and the time starts anew (#383, point 13)`, async (t) => {
     const { warnAway, call911 } = await phone(t, os);
     warnAway();
