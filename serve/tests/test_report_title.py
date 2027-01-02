@@ -1,5 +1,5 @@
-"""A title over 80 characters never loses its end without a sign of it (issue #349): it ends at a whole sentence, or at a
-word with an ellipsis. Every title here is made up, and nothing touches the network."""
+"""A title over 80 characters never loses its end without a sign of it (issue #349): it ends after a whole sentence or
+after a word, and an ellipsis stands there either way. Every title here is made up, and nothing touches the network."""
 import json
 import unicodedata
 
@@ -11,29 +11,33 @@ from serve.tests.test_report_contacts import LA, StubClient, answer, request
 CONTEXT = json.loads((R.ROOT / "contracts" / "examples" / "context.response.json").read_text(encoding="utf-8"))
 GATE = "A live wire hangs next to the school gate on 5th St. Children there may touch it, never"
 SENTENCES = {
-    "the issue's example": (GATE, "A live wire hangs next to the school gate on 5th St."),
+    "the issue's example": (GATE, "A live wire hangs next to the school gate on 5th St. …"),
     "two that fit": ("Deep pothole. It fills the right lane. Nobody in the neighborhood has ever seen a car drive around it",
-                     "Deep pothole. It fills the right lane."),
+                     "Deep pothole. It fills the right lane. …"),
     "the second ends too late": ("The light on the corner is out. People who walk home at night can't see the broken steps there. It's dark",
-                                 "The light on the corner is out."),
+                                 "The light on the corner is out. …"),
     "a question": ("Is this pole safe? Its base is rusted through, and it leans over the crosswalk next to the school",
-                   "Is this pole safe?"),
+                   "Is this pole safe? …"),
     "a quotation mark after it": ('A sign says "Keep out." The fence behind it has fallen onto the sidewalk and blocks the whole path',
-                                  'A sign says "Keep out."'),
+                                  'A sign says "Keep out." …'),
     "an abbreviation later": ("Broken bench. It stands in front of St. Mary's Hospital and has sharp metal edges on both of its sides",
-                              "Broken bench."),
+                              "Broken bench. …"),
     "a decimal": ("Hole of 3.5 feet. It is next to the bus stop, and nobody has put a cone or a board on it since last week",
-                  "Hole of 3.5 feet."),
+                  "Hole of 3.5 feet. …"),
     "es": ("Hay un cable suelto en la acera. ¡Cuidado! Los niños de la escuela de al lado pasan por aquí, no lo toquen nunca",
-           "Hay un cable suelto en la acera. ¡Cuidado!"),
+           "Hay un cable suelto en la acera. ¡Cuidado! …"),
     "fil": ("May malaking butas sa kalsada. Hindi ito nakikita sa gabi dahil sira ang ilaw ng poste sa tabi nito, kaya mag-ingat",
-            "May malaking butas sa kalsada."),
+            "May malaking butas sa kalsada. …"),
     "vi": ("Có một cái hố sâu trên đường. Ban đêm không ai nhìn thấy nó vì đèn đường bên cạnh đã hỏng, nên đừng đi qua đây",
-           "Có một cái hố sâu trên đường."),
+           "Có một cái hố sâu trên đường. …"),
     "ru": ("На тротуаре лежит провод. Рядом школа, и дети проходят здесь каждый день, поэтому ни в коем случае не трогайте его",
-           "На тротуаре лежит провод."),
-    "zh-Hans": ("人行道上有一个很深的坑。" + "晚上路灯坏了所以行人看不见它" * 6 + "，请不要靠近", "人行道上有一个很深的坑。"),
-    "zh-Hans with a quotation mark": ("牌子上写着“危险！”" + "旁边的围栏倒在人行道上挡住了路" * 6, "牌子上写着“危险！”"),
+           "На тротуаре лежит провод. …"),
+    "a whole warning behind it": ("Deep hole in the sidewalk. Do not walk here with a stroller or a wheelchair until the city has fixed it",
+                                  "Deep hole in the sidewalk. …"),
+    "a question whose answer is no": ("Is this wire safe to touch? No. Never touch it, and keep the children from the school next door away",
+                                      "Is this wire safe to touch? …"),
+    "zh-Hans": ("人行道上有一个很深的坑。" + "晚上路灯坏了所以行人看不见它" * 6 + "，请不要靠近", "人行道上有一个很深的坑。…"),
+    "zh-Hans with a quotation mark": ("牌子上写着“危险！”" + "旁边的围栏倒在人行道上挡住了路" * 6, "牌子上写着“危险！”…"),
 }
 WORDS = {
     "no sentence": ("Large pile of trash bags, broken furniture and a mattress blocking the whole sidewalk near the school",
@@ -72,9 +76,9 @@ def shown(title, language="en", **over):
 
 
 @pytest.mark.parametrize("name", list(SENTENCES))
-def test_a_long_title_ends_at_the_last_whole_sentence_that_fits(name):
+def test_a_long_title_ends_at_the_last_whole_sentence_that_fits_and_shows_that_more_followed(name):
     title, kept = SENTENCES[name]
-    assert len(title) > R.TITLE_MAX >= len(kept) and title.startswith(kept)
+    assert len(title) > R.TITLE_MAX >= len(kept) and title.startswith(kept[:-1].rstrip()) and kept.endswith("…")
     assert shown(title)["title"] == kept
     assert R.short_title(title) == kept
 
@@ -102,13 +106,20 @@ def test_a_title_of_80_characters_stays_although_it_lacks_a_space_after_a_full_s
     assert shown(title)["title"] == title
 
 
+@pytest.mark.parametrize("end, kept", [(77, "T" * 72 + " out. …"), (78, "T" * 73 + " out. …"), (79, "T" * 74 + " out…"), (80, "T" * 75 + "…")])
+def test_a_sentence_that_leaves_no_room_for_the_ellipsis_is_cut_at_a_word(end, kept):
+    sentence = "T" * (end - 5) + " out."
+    assert len(sentence) == end and len(kept) <= R.TITLE_MAX
+    assert R.short_title(sentence + " Never open them, there are needles inside") == kept
+
+
 def test_only_blanks_at_the_end_are_no_cut():
     assert R.short_title("Deep pothole" + " " * 90) == "Deep pothole"
 
 
 def test_a_sentence_is_found_where_the_space_after_a_full_stop_is_missing():
     title = "Hay un cable suelto en la acera.Nunca lo toque y avise a los vecinos de la calle que no pasen por aquí"
-    assert shown(title)["title"] == "Hay un cable suelto en la acera."
+    assert shown(title)["title"] == "Hay un cable suelto en la acera. …"
 
 
 def test_a_letter_keeps_its_marks():

@@ -35,7 +35,7 @@ Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`,
   - **#386:** the server keeps only the eight columns it uses of San Diego's public file, not the text residents typed to the city. A copy of the whole file from an earlier version is cut down or removed at the next start. Not checked with the city's real file.
   - **#326:** the answer to an upload over 11 MB (413) goes out at once, and the server reads the rest of the upload before it closes the connection, up to 44 MB more or about a minute. Apple's URLSession got the answer and its reason in 96 of 96 tries on a Mac; before, some got a lost connection instead. Not checked on an iPhone.
   - **#370:** `/classify` answers 400 to a location that isn't on the map, as `/context` and `/jurisdiction` do.
-  - **#349:** a report title over 80 characters ends at a whole sentence, or after a word with "…". An emergency's title is never shortened: over 80, a resident gets the fixed words. Not checked with a real answer from Claude.
+  - **#349:** a report title over 80 characters ends after a whole sentence, or after a word, always with "…", so that the cut shows. An emergency's title is never shortened: over 80, a resident gets the fixed words. Not checked with a real answer from Claude.
   - **#237:** tests hold the Spanish, Filipino and Vietnamese ID wording in the phone number filter.
 - **Not in v2.0.1, but in v2.0.2:** the rest of California (#263) and the size limit for photos (#377), above.
 - **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). It ran on Dec 24, from 06:57 to 07:07 UTC. There's no final result yet.

@@ -2090,19 +2090,20 @@ def _word_ends(text: str) -> list[int]:
 
 def short_title(title: str) -> str:
     """title itself when it has at most TITLE_MAX characters, else its beginning, in at most TITLE_MAX. A cut in the middle
-    of a sentence could take a "never" along and still look whole (issue #349). So it ends at the last whole sentence that
-    fits (_sentence_ends), or after a word with an ellipsis, which shows that something is missing. A word is cut only when
-    no other word stands before the place. Never for an emergency: _emergency puts the fixed words in place of a title that
-    is too long, and an evaluation gets it whole (_body)."""
+    of a sentence could take a "never" along and still look whole (issue #349). So it ends after the last whole sentence that
+    fits (_sentence_ends), else after a word, and always with an ellipsis, which shows that something is missing: what
+    followed can be a whole warning. A word is cut only when no other word stands before the place. Never for an emergency:
+    _emergency puts the fixed words in place of a title that is too long, and an evaluation gets it whole (_body)."""
     if len(title) <= TITLE_MAX:
         return title
     title = title.rstrip()
     if len(title) <= TITLE_MAX:
         return title
     title = title[:2 * TITLE_MAX]
-    sentences = [end for end in _sentence_ends(title) if end <= TITLE_MAX]
+    marked = [title[:end] + (" " if title[end].isspace() else "") + ELLIPSIS for end in _sentence_ends(title) if end < TITLE_MAX]
+    sentences = [text for text in marked if len(text) <= TITLE_MAX]
     if sentences:
-        return title[:sentences[-1]]
+        return sentences[-1]
     words = [title[:at].rstrip(TITLE_TRIMMED) for at in _word_ends(title) if at < TITLE_MAX]
     letters = [title[:TITLE_MAX - 1], *(title[:at] for at in range(1, TITLE_MAX) if not _joined(title, at))]
     return (next(filter(None, reversed(words)), "") or letters[-1]) + ELLIPSIS

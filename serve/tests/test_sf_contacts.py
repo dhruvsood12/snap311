@@ -924,7 +924,7 @@ def test_the_whole_title_is_read_before_any_cut_at_80():
 @pytest.mark.parametrize("title, kept", [
     ("Several bags of trash are on the sidewalk next to the tree and it is in the way of people walking", "Several bags of trash are on the sidewalk next to the tree and it is in the way…"),
     ("Hay un cable caído en la acera frente a la escuela y por favor, vecinos, no lo toque nadie nunca", "Hay un cable caído en la acera frente a la escuela y por favor, vecinos, no lo…"),
-    ("x" * 70 + ".Keep away now", "x" * 70 + "."), ("roto.No lo toque " + "x" * 70, "roto."), ("roto.No lo toque " + "x" * 63, "roto.No lo toque " + "x" * 63),
+    ("x" * 70 + ".Keep away now", "x" * 70 + ". …"), ("roto.No lo toque " + "x" * 70, "roto. …"), ("roto.No lo toque " + "x" * 63, "roto.No lo toque " + "x" * 63),
     ("x" * 63 + " case " + CASE + " here", "x" * 63 + " case…"), ("x" * 80, "x" * 80), ("x" * 81, "x" * 79 + "…"), ("x" * 56 + " and use sf311.org then", "x" * 56 + " and use sf311.org then"),
     ("x" * 60 + " and use sf311.org then", "x" * 60 + " and use sf311.org…"),
 ])
