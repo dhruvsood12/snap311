@@ -10,6 +10,12 @@ A 17-way (`contracts/categories.json: classes`) image classifier that maps a res
 - **Inputs:** RGB pixels, resized to cover the input then centre-cropped (never padded or squashed); crop mode chosen on val per backbone (square for both members) ← `reports/probe_bakeoff.json: chosen_crop_mode`
 - **Outputs:** 17 calibrated probabilities (temperature **0.866** ← `reports/val_metrics.json: temperature`), top-3, `abstain = max_prob < 0.777` ← `reports/val_metrics.json: abstain_rule.threshold`
 
+### Intended use
+- **For:** suggesting one of the 17 categories for a street photo in San Francisco, with a person confirming.
+- **Not for:** any decision about a person, or enforcement.
+- **Outside San Francisco:** Fixline runs the model there too, but its accuracy there is unmeasured.
+- **The photos' licence,** in the words of [DATA_SOURCES.md](../docs/DATA_SOURCES.md#training-photos-for-fixlines-model): "The dataset is PDDL. Whether the PDDL also covers the photos residents attached to cases, which the dataset only links to, is UNVERIFIED and is a question for the lawyer's review."
+
 ## 2. Data
 - **Source:** DataSF 311 Cases (`vw6y-z8j6`), mobile-app reports with a direct photo, filed 2024-10-01 → 2026-10-01, 17 classes × 1,800 scraped → 29,571 after the leakage purge (`data/SPLIT_MANIFEST.json: input_rows, dropped`).
 - **Splits:** train / val / test = 20,947 / 4,252 / 4,372 (`data/SPLIT_MANIFEST.json: counts`). Stratified group 7-fold over geohash-7 cells (~150 m blocks), cells sharing an address merged; fold 0 = test, fold 1 = val.
@@ -52,6 +58,8 @@ Confusion matrix: `reports/confusion_matrix.png`. Most confused pairs (true → 
 
 Claude answered all 1,020 photos (`claude_baseline.json: n_no_answer` 0). The cascade sends the 30.9% of photos where the model abstains to Claude (`cascade_model_then_claude_on_abstain.claude_used_rate`) and on this subset its point estimates are below the model alone (top-1 78.4% vs 79.8%). These intervals are each system's own; the paired difference between two systems isn't in the file and isn't claimed here.
 
+Claude ran with one prompt at `effort: low`, with the example photos at 448 px (`eval/claude_zeroshot.py`), and the prompt wasn't tuned (`docs/DECISIONS.md`, 2026-11-03), so a stronger setup may score higher.
+
 ### 4.3 Calibration and abstention (val, n = 4,252) ← `reports/val_metrics.json`
 Val macro-F1 **78.5** [77.0, 79.9] (`macro_f1`, `ci95.macro_f1`), top-1 78.7, top-3 92.4, AURC 0.076 (`aurc`). Temperature **0.866** brings ECE from 4.9% to 2.4% (`ece_uncalibrated` → `ece`). Abstain threshold **0.777** = the smallest max-probability whose Clopper-Pearson lower-95% bound on val selective accuracy is ≥ 0.90 (`abstain_rule`): at that threshold the model answers **67.2%** of val photos (`selective.coverage`) and is right on **90.9%** of those (`selective.selective_accuracy`, lower bound 0.900). Geo-prior β **0** (off): swept on val with no measurable gain (`reports/geoprior_sweep_ens2-siglip2-dinov2-s13.json`; paired differences in `reports/geoprior_delta_ens2-siglip2-dinov2-s13.json`). The sweep file's own `geo_prior.beta` is 0.5, `eval/calibrate.py`'s pick by point estimate; β = 0 overrides it: against β 0, the 0.5 macro-F1 gain is within noise and top-3 is worse, and larger β is worse on every metric (`docs/DECISIONS.md`, 2026-11-01). Flip test-time augmentation is off too: no measurable gain on val (`reports/tta_delta_ens2-siglip2-dinov2-s13.json`).
 
@@ -64,6 +72,7 @@ Val baselines for context (`reports/val_<run>.json`): best ViT-B frozen linear p
   - Abandoned vehicle read as blocking a driveway: 33 of 253 (13.0%). The reverse: 26 of 253 (10.3%) (`val_metrics.json: confusion_matrix`).
   - Sidewalk defect read as sewer vent cover: 22 of 250 (8.8%). Traffic sign read as graffiti: 19 of 252 (7.5%) (`val_metrics.json: confusion_matrix`, as are the counts below).
   - We expected posters and graffiti to be confused, but they rarely are: 9 of 248 illegal-posting photos are read as graffiti (3.6%), and 8 of 251 graffiti photos as illegal posting (3.2%). Posters are read as traffic signs more often: 17 of 248 (6.9%).
+- **There is no time holdout:** the split is by place only (`scripts/make_splits.py`), so accuracy on photos filed after the training window is unmeasured.
 - Photos that are not street problems: handled by abstention + Claude's `not_a_311_issue`, not by a trained "other" class.
 - Only mobile-app photos were scraped, so web-form reporters are under-represented; photos are ≤ 768 px (`scripts/fetch_images.py: MAX_SIDE`).
 - **Pretraining overlap** with the backbones' web-scale data cannot be ruled out. The photos sit behind SF's own Cloudinary account, so overlap is unlikely, but it is undisclosed by the backbone providers.
