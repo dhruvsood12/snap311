@@ -406,6 +406,8 @@ v2.0.3 is v2.0.2 with everything that merged after it, up to January 2, 2027 (`g
 
 **Los Angeles in January** (#240): the city starts a new dataset each year, and the one for 2027 isn't out yet. Until Fixline can read it, the check looks in the 2026 records through January 30 and says that newer reports may be missing. From January 31 it asks nothing and says that it's incomplete. It never says that there are none. In v2.0.2 and earlier the check is off from January 1 ([STATUS](STATUS.md#now-dec-23-2026), One date).
 
+**The live map's demo reports stay** (#343). By the 90-day limit they would have gone around January 22, 2027. Real reports still go after 90 days. It works once the map's functions are deployed from this change, for every version of the app. The app no longer says how old a demo report is, and the Privacy Policy, dated January 2, 2027, says that they stay.
+
 **Small things in the app** (#242, #261, #329, #345, #388, and parts of #334 and #366): what they are and which were seen is in [STATUS](STATUS.md#now-dec-23-2026), under "New in v2.0.3".
 
 **For whoever runs the server:**

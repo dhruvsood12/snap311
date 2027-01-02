@@ -46,6 +46,7 @@ Checked on Dec 23 at 21:50 UTC with `git log`, `gh pr list` and `gh issue list`,
   - **#370:** `/classify` answers 400 to a location that isn't on the map, as `/context` and `/jurisdiction` do.
   - **#349:** a report title over 80 characters ends after a whole sentence, or after a word, always with "…", so that the cut shows. An emergency's title is never shortened: over 80, a resident gets the fixed words. Not checked with a real answer from Claude.
   - **#237:** tests hold the Spanish, Filipino and Vietnamese ID wording in the phone number filter.
+- **New in v2.0.3: the live map's 7 demo reports stay for good (#343).** By the 90-day limit they would have gone around January 22, 2027. Dhruv decided on January 2, 2027 that they stay ([decision](DECISIONS.md#2027-01-02)). Real reports still go after 90 days. This starts when the map's functions are deployed from this change, for every version of the app. From v2.0.3 on, the app also leaves out how old a demo report is. No phone has shown that.
 - **Not in v2.0.1, but in v2.0.2:** the rest of California (#263) and the size limit for photos (#377), above.
 - **The report writer still uses Claude Opus 5.5** (`MODEL` in `serve/claude_report.py`), in San Francisco only. An evaluation of it on Claude Opus 5.6 is registered (#295, `docs/DECISIONS.md`, 2026-12-23). It ran on Dec 24, from 06:57 to 07:07 UTC. There's no final result yet.
 - **Open pull requests at 21:50 UTC, both drafts:**
@@ -71,8 +72,6 @@ The iPhone Simulator has shown the rest of the 911 checks, all but the alert ove
 - **January 1 to 30:** the server looks in the 2026 records alone. An open report found there is shown with its date, and the app says that only those records were checked. If none is found, the app says "Duplicate check incomplete", never that there are none.
 - **From January 31:** nothing filed in 2026 is within the 30 days the check looks back. The server no longer sends the city a check, and the app always says that the check is incomplete.
 - **Once the 2027 id is in the pack,** everything works as before, without a code change (`serve/tests/test_la_adapter.py`). It goes in only once that dataset goes back to January 1 and its newest case is from 2027 and less than a day old (Next, item 7).
-
-**Another date:** the live map's 7 demo reports disappear around January 22, 2027, by the 90-day limit (#343, in Later).
 
 ## V2 milestone (Dec 21 2026, `main` at `cb582f7`)
 Checked against `origin/main` at `cb582f7`, `gh pr list` and `gh issue list` on Dec 21. V2 counts as done when it is merged, checked on the iOS Simulator and the Android emulator in SF, LA, SD, Fresno, a small city off the filing list and unincorporated East LA, with README and STATUS updated and a v2.0 release (`docs/DECISIONS.md`, 2026-12-17). v2.0 was tagged on Dec 21 on `a23cfc7`, the merge of #208, after this section was written; what has merged since is in `docs/RELEASE.md`, Since v2.0.
@@ -164,7 +163,7 @@ Checked on Dec 23 at 21:50 UTC (`gh issue list`). 50 were open.
   - **Had to be done before that too, and was, in v2.0.3:** #354 (the map route took a point outside the three cities).
   - **The late 911 alert:** #350. #360 is fixed in v2.0.3, in the same pull request as #379, and so is #359.
   - **Typing an address:** #348, #355, #356, #357 and #358.
-  - **The rest:** #334, #336, #337, #338, #343, #345, #346, #349, #351 and #353.
+  - **The rest:** #334, #336, #337, #338, #345, #346, #349, #351 and #353, and #343, which its own pull request closes.
 - **Opened on Dec 25,** both in Later and under Known limitations:
   - **#361:** if another finger is resting on the screen, a tap on a button can be lost. Dhruv decided on December 30 that the repository may go public with this as a known limit ([decision](DECISIONS.md#2026-12-30)), and it did on December 31. The repair goes on, and it comes before the app is hosted.
   - **#362:** with very large text and the phone sideways, the late 911 alert on an iPhone can hide its *Close* button.
