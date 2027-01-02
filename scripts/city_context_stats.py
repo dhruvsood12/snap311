@@ -1,13 +1,21 @@
 """Measure, from DataSF, how often a new report duplicates an already-open one nearby
 and how long each class takes to close. Evidence for the "already reported?" and
-"expected fix time" features. Output: docs/evidence/city_context_stats.json
+"expected fix time" features.
 
-Window: reports filed 2025-06-15..2025-06-29 (all sources), looking back 14 days
+Window: reports filed 2025-06-15 to 2025-06-28 (all sources), looking back 14 days
 for an earlier same-class report within RADIUS_M that was still open at filing time.
 
-Run: python3 scripts/city_context_stats.py
+Without --run it says what it would do and sends nothing. With --run it needs --out, the file to write the result to.
+The committed result is docs/evidence/city_context_stats.json, and it changes only if --out names it. The API falls
+back on that file when it has no fix times of its own (serve/citydata.py).
+
+Run from the repo root:
+  python3 scripts/city_context_stats.py
+  python3 scripts/city_context_stats.py --run --out <file>
 """
+import argparse
 import json
+import os
 import sys
 import urllib.parse
 import urllib.request
@@ -69,7 +77,30 @@ def analyse(item):
     }
 
 
+def can_write(out):
+    """Whether out can be written, told without touching it: by out itself or, if it isn't there yet, by the nearest
+    thing above it that is."""
+    near = next(p for p in (out, *out.parents) if os.path.lexists(p))
+    return os.access(near, os.W_OK) if near == out else os.path.isdir(near) and os.access(near, os.W_OK | os.X_OK)
+
+
 def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 allow_abbrev=False)
+    ap.add_argument("--run", action="store_true", help="send the requests; without it nothing is sent")
+    ap.add_argument("--out", type=Path, help="the JSON file to write the result to; --run needs it")
+    args = ap.parse_args()
+    if args.run and args.out is None:
+        ap.error("--run needs --out, the file to write the result to")
+    if args.run and os.path.isdir(args.out):
+        ap.error(f"--out {args.out} is a folder, not a file to write the result to")
+    if args.run and not can_write(args.out):
+        ap.error(f"--out {args.out} can't be written, so nothing was sent")
+    if not args.run:
+        print(f"Nothing was sent. With --run, this asks {API} for the reports filed on or after "
+              f"{LOOKBACK_START} and before {WINDOW_END} in each of {len(CLASSES)} classes. It writes the result to "
+              f"{args.out or 'the file named with --out'}.")
+        return
     with ThreadPoolExecutor(6) as ex:
         out = dict(ex.map(analyse, CLASSES.items()))
     tot_new = sum(v["new_reports"] for v in out.values())
@@ -79,9 +110,8 @@ def main():
               "overall": {"new_reports": tot_new, "already_open_nearby": tot_dup,
                           "already_open_nearby_pct": round(100 * tot_dup / tot_new, 1)},
               "per_class": out}
-    path = ROOT / "docs" / "evidence" / "city_context_stats.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(result, indent=2) + "\n")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result["overall"]))
     for l, v in sorted(out.items(), key=lambda x: -x[1]["already_open_nearby_pct"]):
         print(f"{l:20s} new={v['new_reports']:6d} dup_open_50m={v['already_open_nearby_pct']:5.1f}% "
