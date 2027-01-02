@@ -17,9 +17,10 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
   const styles = useStyles();
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
+  const page = StyleSheet.flatten(descriptors[state.routes[state.index].key].options.sceneStyle);
   const iconSize = Math.round(24 * textScale(fontScale, CHROME_FONT_SCALE));
   return (
-    <View style={[styles.dock, { paddingBottom: insets.bottom }]}>
+    <View style={[styles.dock, { paddingBottom: insets.bottom, backgroundColor: page?.backgroundColor ?? colors.background }]}>
       <View style={styles.capsule}>
         <View style={styles.glass} />
         <View style={styles.tabs} accessibilityRole={TAB_ROLES.bar}>
@@ -55,7 +56,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
 
 const useStyles = themed(({ colors, shadow, glassOpacity }) =>
   StyleSheet.create({
-    dock: { alignItems: 'center', paddingTop: 6, backgroundColor: colors.background },
+    dock: { alignItems: 'center', paddingTop: 6 },
     capsule: { marginBottom: 8, borderRadius: 31, ...shadow.float },
     glass: {
       position: 'absolute',

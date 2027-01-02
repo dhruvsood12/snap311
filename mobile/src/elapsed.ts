@@ -74,7 +74,11 @@ export function dayAgo(day: string, now = Date.now()) {
   return days === null ? null : days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} d ago`;
 }
 
+export function daysAgo(days: number) {
+  return days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+}
+
 export function dayAgoSpoken(day: string, now = Date.now()) {
   const days = daysBefore(day, now);
-  return days === null ? null : days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+  return days === null ? null : daysAgo(days);
 }

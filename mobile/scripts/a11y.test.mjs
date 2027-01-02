@@ -4,12 +4,13 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { asPhone } from './asPhone.mjs';
 import { addressFullText, addressLimitText } from '../src/a11yText.ts';
 import { offersRetry } from '../src/mapSave.ts';
 import { revealOffset } from '../src/scroll.ts';
 import { validRegion } from '../src/mapLayout.ts';
 import { LIMIT_SETTLE_MS, keyRefused } from '../src/typingLimit.ts';
-import { STACK_SCALE, stackedButton } from '../src/textScale.ts';
+import { STACK_SCALE, stackedButton, textScale } from '../src/textScale.ts';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -631,7 +632,7 @@ test('the secondary button check mark and icon grow with the label up to the chr
   assert.match(body, /const \{ fontScale \} = useWindowDimensions\(\);/);
   assert.match(
     body,
-    /\{mark \? \( <Icon name=\{mark\} size=\{Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\)\} color=\{selected \? colors\.accentText : colors\.text\} \/> \) :/,
+    /const markSize = Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\);.*\{mark \? <Icon name=\{mark\} size=\{markSize\} color=\{selected \? colors\.accentText : colors\.text\} \/> : null\}/,
   );
   assert.match(normalized(source('components/ui.tsx')), /import \{ (?:\w+, )*textScale(?:, \w+)* \} from '\.\.\/textScale';/);
 });
@@ -1374,7 +1375,7 @@ test('the written report takes focus at its title, then says it is ready; writin
   );
   assert.match(code, /function ReportCard\(\{ report, titleRef \}: \{ report: Report; titleRef: ComponentProps<typeof Text>\['ref'\] \}\)/);
   assert.match(code, /<LangText ref=\{titleRef\} lang=\{report\.language\} heading style=\{type\.category\}>\{report\.title\}<\/LangText>/);
-  assert.match(code, /setContextState\('loading'\); tell\(checkStarts\(location, NEARBY_RADIUS_M, retry\)\);/);
+  assert.match(code, /setContextState\('loading'\); const lost = refused === 'place'; tell\(lost \? placeNews\('finding', retry\) : checkStarts\(location, NEARBY_RADIUS_M, retry\)\);/);
 });
 
 test('both Copy buttons say "Copied" the same way while copied, and copied is not a selected state', () => {
@@ -1841,7 +1842,7 @@ test('source guard: each language chip is tagged with its own language, and on A
   const pressable = button.slice(button.indexOf('<Pressable onPress={onPress}'), button.indexOf('style={({ pressed })', button.indexOf('<Pressable onPress={onPress}')));
   assert.match(pressable, /\bimportantForAccessibility=\{tagged \? 'no' : 'auto'\}/, 'on Android the Pressable steps aside for the overlay');
   assert.match(pressable, /\baccessible=\{!tagged\} focusable=\{!tagged\}/, 'the overlay takes keyboard focus, so the Pressable gives up both flags; with only accessible={false}, Pressable sends focusable: true and the two race');
-  assert.match(button, /<View style=\{\[styles\.buttonRow, stackedButton\(fontScale\) \? styles\.stackRow : styles\.markRow\]\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
+  assert.match(button, /<View style=\{\[styles\.buttonRow, stackedButton\(fontScale\) \? styles\.stackRow : styles\.markRow, \{ paddingVertical: markRoom \}\]\} importantForAccessibility=\{tagged \? 'no-hide-descendants' : 'auto'\}>/, 'the visible label is read once');
   assert.match(
     button,
     /\{accessibilityLanguage && LocaleA11yView \? \( <LocaleA11yView style=\{StyleSheet\.absoluteFill\} lang=\{accessibilityLanguage\} text=\{accessibilityLabel \?\? label\} role=\{accessibilityRole === 'radio' \? 'radio' : 'button'\} checked=\{!!selected\} disabled=\{!!\(disabled \|\| loading\)\} onActivate=\{onPress\} importantForAccessibility="yes" \/> \) : null\}/,
@@ -2027,7 +2028,7 @@ test('source guard: a selected SecondaryButton shows a check mark, so selection 
   assert.ok(start >= 0, 'SecondaryButton moved');
   const body = code.slice(start, code.indexOf('export function', start + 1));
   assert.match(body, /const mark = selected \? 'check' : icon;/, 'a selected button must show the check icon');
-  assert.match(body, /\{mark \? \( <Icon name=\{mark\}/, 'the button must render the chosen mark');
+  assert.match(body, /\{mark \? <Icon name=\{mark\}/, 'the button must render the chosen mark');
   assert.doesNotMatch(body, /\{icon \? <Icon name=\{icon\}/, 'rendering only the caller icon drops the check mark');  const label = code.slice(code.indexOf('secondaryText: {'), code.indexOf('}', code.indexOf('secondaryText: {')));
   assert.match(label, /\bflexShrink: 1\b/, 'at large text the label must wrap beside the mark, or it pushes the check out of the button');
 });
@@ -2046,7 +2047,7 @@ test('source guard: at large text a button label moves under its icon instead of
   const secondary = code.slice(code.indexOf('export function SecondaryButton('), code.indexOf('export function', code.indexOf('export function SecondaryButton(') + 1));
   assert.match(
     secondary,
-    /<View style=\{\[styles\.buttonRow, stackedButton\(fontScale\) \? styles\.stackRow : styles\.markRow\]\}/,
+    /<View style=\{\[styles\.buttonRow, stackedButton\(fontScale\) \? styles\.stackRow : styles\.markRow, \{ paddingVertical: markRoom \}\]\}/,
     'a half-width button decides by text size, not by width, so a Take and Choose pair always lays out the same way',
   );
   const markRow = code.slice(code.indexOf('markRow: {'), code.indexOf('}', code.indexOf('markRow: {')));
@@ -2063,12 +2064,45 @@ test('a secondary button stacks its mark above the label from the same text size
   assert.equal(stackedButton(3.12), true);
 });
 
-test('a selectable button keeps the space of its check while stacked, so selecting it does not push the screen down', () => {
-  const body = normalized(declaration(source('components/ui.tsx'), 'SecondaryButton'));
-  assert.match(
-    body,
-    /: stackedButton\(fontScale\) && selected !== undefined \? \( <View style=\{\{ width: Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\), height: Math\.round\(15 \* textScale\(fontScale, CHROME_FONT_SCALE\)\) \}\} \/> \) : null\}/,
-  );
+function secondaryRow(fontScale, props) {
+  const ui = source('components/ui.tsx');
+  const js = ts.transpile(`${declaration(ui, 'SecondaryButton').replace(/^export /, '')}\nreturn SecondaryButton;`, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, 'ui.tsx');
+  const entry = (name) => styleEntry(ui.slice(ui.indexOf('StyleSheet.create(')), name);
+  const gap = (name) => Number(entry(name).match(/\bgap: (\w+)/)[1].replace('STACK_GAP', ui.match(/const STACK_GAP = (\d+);/)?.[1]));
+  const React = { createElement: (type, given, ...children) => ({ type, props: given ?? {}, children: children.flat() }) };
+  const sheet = new Proxy({}, { get: (_, name) => (name === 'stackRow' ? { flexDirection: 'column', gap: gap('stackRow') } : name === 'buttonRow' ? { flexDirection: 'row', gap: gap('buttonRow') } : {}) });
+  const names = { React, STACK_GAP: gap('stackRow'), useStyles: () => sheet, useTheme: () => ({ colors: {} }), useWindowDimensions: () => ({ fontScale }), stackedButton, textScale, CHROME_FONT_SCALE: 2, tintedInk: (colors) => colors, LocaleA11yView: null, StyleSheet: {}, Pressable: 'Pressable', View: 'View', Text: 'Text', Icon: 'Icon', ActivityIndicator: 'ActivityIndicator' };
+  const button = new Function(...Object.keys(names), js)(...Object.values(names))({ label: 'Add to map', onPress() {}, ...props });
+  const row = button.children.find((child) => child?.type === 'View');
+  const style = Object.assign({}, ...[row.props.style].flat(9).filter(Boolean));
+  const parts = row.children.filter(Boolean).map((child) => (child.type === 'Text' ? 'words' : child.type === 'Icon' ? child.props.size : child.props.style.height));
+  const pad = (side) => style[side] ?? style.paddingVertical ?? 0;
+  const at = parts.indexOf('words');
+  const sum = (sizes) => sizes.reduce((total, size) => total + size + style.gap, 0);
+  const stacked = style.flexDirection === 'column';
+  return { stacked, above: pad('paddingTop') + (stacked ? sum(parts.slice(0, at)) : 0), below: pad('paddingBottom') + (stacked ? sum(parts.slice(at + 1)) : 0), icon: row.children.some((child) => child?.type === 'Icon') };
+}
+
+test('from 1.3x a selectable button without its check keeps the height and has its words in the middle, so nothing looks missing and choosing it does not push the screen down (#388)', () => {
+  for (const fontScale of [1.3, 1.35, 1.5, 1.786, 2, 3.12]) {
+    const resting = secondaryRow(fontScale, { selected: false });
+    const chosen = secondaryRow(fontScale, { selected: true });
+    assert.deepEqual([resting.stacked, resting.icon, chosen.stacked, chosen.icon], [true, false, true, true], `${fontScale}`);
+    assert.equal(resting.above, resting.below, `${fontScale}: the same space above and below the words`);
+    assert.equal(resting.above + resting.below, chosen.above + chosen.below, `${fontScale}: as high with the check as without it`);
+    assert.ok(chosen.above >= 15 * 1.3 && chosen.below === 0, `${fontScale}: the check stands above the words`);
+    assert.deepEqual(secondaryRow(fontScale, { selected: false, disabled: true }), resting, `${fontScale}: a button that can't be pressed right now stays as high`);
+    const plain = secondaryRow(fontScale, {});
+    assert.deepEqual([plain.above, plain.below], [0, 0], `${fontScale}: a button that never gets a check keeps no space for one`);
+    const linked = secondaryRow(fontScale, { selected: false, icon: 'arrowUpRight' });
+    assert.deepEqual([linked.icon, linked.below], [true, 0], `${fontScale}: an icon of its own stays above the words`);
+  }
+  for (const fontScale of [0.9, 1, 1.29]) {
+    for (const props of [{}, { selected: false }, { selected: true }]) {
+      const row = secondaryRow(fontScale, props);
+      assert.deepEqual([row.stacked, row.above, row.below], [false, 0, 0], `${fontScale}: as before below 1.3x`);
+    }
+  }
 });
 
 test('source guard: CopyButton names start with what they show, so "Copied" comes first while copied (WCAG 2.5.3)', () => {
@@ -2106,6 +2140,26 @@ test('source guard: CopyButton names start with what they show, so "Copied" come
       if (tag === 'SecondaryButton') assert.ok(spoken.includes(label), `${tag}, copied=${copied}: the name "${spoken}" must still say what it copies`);
     }
   }
+});
+
+test('a copy of the app without a server never promises the live map to a report with no location (#329)', () => {
+  const HINT = 'Add a location with a map point to put this on the live map.';
+  const NO_SERVER = "This copy of Fixline isn't connected to its server, so it can't add to the live map.";
+  const script = (mock) => `
+    const { CLASSIFIED, example, json, open, reports } = await import('./scripts/resultScreen.mjs');
+    globalThis.__appStubs['../api'].usingMock = ${mock};
+    const after = [];
+    const screen = await open({ after: (run) => after.push(run) }, { where: {} });
+    await screen.press('Write my report');
+    await screen.answer(0, { ...example('report.response.json'), title: 'Pothole', language: 'en', emergency: false });
+    await screen.pass(2000);
+    tell(screen.text());
+  `;
+  const without = asPhone('ios', script(true));
+  assert.ok(without.includes(`${NO_SERVER} We never file for you. Paste the report into sf311.org or the SF311 app.`), without);
+  assert.ok(!without.includes(HINT), without);
+  const normal = asPhone('ios', script(false));
+  assert.ok(normal.includes(HINT) && !normal.includes(NO_SERVER), 'the build that people have keeps its words');
 });
 
 test('source guard: Add to map changes one button in place, drops Retry when it cannot succeed, and says what went wrong (4.1.3, 3.3.1, 2.4.3)', () => {
@@ -3017,7 +3071,11 @@ test('the filing link is never inside a radio group or beside a selectable butto
 
 test('the city phone is a link that dials only a checked number, and no TextLink calls itself a link without opening one', () => {
   const code = normalized(source('app/result.tsx'));
-  assert.match(code, /function CallFiling\(\{ label, name, caption, tel \}: \{ label: string; name: string; caption: string; tel: string \}\) \{ const styles = useStyles\(\); return \( <View> <TextLink label=\{label\} accessibilityLabel=\{name\} accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\(tel\)\} \/> <Text style=\{styles\.callCaption\} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"> \{caption\} <\/Text> <\/View> \); \}/);
+  assert.match(code, /function CallFiling\(\{ label, name, caption, tel \}: \{ label: string; name: string; caption: string; tel: string \}\) \{ const styles = useStyles\(\); return \( <View> <TextLink label=\{label\} accessibilityLabel=\{name\} accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\(tel\)\} style=\{styles\.callText\} \/> <Text style=\{styles\.callCaption\} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"> \{caption\} <\/Text> <\/View> \); \}/);
+  for (const name of ['callText', 'callCaption']) {
+    assert.match(normalized(styleEntry(source('app/result.tsx').slice(source('app/result.tsx').indexOf('StyleSheet.create(')), name)), /textAlign: 'center'/, `${name} is centred, also when it wraps at the largest text (#334)`);
+  }
+  assert.match(normalized(styleEntry(source('app/result.tsx').slice(source('app/result.tsx').indexOf('StyleSheet.create(')), 'callText')), /alignSelf: 'center'/, 'the words stand in the middle and the whole row still takes the tap');
   assert.ok(code.includes('const callLink = plan?.tel && plan.phoneLabel ? ( <CallFiling label={callFilingLabel(plan)} name={callFilingName(plan)} caption={plan.phoneLabel} tel={plan.tel} /> ) : null;'));
   const filing = source('filing.ts');
   assert.match(filing, /return `tel:\$\{phone\.startsWith\('\+'\) \? '\+' : ''\}\$\{digits\}`;/, 'the dialled URL is built from digits only');
@@ -3035,7 +3093,7 @@ test('San Francisco reads exactly as before: every sf311.org string in Result is
   assert.ok(code.includes('const fileHint = plan ? fileHintText(plan) : sf ? SF_FILE_HINT : NO_REPORT_HINT;'));
   assert.ok(code.includes("const failedHint = plan ? reportFailedHintText(plan) : sf ? SF_FAILED_HINT : '';"));
   assert.ok(code.includes('Your photo, category and choices are kept. ${failedHint}`.trim() }'));
-  assert.ok(code.includes('const sf = isSanFrancisco(city, location);'), 'the SF path is for a point in San Francisco, not for any point without a plan (#319)');
+  assert.ok(code.includes("const lost = refused === 'place' && !city?.jurisdiction; const sf = !lost && isSanFrancisco(city, location);"), 'the SF path is for a point in San Francisco, not for any point without a plan (#319)');
   assert.ok(code.includes('const plan = resultPlan(city, location);'), 'the plan is the server\'s, or the bundled pack\'s for an LA or SD point, so an LA or SD Result never takes the SF path');
   assert.ok(
     code.includes('const checked = report && reportFor === selected ? report : null; const city = checked?.jurisdiction ? checked : context;'),

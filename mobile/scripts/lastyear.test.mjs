@@ -6,7 +6,7 @@ import { appModule } from './appModules.mjs';
 import { labels, shownText } from './renderApp.mjs';
 import { checkWith, example, json, log, open } from './resultScreen.mjs';
 
-const { lastYearChecked, lastYearLine, missingYear } = await appModule('cityService.ts');
+const { filedText, lastYearChecked, lastYearLine, missingYear } = await appModule('cityService.ts');
 const { monthDay } = await appModule('elapsed.ts');
 const texts = await import('../src/a11yText.ts');
 
@@ -158,6 +158,33 @@ test('Los Angeles in January after Retry check: focus lands on the row, whose la
   await screen.press('Retry check');
   assert.equal(row(screen.html()), `1 open report within 75 m. Nearest 11 m, newest filed December 28. ${LINE}`);
   assert.deepEqual(said(), [OFF]);
+});
+
+for (const [now, requested, said] of [
+  ['2026-12-29T10:00:00', '2026-12-29T09:00:00', 'today'],
+  ['2026-12-29T10:00:00', '2026-12-29T00:00:30', 'today'],
+  ['2026-12-29T10:00:00', '2026-12-28T23:59:00', 'yesterday'],
+  ['2026-12-29T23:45:00', '2026-12-28T00:15:00', 'yesterday'],
+  ['2026-12-29T00:10:00', '2026-12-28T23:50:00', 'yesterday'],
+  ['2026-12-29T08:00:00', '2026-12-27T22:00:00', '2 days ago'],
+  ['2026-12-29T22:00:00', '2026-11-29T23:00:00', '30 days ago'],
+]) {
+  test(`checked at ${now}, a case filed at ${requested} reads "${said}", by the city's own calendar and the clock in the answer (#366)`, async (t) => {
+    const screen = await open(t, { where: LA, check: answer(now, [[requested, 11.2]], { data_as_of: now }) });
+    const detail = `Nearest 11 m, newest filed ${said}, last 30 days`;
+    assert.ok(screen.text().includes(`${detail} 1`), screen.text());
+    assert.equal(row(screen.html()), `1 open report within 75 m. ${detail}`, 'a screen reader hears the same words');
+  });
+}
+
+test('the distance is the nearest case\'s and the day is the newest one\'s, also when those are two cases (#366)', async (t) => {
+  const screen = await open(t, { where: LA, check: answer('2026-12-29T10:00:00', [['2026-12-29T09:00:00', 60.4], ['2026-12-27T09:00:00', 11.2]], { data_as_of: '2026-12-29T10:00:00' }) });
+  assert.ok(screen.text().includes('Nearest 11 m, newest filed today, last 30 days 2'), screen.text());
+});
+
+test('a case with no readable date still gets its age in days', () => {
+  assert.equal(filedText({ requested_at: 'soon', days_open: 0.2 }), 'today');
+  assert.equal(filedText({ requested_at: 'soon', days_open: 2.4 }), '2 days ago');
 });
 
 for (const [why, body, detail] of [

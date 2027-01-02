@@ -128,11 +128,11 @@ test('round 10 (design L-c focus): after a 503 not yet the unmounted Write butto
   assert.match(code, /const faultLine = useRef<ComponentRef<typeof Text>>\(null\);/);
   assert.match(code, /<FaultCard kicker="Couldn't write the report" bodyRef=\{faultLine\} body=\{/, 'the report error card puts the ref on its line');
   const card = code.indexOf('<FaultCard kicker="Couldn\'t write the report"');
-  const footer = code.indexOf(') : !report ? (', card);
+  const footer = code.indexOf(') : !report && !canReport ? (', card);
   assert.ok(card > 0 && footer > card, 'the error card comes before the footer');
   assert.match(
     code.slice(footer),
-    /^\) : !report \? \( <> \{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton [^]*?<\/Text> <\/> \)\} <View style=\{styles\.grid\}> <CopyButton text=\{details\} label=\{copyLabel\} \/>/,
+    /^\) : !report && !canReport \? \( <> \{reportState === 'error' \? null : <Text style=\{type\.bodyMuted\}>\{noReportLine\}<\/Text>\} <CopyButton text=\{details\} label=\{copyLabel\} primary \/>/,
     'with no report yet, the next control after the hidden Write button is "Copy details for the city", not the report branch\'s "Copy report"',
   );
   assert.match(code, /const COPY_DETAILS = 'Copy details for the city';/);
@@ -197,7 +197,7 @@ test('tell moves focus with the speech queued behind it, or just speaks', () => 
   assert.equal(calls.length, 3, 'while a 911 card is up, the check moves no focus and says nothing over it (#304)');
 });
 
-function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, saved = [], body, told = [] }) {
+function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, saved = [], body, told = [], refused = null }) {
   const calls = [];
   const retrying = { current: retry };
   const states = [];
@@ -230,6 +230,8 @@ function checkRun({ retry, outcome, location = { lat: 37.77, lng: -122.42 }, sav
     offersReport,
     setContextState: (state) => states.push(state),
     retrying,
+    refused,
+    placeNews: texts.placeNews,
     NEARBY_RADIUS_M: RADIUS,
     NEARBY_MAX: MAX,
     api: {
@@ -294,6 +296,22 @@ test('a first check that fails only speaks, both ways it can fail', async () => 
       ['say', texts.duplicateCheckStartText(RADIUS)],
       ['say', texts.duplicateCheckFailedText()],
     ], outcome);
+  }
+});
+
+test('a check that fails after the server said "not yet" speaks of no tick box and no retry for a report, both ways it can fail (#242)', async () => {
+  for (const [location, line] of [
+    [{ lat: 37.77, lng: -122.42 }, "Fixline can't write reports for San Francisco yet. Copy the details and file them with SF311."],
+    [{ lat: 34.05, lng: -118.25 }, "Fixline can't write reports for Los Angeles yet. Copy the details and file them with MyLA311."],
+  ]) {
+    for (const outcome of ['fail', 'unchecked']) {
+      const run = checkRun({ retry: false, outcome, location, refused: 'city' });
+      await run.settle();
+      assert.deepEqual(run.calls, [
+        ['say', texts.duplicateCheckStartText(RADIUS)],
+        ['say', `Duplicate check failed. ${line}`],
+      ], outcome);
+    }
   }
 });
 
