@@ -140,6 +140,7 @@ Location never changes the model's answer. The server keeps a photo only while i
 - **A scam on a sign can still get through** if the filter doesn't recognize it, and the filter sometimes cuts a harmless number ([what gets through](SECURITY.md#not-protected-yet)).
 - **It doesn't meet WCAG 2.1 AA yet.** The open gaps are [listed](docs/STATUS.md#known-accessibility-gaps).
 - **It runs from source.** There's no hosted service and no app store build.
+- **A pilot needs more.** [docs/HOSTING.md](docs/HOSTING.md#before-going-public) lists what has to be settled before hosting, and the privacy text is a draft that a lawyer should review before any app-store release.
 
 [All known limits](docs/OVERVIEW.md#known-limits), and [what is real and what is mocked](docs/OVERVIEW.md#what-is-real-and-what-is-mocked).
 

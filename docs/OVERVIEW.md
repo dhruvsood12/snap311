@@ -79,6 +79,11 @@ npx convex login
 npx convex dev
 ```
 `npx convex dev` creates or selects a deployment, pushes the functions and prints the URL. Leave it running.
+
+On a new deployment, turn on deletion, from `convex/` in another terminal. The map hides entries after 90 days either way, but deletes them only when `RETENTION_ENABLED` is `true`. The demo reports stay.
+```bash
+npx convex env set RETENTION_ENABLED true
+```
 ```bash
 cd convex && npm run seed
 ```
@@ -99,7 +104,7 @@ Put the Convex URL in `mobile/.env` as `EXPO_PUBLIC_CONVEX_URL`, and the API URL
   uv pip install -c serve/pinned/requirements.txt -r serve/requirements.txt -r ml/requirements.txt
   ```
   `ml/requirements.txt` is only for the real model. The file after `-c` doesn't fix the versions of `torch`, `torchvision`, `timm` and `tqdm`.
-- **Model:** download the `val-logits` release and rename the three served files into `artifacts/ens2-siglip2-dinov2-s13/` as `member_0.pt`, `member_1.pt` and `model_meta.json` (exact names in [CONTRIBUTING.md](../CONTRIBUTING.md)).
+- **Model:** download the three served files from the `val-logits` release into `artifacts/ens2-siglip2-dinov2-s13/` and rename them to `member_0.pt`, `member_1.pt` and `model_meta.json` ([the commands](../CONTRIBUTING.md#download-the-model-weights)).
 - **Anywhere outside San Francisco:** run `scripts/fetch_boundaries.sh` once. It needs the GitHub command line tool, `gh`, signed in. It downloads the boundary file from the `geo-boundaries-v1` release into `serve/cache/`. Without it, `/jurisdiction` answers 503, and `/context` has no city data for Los Angeles or San Diego, can't name any other place, and asks no city about their points.
 - **Claude reports:** put `ANTHROPIC_API_KEY` in the repo-root `.env`. `/report` allows 5 reports per IP per 10 minutes, and 30 per hour and 100 per day in all (`REPORT_LIMIT_*` in `serve/app.py`). One IP can use at most a third of each total.
 - **Adding to the map:** the API and your Convex deployment need the same key, `MAP_WRITE_KEY`, and the API also needs the deployment's address, `MAP_CONVEX_URL` ([how to set them](../mobile/README.md#live-map-convex)). Without them the map still shows, but nothing can be added.
