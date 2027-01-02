@@ -15,7 +15,7 @@ const number = (text, pattern, what) => {
 export function tabBarHeight(fontScale, bottomInset) {
   const bar = flat(readFileSync(join(SRC, 'components', 'TabBar.tsx'), 'utf8'));
   assert.match(bar, /const iconSize = Math\.round\(24 \* textScale\(fontScale, CHROME_FONT_SCALE\)\);/);
-  assert.match(bar, /<View style=\{\[styles\.dock, \{ paddingBottom: insets\.bottom \}\]\}>/);
+  assert.match(bar, /<View style=\{\[styles\.dock, \{ paddingBottom: insets\.bottom, backgroundColor: [^}]*\}\]\}>/);
   const tab = bar.match(/ tab: \{([^}]*)\}/)?.[1] ?? '';
   const content =
     2 * number(tab, /paddingVertical: (\d+)/, 'tab paddingVertical') +

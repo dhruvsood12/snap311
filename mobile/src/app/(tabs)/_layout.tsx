@@ -17,7 +17,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: 'Report' }} />
       <Tabs.Screen name="map" options={{ title: 'Map' }} />
-      <Tabs.Screen name="about" options={{ title: 'About' }} />
+      <Tabs.Screen name="about" options={{ title: 'About', sceneStyle: { backgroundColor: colors.grouped } }} />
     </Tabs>
   );
 }

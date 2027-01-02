@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -307,8 +308,56 @@ test('glass is checked as an opaque colour, so it may only sit on a solid ground
   assert.deepEqual(uses, allowed, 'the glass token is read once by the Glass primitive and once by the tab capsule');
   assert.deepEqual(placed, [], 'a screen that puts Glass over a photo or the map first needs composite contrast tests for the 0.84 fill over its darkest and lightest underlay');
   const bar = source(join('components', 'TabBar.tsx')).replace(/\s+/g, ' ');
-  assert.match(bar, /dock: \{[^}]*backgroundColor: colors\.background[^}]*\}/, 'the dock under the capsule is a solid surface');
-  assert.match(bar, /<View style=\{\[styles\.dock, \{ paddingBottom: insets\.bottom \}\]\}> <View style=\{styles\.capsule\}> <View style=\{styles\.glass\} \/>/, 'the glass layer sits inside the dock');
+  assert.match(bar, /<View style=\{\[styles\.dock, \{ paddingBottom: insets\.bottom, backgroundColor: page\?\.backgroundColor \?\? colors\.background \}\]\}> <View style=\{styles\.capsule\}> <View style=\{styles\.glass\} \/>/, 'the glass layer sits inside the dock');
+});
+
+test('the area behind the tab bar has the colour of the page it stands on, so About shows no white band (#345)', async () => {
+  const { renderApp, screen } = await import('./renderApp.mjs');
+  const { stubModule } = await import('./appModules.mjs');
+  let layout;
+  const Tabs = Object.assign((props) => ((layout = props), null), { Screen: () => null });
+  stubModule('expo-router', { ...globalThis.__appStubs['expo-router'], Redirect: () => null, Tabs });
+  stubModule('expo-constants', { default: { expoConfig: null } });
+  stubModule('react-native-safe-area-context', { SafeAreaView: (props) => createElement('div', { 'data-bg': Object.assign({}, ...[props.style].flat()).backgroundColor }, props.children) });
+  stubModule('../../welcomeStore', { welcome: { shouldShow: () => false } });
+  const saved = screen.scheme;
+  try {
+    for (const scheme of SCHEMES) {
+      screen.scheme = scheme;
+      await renderApp('app/(tabs)/_layout.tsx', 'default');
+      const tabs = layout.children.map(({ props }) => ({ name: props.name, options: { ...layout.screenOptions, ...props.options } }));
+      assert.deepEqual(tabs.map(({ name }) => name), ['index', 'map', 'about']);
+      const about = (await renderApp('app/(tabs)/about.tsx', 'default')).match(/^<div[^>]*data-bg="([^"]+)"/)[1];
+      const plain = tokens.TOKENS[scheme].bg;
+      for (const [at, page] of [plain, plain, about].entries()) {
+        const bar = await renderApp('components/TabBar.tsx', 'TabBar', {
+          state: { index: at, routes: tabs.map(({ name }) => ({ key: name, name })) },
+          descriptors: Object.fromEntries(tabs.map(({ name, options }) => [name, { options }])),
+          emitter: { emit: () => ({}) },
+          navigateToTab() {},
+          insets: { bottom: 34 },
+        });
+        assert.equal(bar.match(/^<div[^>]*data-bg="([^"]+)"/)[1], page, `${scheme}: the bar on ${tabs[at].name}`);
+        assert.equal(tabs[at].options.sceneStyle.backgroundColor, page, `${scheme}: the page under ${tabs[at].name}`);
+      }
+      assert.equal(about, tokens.TOKENS[scheme].grouped);
+    }
+  } finally {
+    screen.scheme = saved;
+  }
+});
+
+test('the words on the tab capsule stay readable with the grey of About showing through its glass', async () => {
+  const theme = source('theme.ts');
+  const alpha = Number(theme.match(/const GLASS_OPACITY = ([\d.]+);/)[1]);
+  const mix = (over, under, alpha) =>
+    `#${[1, 3, 5].map((at) => Math.round(parseInt(over.slice(at, at + 2), 16) * alpha + parseInt(under.slice(at, at + 2), 16) * (1 - alpha)).toString(16).padStart(2, '0')).join('')}`;
+  for (const scheme of SCHEMES) {
+    const t = tokens.TOKENS[scheme];
+    const ground = mix(t.glass, t.grouped, alpha);
+    assert.ok(contrast(t.text, ground) >= 4.5, `${scheme}: ${contrast(t.text, ground).toFixed(2)}`);
+    assert.ok(contrast(t.accentText, t.raised) >= 4.5, `${scheme}: the selected tab stands on its own solid patch`);
+  }
 });
 
 test('the design nits: a firmer light border, a dark destructive fill that holds on a pressed row, and no control under 48', () => {

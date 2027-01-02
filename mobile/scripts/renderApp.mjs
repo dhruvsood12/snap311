@@ -90,7 +90,7 @@ stubModule('react-native', {
   FlatList,
   ActivityIndicator: none,
   Image: (props) => createElement('img', attrs(props)),
-  StyleSheet: { create: (styles) => styles, hairlineWidth: 1, absoluteFill: {} },
+  StyleSheet: { create: (styles) => styles, flatten: (style) => (style ? flatStyle(style) : undefined), hairlineWidth: 1, absoluteFill: {} },
   Platform: { OS: 'ios', select: (choices) => choices.ios ?? choices.default },
   useWindowDimensions: () => ({ width: screen.width, height: screen.height, fontScale: screen.fontScale, scale: 3 }),
   useColorScheme: () => screen.scheme,
