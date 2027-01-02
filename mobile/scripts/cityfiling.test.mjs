@@ -595,6 +595,13 @@ test('the RoutedCard group tile centres at default size and leads from the top o
   assert.equal(align(3), 'flex-start');
 });
 
+test('with only a phone line, the hint says which line it is, as the link under it does (#261)', () => {
+  const only = { ...filingFor('la'), url: null, app: null, phone: '311', phone_label: 'Inside Los Angeles' };
+  const plan = filingPlan(LA_WHERE, only, null);
+  assert.deepEqual([plan.url, plan.app, plan.phone, plan.phoneLabel], [null, null, '311', 'Inside Los Angeles']);
+  assert.ok(fileHintText(plan).endsWith('We never file for you. Call 311 (Inside Los Angeles) to report it.'), fileHintText(plan));
+});
+
 test('filing links and phone text are capped, and NUL is refused', async () => {
   const { safeUrl, telUrl } = await import('../src/filing.ts');
   const host = 'https://myla311.lacity.gov/';
