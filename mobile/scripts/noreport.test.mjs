@@ -415,17 +415,24 @@ test('San Francisco, no: no report is offered there either, and nothing is sent'
   assert.deepEqual(photoReads, []);
 });
 
-test("San Francisco, yes, but /report answers not yet or is down: today's screen, with the 911 link in the bar", async (t) => {
-  for (const detail of ['the report writer is not yet available for this city', 'the report writer is unavailable']) {
-    await t.test(detail, async (one) => {
-      const screen = await open(one, 'sf', () => json(cityBody('sf', { on: true, found: 0 })), { '/report': () => json({ error: 'report_unavailable', detail }, 503) });
-      await screen.press('Write my report');
-      assert.equal(
-        footerOf(screen),
-        `Couldn't write the report The report writer isn't available right now. Your photo, category and choices are kept. Try again, or copy the details and file them on sf311.org yourself. Try again ${WRITES} ${COPY} Open sf311.org`,
-      );
-    });
-  }
+test('San Francisco, yes, but /report answers not yet: the same line as no, and no Try again, which could only fail again (#242)', async (t) => {
+  const screen = await open(t, 'sf', () => json(cityBody('sf', { on: true, found: 0 })), {
+    '/report': () => json({ error: 'report_unavailable', detail: 'the report writer is not yet available for this city' }, 503),
+  });
+  await screen.press('Write my report');
+  assert.equal(
+    footerOf(screen),
+    `Couldn't write the report Fixline can't write reports for San Francisco yet. Copy the details and file them with SF311. Copy details for the city Open sf311.org ${HINT}`,
+  );
+});
+
+test("San Francisco, yes, but /report is down: today's screen, with the 911 link in the bar", async (t) => {
+  const screen = await open(t, 'sf', () => json(cityBody('sf', { on: true, found: 0 })), { '/report': () => json({ error: 'report_unavailable', detail: 'the report writer is unavailable' }, 503) });
+  await screen.press('Write my report');
+  assert.equal(
+    footerOf(screen),
+    `Couldn't write the report The report writer isn't available right now. Your photo, category and choices are kept. Try again, or copy the details and file them on sf311.org yourself. Try again ${WRITES} ${COPY} Open sf311.org`,
+  );
 });
 
 test("San Francisco, loading and failed: today's button, tick box and words stay", async (t) => {

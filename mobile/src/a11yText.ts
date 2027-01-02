@@ -253,6 +253,10 @@ export function writerOffText(place: string, channel: string) {
   return `Fixline can't write reports for ${place} yet. Copy the details and ${fileYourselfText(place, channel)}.`;
 }
 
+export function writerOffHereText() {
+  return "Fixline can't write reports for this spot yet. Copy the details and report the problem to your city or county.";
+}
+
 export function retryOrCopyText(place: string, channel: string) {
   return `Retry the check above, or copy the details and ${fileYourselfText(place, channel)}.`;
 }

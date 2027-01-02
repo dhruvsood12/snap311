@@ -29,6 +29,26 @@ test('a quick answer replaces the opening focus move, so focus lands once, on th
   assert.deepEqual(log.filter(([kind]) => kind === 'focus'), [['focus', 'Pothole or street pavement damage']]);
 });
 
+test('a spot the app takes for San Francisco and the server does not: after "not yet" there is no Try again and no sf311.org, and the line sends people to their city or county (#242)', async (t) => {
+  const NOT_HERE = "Fixline can't write reports for this spot yet. Copy the details and report the problem to your city or county.";
+  const screen = await open(t, { check: () => json({}, 500) });
+  screen.parts().find((part) => part.host && part.props.accessibilityRole === 'checkbox').props.onPress();
+  await screen.pass(2000);
+  await screen.press(WRITE);
+  log.length = 0;
+  await screen.answer(0, { error: 'report_unavailable', detail: 'the report writer is not yet available for this city' }, 503);
+  await screen.pass(2000);
+  assert.ok(screen.text().includes(NOT_HERE), screen.text());
+  assert.deepEqual([screen.has('Try again'), screen.has(WRITE), screen.has('Open sf311.org')], [false, false, false]);
+  assert.ok(screen.has('Copy details for the city') && screen.has('Retry check'));
+  assert.doesNotMatch(screen.text(), /sf311|Try again/);
+  assert.deepEqual(log, [['focus', NOT_HERE]], 'the line is read once, by focus');
+  await screen.press('Change category');
+  await screen.press(SIDEWALK_OPTION);
+  await screen.press('Use this category');
+  assert.ok(screen.has('Open sf311.org'), 'the refusal belongs to that one request');
+});
+
 for (const [name, fail, reason] of [
   ['a 429', (one) => one.answer({ error: 'rate_limited' }, 429), 'Too many reports right now. Try again later, or copy the details below.'],
   ['a 503', (one) => one.answer({ error: 'report_unavailable', detail: 'x' }, 503), "The report writer isn't available right now."],

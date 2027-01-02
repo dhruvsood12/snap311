@@ -47,7 +47,7 @@ function between(code, start, end) {
 function build() {
   const parts = ['OpenSf311', 'OpenFiling', 'CallFiling'].map((name) => declaration(RESULT, name)).join('\n');
   const expressions = between(RESULT, 'const filingLink = plan ?', 'const evidence');
-  const body = `${parts}\nfunction links(plan, sf = plan === null, elsewhere = null) {\n${expressions}\nreturn { filingLink, callLink };\n}\nreturn links;`;
+  const body = `${parts}\nfunction links(plan, sf = plan === null, elsewhere = null) {\nconst [unsurePlace, reportState, notYetLine] = [false, 'idle', null];\n${expressions}\nreturn { filingLink, callLink };\n}\nreturn links;`;
   const js = ts.transpile(body, { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, 'links.tsx');
   const opened = [];
   const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
@@ -317,7 +317,7 @@ test('round 7 B1: an LA or SD Result routes from bundled pack data at once, with
   assert.match(result, /const fileHint = plan \? fileHintText\(plan\) : sf \? SF_FILE_HINT : NO_REPORT_HINT;/);
   assert.match(result, /source: service \? pickerSourceText\(service, category\.label\) : sf \? `Usually \$\{agencyTitle\(category\.primary_agency\)\}` : groupName\(groupOf\(category\.label\)\),/, 'the picker names the city category for LA and SD; SF keeps Usually, and any other place reads the kind of work (#319)');
   assert.match(result, /body=\{ notYetLine \?\? `\$\{reportError \?\? ''\} Your photo, category and choices are kept\. \$\{failedHint\}`\.trim\(\) \}/, 'a 503 not yet for LA or SD reads design line as the whole error body');
-  assert.match(result, /setNotYetLine\(e instanceof ApiError && e\.code === 'not_yet' && plan && service \? writerOffText\(plan\.place, service\.channel\) : null\);/);
+  assert.match(result, /setNotYetLine\(e instanceof ApiError && e\.code === 'not_yet' \? \(unsurePlace \? writerOffHereText\(\) : noReportText\(city, location, false, selected\)\) : null\);/);
 });
 
 test('round 8: the picker shows the city "Routes to" card for an LA or SD pick, and the SF card only when there is no city plan', async () => {
@@ -373,7 +373,7 @@ test('round 8: the picker shows the city "Routes to" card for an LA or SD pick, 
 test('round 9: a 503 not yet speaks the writer-off line and offers no Try again (L-c)', () => {
   const result = RESULT.replace(/\s+/g, ' ');
   assert.match(result, /const line = notYetLine \?\? reportFailedText\(reportError\); if \(pickerOpen\.current\) \{ reportFailed\.current = line; \} else if \(notYetLine\) \{ focusSoon\('fault'\); \} else \{ say\(line\); \}/, 'the spoken failure is the writer-off line for not yet');
-  assert.match(result, /setNotYetLine\(e instanceof ApiError && e\.code === 'not_yet' && plan && service \? writerOffText\(plan\.place, service\.channel\) : null\);/, 'the line is the one the error card shows');
+  assert.match(result, /setNotYetLine\(e instanceof ApiError && e\.code === 'not_yet' \? \(unsurePlace \? writerOffHereText\(\) : noReportText\(city, location, false, selected\)\) : null\);/, 'the line is the one the error card shows');
   assert.match(result, /\{reportState === 'error' && notYetLine \? null : \( <> <PrimaryButton label=\{reportState === 'error' \? 'Try again' : 'Write my report'\} onPress=\{writeReport\} disabled=\{!canWrite\} loading=\{reportState === 'loading'\} accessibilityHint=\{canWrite \? undefined : hint\} \/> <Text style=\{\[type\.small, styles\.center\]\}>\{hint\}<\/Text> <\/> \)\}/, 'no Try again after a not yet, since it can only fail again, and no "Claude writes it" hint beside it');
   assert.match(result, /const details = detailsText\([^]*<CopyButton text=\{details\} label=\{copyLabel\} \/>/, 'Copy details stays, the way to file it yourself');
 });

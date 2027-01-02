@@ -47,7 +47,7 @@ import {
   reportFailedText,
   reportWrittenText,
   shownMeters,
-  writerOffText,
+  writerOffHereText,
   writingReportText,
 } from '../a11yText';
 import { ALL_CATEGORIES, CATEGORY_COUNT, agencyTitle, agencyUnit, categoryInfo, groupOf } from '../categories';
@@ -840,7 +840,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     } catch (e) {
       if (id === reportRequest.current) {
         setReportError(reportFailure(e));
-        setNotYetLine(e instanceof ApiError && e.code === 'not_yet' && plan && service ? writerOffText(plan.place, service.channel) : null);
+        setNotYetLine(e instanceof ApiError && e.code === 'not_yet' ? (unsurePlace ? writerOffHereText() : noReportText(city, location, false, selected)) : null);
         setReportState('error');
       }
     }
@@ -1041,6 +1041,7 @@ function Result({ input }: { input: IdentifyRequest }) {
   const cityId = routeCityId(city, location);
   const service = cityServiceOf(cityId);
   const sf = isSanFrancisco(city, location);
+  const unsurePlace = !plan && !city?.jurisdiction;
   const placed = placeKnown(city, location);
 
   if (picking) {
@@ -1186,7 +1187,7 @@ function Result({ input }: { input: IdentifyRequest }) {
     plan.url ? (
       <OpenFiling label={elsewhere ? openReportPageLabel(plan) : openFilingLabel(plan)} url={plan.url} />
     ) : null
-  ) : sf ? (
+  ) : sf && !(unsurePlace && reportState === 'error' && notYetLine) ? (
     <OpenSf311 />
   ) : null;
   const callLink =
