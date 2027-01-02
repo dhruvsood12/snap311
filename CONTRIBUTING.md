@@ -89,7 +89,7 @@ Dhruv still decides model, calibration and test-set questions, Anthropic spend, 
 The deny rules in `.claude/settings.json` and the guards in `.claude/hooks/` enforce the sealed test set, secrets, no pushes to `main`, no history rewrites and the guard before each commit, for every Claude session in this checkout. They are a speed bump, not a seal: a script can still open any file, so `guard_repo.py` in CI and the committed ledger line remain the real checks. Changes to these files go through a PR and need Dhruv's explicit instruction. The full working rules are in [CLAUDE.md](CLAUDE.md).
 
 ## Branch protection
-This repository has been public since December 31, 2026, so GitHub would enforce branch protection on `main` for free. It isn't on. Until it is, the rules above hold by convention, the Claude hooks, and a local `.git/hooks/pre-push` that refuses pushes to `main`. To turn it on (GitHub, Settings, Rules, Rulesets for `main`): require a pull request, require the `guards`, `convex` and `mobile` checks, require branches to be up to date before merging, and block force pushes and deletions. Until then, only step 4 of the merge checklist stops a merge without the current `main`: the merge guard doesn't look for it.
+GitHub has protected `main` since January 2, 2027. A change needs a pull request and green `guards`, `convex` and `mobile` checks, and `main` can't be force-pushed or deleted. The Claude hooks and a local `.git/hooks/pre-push` that refuses pushes to `main` stay as they are. GitHub doesn't ask that a branch holds the current `main`, and the merge guard doesn't look for it either. So step 4 of the merge checklist is the only thing that stops a merge without it.
 
 ## Things that don't belong in git
 | Thing | How |

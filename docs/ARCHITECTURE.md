@@ -1,6 +1,6 @@
 # Fixline: architecture
 
-How Fixline is put together, checked against the code at `e263803` (December 24, 2026), and at `aedb58a` for the last two rows of [What fails closed](#what-fails-closed-and-what-fails-open). Places outside San Francisco, Los Angeles and San Diego are in v2.0.2 and not in v2.0.1, and what this page says about them was checked at `3661b0c`. The row about an emergency in that table came with [#339](https://github.com/dhruvsood12/snap311/issues/339), after v2.0.2. The reasons and the costs are under [Why it's built this way](#why-its-built-this-way). What a resident sees and how to run it are in the [overview](OVERVIEW.md).
+How Fixline is put together, checked against the code at `e263803` (December 24, 2026), and at `aedb58a` for the last two rows of [What fails closed](#what-fails-closed-and-what-fails-open). Places outside San Francisco, Los Angeles and San Diego are in v2.0.2 and not in v2.0.1, and what this page says about them was checked at `3661b0c`. The row about an emergency in that table came with [#339](https://github.com/dhruvsood12/snap311/issues/339), in v2.0.3. The reasons and the costs are under [Why it's built this way](#why-its-built-this-way). What a resident sees and how to run it are in the [overview](OVERVIEW.md).
 
 ## The parts
 | Part | What it does | Where |
@@ -87,7 +87,7 @@ The live map has run this since December 24, 2026.
 
 - **Stored:** the category and agency, the point rounded to three decimals (about 100 m), how the location was found, the report's language, how the category was chosen (the model's top guess and confidence, the resident's pick, whether Claude agreed, and the model version), the number of open city reports nearby, the time, a +1 count and, if one was found, the name of the area near the point. Our server finds that name ([area_name.py](../serve/area_name.py)), only for the cities `MAP_AREA_CITIES` turns on, and the map checks it again ([areaName.ts](../convex/functions/areaName.ts)). Only San Diego can be turned on today, and only San Francisco reports can be added to the map, so no report added in the app has a name yet ([#306](https://github.com/dhruvsood12/snap311/issues/306)).
 - **Shown to anyone:** the category, its work group, the rounded point, the day, the +1 count, a demo mark on an entry we made up and, when one is stored, the area name ([publicReport](../convex/functions/reports.ts)). There is a city field too, but the app doesn't fill it yet.
-- **Refused or dropped:** encampment reports are refused, and so are a save that claims to be one of our demos and, after v2.0.2, one from a place where no report can be written. An address or a title is dropped if one is sent.
+- **Refused or dropped:** encampment reports are refused, and so are a save that claims to be one of our demos and, from v2.0.3 on, one from a place where no report can be written. An address or a title is dropped if one is sent.
 - **Kept for 90 days:** the entries. Older ones are hidden, and a daily job deletes them ([crons.ts](../convex/functions/crons.ts)). The demo reports, which we made up, stay ([#343](https://github.com/dhruvsood12/snap311/issues/343)). The deletion is on for the live map ([STATUS](STATUS.md#live)) and off by default in a fresh copy (`RETENTION_ENABLED`).
 - **Kept for about a day:** a receipt of each save and +1, with its random number, the entry and, for a +1, the new count ([mapWrites.ts](../convex/functions/mapWrites.ts)). With it, a repeat after a timeout counts once. It doesn't say who tapped.
 
@@ -130,7 +130,7 @@ No alternative is on record.
 
 ### What's added to the map goes through our server
 - **Why:** the map's address is in every copy of the app. Until December 24, 2026, that was enough to write to the map, so a script could add false pins and use up the one limit that everyone shared.
-- **Cost:** adding to the map needs our server. Its limits are in memory, so a restart clears them. Many callers together can still use them up for everyone. There is no sign-in, so a script can add false pins within them, though after v2.0.2 only where a report can be written. The other open gaps are in [SECURITY.md](../SECURITY.md#not-protected-yet).
+- **Cost:** adding to the map needs our server. Its limits are in memory, so a restart clears them. Many callers together can still use them up for everyone. There is no sign-in, so a script can add false pins within them, though from v2.0.3 on only where a report can be written. The other open gaps are in [SECURITY.md](../SECURITY.md#not-protected-yet).
 - **The alternatives, and the rest:** [decision](DECISIONS.md#the-maps-writes-go-through-our-server), [tests](../serve/tests/test_map_write.py).
 
 ### What fails closed, and what fails open

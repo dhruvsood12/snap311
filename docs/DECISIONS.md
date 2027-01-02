@@ -824,7 +824,7 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
 ## 2026-12-31
 - **DECIDED (2026-12-31): the repository may go public while the late 911 tap (#393) is still in the released version.** Dhruv's yes of December 30 was for a tap that gets lost (#361). This one is different: a call can start when nobody expects it any more, *Call 911* on the red card included. Dhruv had been told that, and that the repair was ready. They typed at 13:01 UTC, in the coordinator's session: "ill make it public". They added: "but before going public I need a final progress check in percentage". Dhruv made it public themself a few minutes later, at about 13:08 UTC.
   - **What to do in v2.0.2 and earlier:** if a call has started, stay on the line and say it was a mistake. `docs/STATUS.md`, Known limitations, has the details.
-  - **The repair** is the one of December 30 ([above](#2026-12-30)). No release has it yet.
+  - **The repair** is the one of December 30 ([above](#2026-12-30)). No release had it then. v2.0.3 has it ([2027-01-02](#2027-01-02)).
 
 ## 2027-01-02
 - **A California city's phone number stays on file only if a page of that city says that the line takes street reports (#313).** The rule is the reply on the issue, after SHOOP111 had checked the numbers there. 13 numbers had no record of what their line is for. One was the Sheriff's, in Santa Clarita.
@@ -842,6 +842,11 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
 - **All open Dependabot alerts get fixed: Dhruv** (typed on January 2, 2027, in the coordinator's session: "go through all dependabot alerts exhaustively and fix all vulnarabilities to the ebst of ability"). 51 were open. All were in packages that other packages bring along: in the tools that build the app, and in a part of the icon package that the app doesn't use. None was in the app on a phone.
   - **An override may go across major versions here:** `css-select` 7 in place of 5, for `react-native-svg`, because no version of `react-native-svg` asks for a fixed `domutils` (#331). When one does, the override goes.
   - **Left as it is, because no fix fits:** Pillow 13.0.0 (no fix is out, and nothing here uses `ImageMath`), and convex's own copy of `ws` in a file that nothing here loads (`docs/STATUS.md`, Known limitations, security).
+- **APPROVED: v2.0.3, with everything that had merged after v2.0.2.** The question was asked as a card in the coordinator's session on January 2, 2027, at 09:04:52 UTC: "Release v2.0.3 today?" Dhruv chose "Yes, release v2.0.3" at 09:05:09 UTC.
+  - **What the card said about the limits:** "Two known 911 limits stay and are named in the notes: a tap beside a resting finger can get lost (#361), and a second warning can come up in front of a call (#383). v2.0.2 has both too."
+  - **What goes in:** the merges from #387 to this release's own pull request (`git log --first-parent --merges --oneline v2.0.2..v2.0.3`).
+  - **Before that,** the plan was to wait for #383's repair. Dhruv's yes, with that limit named, goes over it. The repair is next.
+  - **Not on the card:** two looks at the late 911 alert that `docs/RELEASE.md` asked for before the tag hadn't been done by then. The coordinator had them done the same morning, before the tag, on simulated phones. Both went as they should. One part, an early *Close* on the second alert, was seen on Android only ([RELEASE](RELEASE.md#v203)).
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.

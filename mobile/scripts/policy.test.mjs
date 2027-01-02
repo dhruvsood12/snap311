@@ -616,11 +616,11 @@ test('About: each policy press pushes its own screen, a double press pushes once
   assert.match(code.replace(/\s+/g, ' '), /function openPolicy\(path: '\/privacy' \| '\/terms'\) \{ if \(opening\.current\) \{ return; \} opening\.current = true; router\.push\(path\); \}/, 'the same opening guard as openWelcome');
 });
 
-test('release polish S5: v2.0.2 is version 2.0.2, and About prints the version from app.json, never a typed one', async () => {
-  assert.equal(APP_JSON.expo.version, '2.0.2');
+test('release polish S5: v2.0.3 is version 2.0.3, and About prints the version from app.json, never a typed one', async () => {
+  assert.equal(APP_JSON.expo.version, '2.0.3');
   const text = shownText(await renderAbout());
   assert.ok(text.endsWith(`Not affiliated with any city or 311 service. v${APP_JSON.expo.version}`), text.slice(-120));
-  assert.ok(text.endsWith(' v2.0.2'));
+  assert.ok(text.endsWith(' v2.0.3'));
   const code = source('app/(tabs)/about.tsx');
   assert.match(code.replace(/\s+/g, ' '), /\{Constants\.expoConfig\?\.version \? ` v\$\{Constants\.expoConfig\.version\}` : ''\}/);
   assert.doesNotMatch(code, /\b\d+\.\d+\.\d+\b/, 'no version number is typed into About');
