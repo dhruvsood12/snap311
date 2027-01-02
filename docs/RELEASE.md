@@ -447,6 +447,6 @@ v2.0.3 is v2.0.2 with everything that merged after it, up to January 2, 2027 (`g
 
 **What stays as in v2.0.2:**
 - **A tap beside a resting finger can be lost,** *Call 911* included (#361). Lift all your fingers and tap again.
-- **A late 911 alert can come up in front of a call that is just starting** from the red card or the link (#383). If anyone is in danger and the call hasn't started, press *Call 911* on the alert. In v2.0.3 the link stands in more places, so this can happen in more places too.
+- **A late 911 alert can come up in front of a call that is just starting** from the red card or the link (#383). If anyone is in danger and the call hasn't started, press *Call 911* on the alert. In v2.0.3 the link stands in more places, so this can happen in more places too. v2.1 repairs it ([decision](DECISIONS.md#2027-01-02)).
 - **A 911 warning can still be missed** if Fixline is closed or in the background when Claude answers (#317), and in rare cases while it's open. [STATUS](STATUS.md#known-limitations) has all of these.
 - **On the live map,** a place's own pin is usually hidden behind its card (#336), and on the iPhone, pins and rings stand 8 to 11 points to the right of and below their place (#367). If you turn the phone while a card is open and close it there, the pin can be cut off or off the map (#390).
