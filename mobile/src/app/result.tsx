@@ -339,7 +339,7 @@ function CallFiling({ label, name, caption, tel }: { label: string; name: string
   const styles = useStyles();
   return (
     <View>
-      <TextLink label={label} accessibilityLabel={name} accessibilityRole="link" onPress={() => Linking.openURL(tel)} />
+      <TextLink label={label} accessibilityLabel={name} accessibilityRole="link" onPress={() => Linking.openURL(tel)} style={styles.callText} />
       <Text style={styles.callCaption} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {caption}
       </Text>
@@ -1549,7 +1549,8 @@ const useStyles = themed(({ colors, type }) =>
     fixValue: { ...type.numeral },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     cell: { flexGrow: 1, flexBasis: 140 },
-    callCaption: { ...type.footnote },
+    callText: { alignSelf: 'center', textAlign: 'center' },
+    callCaption: { ...type.footnote, textAlign: 'center' },
     report: { gap: 0 },
     reportCard: { padding: space.roomy, gap: space.sm },
     english: { borderTopWidth: hairline, borderTopColor: colors.border, paddingTop: 10, marginTop: 2, gap: 4 },

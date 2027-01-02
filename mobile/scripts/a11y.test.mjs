@@ -3049,7 +3049,11 @@ test('the filing link is never inside a radio group or beside a selectable butto
 
 test('the city phone is a link that dials only a checked number, and no TextLink calls itself a link without opening one', () => {
   const code = normalized(source('app/result.tsx'));
-  assert.match(code, /function CallFiling\(\{ label, name, caption, tel \}: \{ label: string; name: string; caption: string; tel: string \}\) \{ const styles = useStyles\(\); return \( <View> <TextLink label=\{label\} accessibilityLabel=\{name\} accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\(tel\)\} \/> <Text style=\{styles\.callCaption\} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"> \{caption\} <\/Text> <\/View> \); \}/);
+  assert.match(code, /function CallFiling\(\{ label, name, caption, tel \}: \{ label: string; name: string; caption: string; tel: string \}\) \{ const styles = useStyles\(\); return \( <View> <TextLink label=\{label\} accessibilityLabel=\{name\} accessibilityRole="link" onPress=\{\(\) => Linking\.openURL\(tel\)\} style=\{styles\.callText\} \/> <Text style=\{styles\.callCaption\} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"> \{caption\} <\/Text> <\/View> \); \}/);
+  for (const name of ['callText', 'callCaption']) {
+    assert.match(normalized(styleEntry(source('app/result.tsx').slice(source('app/result.tsx').indexOf('StyleSheet.create(')), name)), /textAlign: 'center'/, `${name} is centred, also when it wraps at the largest text (#334)`);
+  }
+  assert.match(normalized(styleEntry(source('app/result.tsx').slice(source('app/result.tsx').indexOf('StyleSheet.create(')), 'callText')), /alignSelf: 'center'/, 'the words stand in the middle and the whole row still takes the tap');
   assert.ok(code.includes('const callLink = plan?.tel && plan.phoneLabel ? ( <CallFiling label={callFilingLabel(plan)} name={callFilingName(plan)} caption={plan.phoneLabel} tel={plan.tel} /> ) : null;'));
   const filing = source('filing.ts');
   assert.match(filing, /return `tel:\$\{phone\.startsWith\('\+'\) \? '\+' : ''\}\$\{digits\}`;/, 'the dialled URL is built from digits only');
