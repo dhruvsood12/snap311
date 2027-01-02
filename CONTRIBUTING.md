@@ -65,6 +65,7 @@ CI runs on pull requests, not on `main` after a merge ([docs/DECISIONS.md](docs/
 1. **Full local suite** on the head commit:
    - `python3 scripts/verify_data.py`
    - `python3 scripts/guard_repo.py`
+   - `python3 scripts/check_python_env.py`, which compares the installed Python packages with `serve/constraints.txt`. A package with another version fails, and so does a missing one that `serve/requirements.txt` needs. Any other missing one is only named
    - `.claude/hooks/selftest.sh`
    - `python3 -m pytest -q eval/tests serve/tests`, including the real-model tests when the artifact is present
    - `npx tsc --noEmit` in `mobile/` and `convex/`, plus `npm test` where `package.json` has one

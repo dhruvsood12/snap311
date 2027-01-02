@@ -162,6 +162,7 @@ fi
 
 run verify_data "$PY" scripts/verify_data.py
 run guard_repo "$PY" scripts/guard_repo.py
+run python_env "$PY" scripts/check_python_env.py
 run selftest .claude/hooks/selftest.sh
 run pytest "$PY" -m pytest -q eval/tests serve/tests
 run tsc_mobile tsc_in mobile

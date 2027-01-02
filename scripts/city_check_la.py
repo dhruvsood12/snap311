@@ -1,13 +1,20 @@
 """V2 city spike: what does Los Angeles public 311 data support for the 17 Snap311 labels?
 
-Read-only SODA GETs against data.lacity.org. Run from the repo root:
-    .venv/bin/python scripts/city_check_la.py
-Writes docs/evidence/v2/la_mapping_check.json.
+Read-only SODA GETs against data.lacity.org.
+
+Without --run it says what it would do and sends nothing. With --run it needs --out, the file to write the result to.
+The committed result is docs/evidence/v2/la_mapping_check.json, and it changes only if --out names it.
+
+Run from the repo root:
+  .venv/bin/python scripts/city_check_la.py
+  .venv/bin/python scripts/city_check_la.py --run --out <file>
 """
 from __future__ import annotations
 
+import argparse
 import json
 import math
+import os
 import sys
 import time
 import urllib.error
@@ -18,7 +25,6 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "docs" / "evidence" / "v2" / "la_mapping_check.json"
 CATEGORIES = json.loads((ROOT / "contracts" / "categories.json").read_text(encoding="utf-8"))["classes"]
 
 HOST = "https://data.lacity.org"
@@ -52,7 +58,6 @@ MAPPING = {
 }
 
 def _ssl_context():
-    import os
     import ssl
     try:
         import certifi
@@ -138,7 +143,30 @@ def pct_from_hist(hist: dict[int, int], p: float) -> float:
     return round(a + (b - a) * (k - lo), 2)
 
 
+def can_write(out: Path) -> bool:
+    """Whether out can be written, told without touching it: by out itself or, if it isn't there yet, by the nearest
+    thing above it that is."""
+    near = next(p for p in (out, *out.parents) if os.path.lexists(p))
+    return os.access(near, os.W_OK) if near == out else os.path.isdir(near) and os.access(near, os.W_OK | os.X_OK)
+
+
 def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 allow_abbrev=False)
+    ap.add_argument("--run", action="store_true", help="send the requests; without it nothing is sent")
+    ap.add_argument("--out", type=Path, help="the JSON file to write the result to; --run needs it")
+    args = ap.parse_args()
+    if args.run and args.out is None:
+        ap.error("--run needs --out, the file to write the result to")
+    if args.run and os.path.isdir(args.out):
+        ap.error(f"--out {args.out} is a folder, not a file to write the result to")
+    if args.run and not can_write(args.out):
+        ap.error(f"--out {args.out} can't be written, so nothing was sent")
+    if not args.run:
+        print(f"Nothing was sent. With --run, this reads request counts, fix times and open reports near City Hall from "
+              f"the datasets {DS_2026} and {DS_2025} at {HOST}. It writes the result to "
+              f"{args.out or 'the file named with --out'}.")
+        return 0
     t0 = now_la()
     start365 = iso(t0 - timedelta(days=365))
     start30 = iso(t0 - timedelta(days=30))
@@ -266,9 +294,9 @@ def main() -> int:
     print("nearest address found", best)
 
     result["queries"] = QUERIES
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
-    print("wrote", OUT, "queries", len(QUERIES))
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
+    print("wrote", args.out, "queries", len(QUERIES))
     return 0
 
 
