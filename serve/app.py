@@ -71,6 +71,7 @@ REPORT_FIELDS_MAX = 8_000
 MAX_BODY_BYTES = 11 * 1024 * 1024
 BODY_STALL_S = 60.0
 BODY_LAST_LOOK_S = 1.0
+BODY_DISCARD_BYTES = 4 * MAX_BODY_BYTES
 CLIENTS_MAX = 4096
 IP_TEXT_MAX = 45
 IDLE_SWEEP_EVERY_S = 10.0
@@ -354,6 +355,10 @@ class BodySizeLimit:
     """Answers 413 to a body over MAX_BODY_BYTES, by its Content-Length or, for a chunked upload, as it streams, and 408
     to a body of which nothing more has arrived for BODY_STALL_S. Either answer closes the connection.
 
+    The 413 goes out at once, but the connection closes only when the rest of the body has been read and thrown away
+    (_discard). A client that sends everything before it reads, as Apple's URLSession does, would otherwise find the
+    connection gone and never see the answer (#326).
+
     The stall limit is about people on bad connections, who may be sending a photo of something dangerous. It is the
     time without any new byte, so an upload that keeps moving is never cut, however long it takes. It is longer than
     every time limit in the app (45 s for a report is the longest, mobile/src/api/http.ts), so an app that is open has
@@ -371,7 +376,7 @@ class BodySizeLimit:
             return await self.app(scope, receive, send)
         declared = dict(scope.get("headers") or []).get(b"content-length", b"")
         if declared.isdigit() and (len(declared) > 20 or int(declared) > self.limit):
-            return await self._refuse(scope, send, _BODY_TOO_LARGE)
+            return await self._refuse(receive, send, _BODY_TOO_LARGE, rest=True)
         received = 0
         complete = False
         refusal = None
@@ -408,12 +413,30 @@ class BodySizeLimit:
             if not (refusal and _from_body_limit(error)):
                 raise
         if refusal and not started:
-            await self._refuse(scope, send, refusal)
+            await self._refuse(receive, send, refusal, rest=refusal is _BODY_TOO_LARGE and not complete)
 
-    @staticmethod
-    async def _refuse(scope, send, refusal):
+    async def _refuse(self, receive, send, refusal, rest):
         status, content = refusal
-        await JSONResponse(status_code=status, content=content, headers={"connection": "close"})(scope, None, send)
+        answer = JSONResponse(status_code=status, content=content, headers={"connection": "close"})
+        await send({"type": "http.response.start", "status": status, "headers": answer.raw_headers})
+        await send({"type": "http.response.body", "body": answer.body, "more_body": rest})
+        if rest:
+            await self._discard(receive)
+            await send({"type": "http.response.body", "body": b"", "more_body": False})
+
+    async def _discard(self, receive):
+        """Reads what is left of the body and keeps none of it, for at most the stall limit in all and at most
+        BODY_DISCARD_BYTES, so a client that never stops sending is still cut off."""
+        clock = asyncio.get_running_loop().time
+        end, left = clock() + self.stall, BODY_DISCARD_BYTES
+        try:
+            while left > 0 and clock() < end:
+                message = await _unless_stalled(receive, end - clock())
+                if not message.get("more_body", False):
+                    return
+                left -= len(message.get("body", b""))
+        except _BodyStalled:
+            return
 
 
 app.add_middleware(BodySizeLimit)

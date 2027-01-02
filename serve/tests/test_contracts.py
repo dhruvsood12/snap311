@@ -323,11 +323,11 @@ def test_an_oversized_body_is_refused_before_it_is_parsed(client):
 
 def _stream_post(path, content_type, chunks, headers=()):
     """POST through the ASGI app with a chunked body, one receive per chunk, as uvicorn delivers it.
-    TestClient reads a generator body in full before the app sees it, so it can't show when reading stops."""
+    The sizes it returns are those read before the answer. TestClient reads a generator body in full before the app sees it, so it can't show when reading stops."""
     import anyio
     import serve.app as appmod
 
-    pulled, sent = [], []
+    pulled, sent, before_the_answer = [], [], []
     scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
              "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "",
              "headers": [(b"host", b"testserver"), (b"content-type", content_type.encode()),
@@ -343,12 +343,14 @@ def _stream_post(path, content_type, chunks, headers=()):
         return {"type": "http.request", "body": chunk, "more_body": True}
 
     async def send(message):
+        if message["type"] == "http.response.start":
+            before_the_answer.extend(pulled)
         sent.append(message)
 
     anyio.run(appmod.app, scope, receive, send)
     start = next(m for m in sent if m["type"] == "http.response.start")
     body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
-    return start["status"], json.loads(body), pulled, dict(start["headers"])
+    return start["status"], json.loads(body), before_the_answer, dict(start["headers"])
 
 
 def test_a_chunked_body_over_the_limit_is_refused_while_it_streams(client):
