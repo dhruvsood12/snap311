@@ -1,6 +1,7 @@
-# Exact versions CI installs (uv pip install -c serve/constraints.txt), read from the Mac venv the API runs from.
+# Exact versions CI installs (uv pip install -c serve/pinned/requirements.txt), read from the Mac venv the API runs from.
 # It covers serve, eval and scripts requirements.txt and everything they pull in; torch and the model stack are left out.
 # serve/tests/test_python_pins.py checks it against the requirements files and CI.
+# It's called requirements.txt because GitHub's dependency alerts didn't read it as constraints.txt (#281). Use it with -c.
 annotated-doc==0.0.5
 annotated-types==0.8.0
 anthropic==2.3.0

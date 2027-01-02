@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the packages installed for this Python with the exact versions in serve/constraints.txt.
+"""Compare the packages installed for this Python with the exact versions in serve/pinned/requirements.txt.
 
     python3 scripts/check_python_env.py
 
@@ -24,7 +24,7 @@ from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parent.parent
-CONSTRAINTS = ROOT / "serve" / "constraints.txt"
+CONSTRAINTS = ROOT / "serve" / "pinned" / "requirements.txt"
 REQUIREMENTS = ROOT / "serve" / "requirements.txt"
 
 
@@ -36,14 +36,14 @@ def read_lines(path: Path) -> list[Requirement]:
 
 def read_pins(path: Path) -> dict[str, str]:
     """{name: version} from lines like "anthropic==2.3.0", or ValueError for any other line and for an empty file."""
-    pins = {}
+    pins, where = {}, f"{path.parent.name}/{path.name}"
     for req in read_lines(path):
         clauses = list(req.specifier)
         if len(clauses) != 1 or clauses[0].operator != "==" or "*" in clauses[0].version:
-            raise ValueError(f"{path.name}: {req} is not an exact name==version")
+            raise ValueError(f"{where}: {req} is not an exact name==version")
         pins[canonicalize_name(req.name)] = clauses[0].version
     if not pins:
-        raise ValueError(f"{path.name} has no version in it")
+        raise ValueError(f"{where} has no version in it")
     return pins
 
 
@@ -102,7 +102,7 @@ def main() -> int:
     for line in wrong:
         print(f"MISMATCH {line}")
     if wrong:
-        print("CI installs the versions in serve/constraints.txt. Install those here, or change the constraints in a pull request.")
+        print("CI installs the versions in serve/pinned/requirements.txt. Install those here, or change them there in a pull request.")
     print(f"{len(pins)} constraints: {len(same)} match, {len(wrong)} wrong, {len(absent)} not installed and not needed by the API")
     return 1 if wrong else 0
 

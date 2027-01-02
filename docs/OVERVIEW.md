@@ -96,9 +96,9 @@ Put the Convex URL in `mobile/.env` as `EXPO_PUBLIC_CONVEX_URL`, and the API URL
   ```bash
   python3.12 -m venv .venv && source .venv/bin/activate
   pip install uv==0.13.7
-  uv pip install -c serve/constraints.txt -r serve/requirements.txt -r ml/requirements.txt
+  uv pip install -c serve/pinned/requirements.txt -r serve/requirements.txt -r ml/requirements.txt
   ```
-  `ml/requirements.txt` is only for the real model. The constraints file doesn't fix the versions of `torch`, `torchvision`, `timm` and `tqdm`.
+  `ml/requirements.txt` is only for the real model. The file after `-c` doesn't fix the versions of `torch`, `torchvision`, `timm` and `tqdm`.
 - **Model:** download the `val-logits` release and rename the three served files into `artifacts/ens2-siglip2-dinov2-s13/` as `member_0.pt`, `member_1.pt` and `model_meta.json` (exact names in [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Anywhere outside San Francisco:** run `scripts/fetch_boundaries.sh` once. It needs the GitHub command line tool, `gh`, signed in. It downloads the boundary file from the `geo-boundaries-v1` release into `serve/cache/`. Without it, `/jurisdiction` answers 503, and `/context` has no city data for Los Angeles or San Diego, can't name any other place, and asks no city about their points.
 - **Claude reports:** put `ANTHROPIC_API_KEY` in the repo-root `.env`. `/report` allows 5 reports per IP per 10 minutes, and 30 per hour and 100 per day in all (`REPORT_LIMIT_*` in `serve/app.py`). One IP can use at most a third of each total.

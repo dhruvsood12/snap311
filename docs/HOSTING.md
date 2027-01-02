@@ -8,7 +8,7 @@ Checked on December 23, 2026 against `main` at `eee761a`, the merge of #303. The
 
 | Part | What it is | How it gets there |
 |---|---|---|
-| API | One FastAPI process (`serve/app.py`), with `ml/infer.py` for the model | The repo, and the versions in `serve/constraints.txt`. PyTorch, torchvision and timm aren't pinned there |
+| API | One FastAPI process (`serve/app.py`), with `ml/infer.py` for the model | The repo, and the versions in `serve/pinned/requirements.txt`. PyTorch, torchvision and timm aren't pinned there |
 | Image model | `member_0.pt` (373 MB), `member_1.pt` (344 MB) and `model_meta.json`. No doc gives the sizes; these are the release's own (`gh release view val-logits --json assets`) | By hand from the `val-logits` release, then renamed ([CONTRIBUTING](../CONTRIBUTING.md#things-that-dont-belong-in-git)) |
 | Boundary file | `serve/cache/ca_boundaries.v1.geojson`, 5.58 MB (`docs/evidence/v2/boundaries_check.json`: `geojson.megabytes`) | `scripts/fetch_boundaries.sh`, which needs a signed-in `gh`. Or copy the file in |
 | San Diego's daily file | The city's open requests, 31.8 MB on December 17 (`docs/evidence/v2/sd_mapping_check.json`: `files`) | The API downloads it at start, then at most once a day (`serve/cities/sd.py:72`, `:767`). It keeps the eight columns it uses, not the text residents typed (#386) |

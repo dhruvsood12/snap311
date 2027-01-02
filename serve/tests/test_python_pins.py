@@ -1,9 +1,10 @@
 """CI installs the Python packages the API ships with (#265, #266).
 
-serve/constraints.txt holds one exact pin for every package that serve, eval and scripts requirements.txt pull in,
-read from the Mac venv the API runs from. These tests read only the files, never the installed packages, so they give
-the same answer on any machine:
+serve/pinned/requirements.txt holds one exact pin for every package that serve, eval and scripts requirements.txt pull
+in, read from the Mac venv the API runs from. These tests read only the files, never the installed packages, so they
+give the same answer on any machine:
 
+- the pins are in a file called requirements.txt: GitHub's dependency alerts didn't read serve/constraints.txt (#281);
 - every constraints line is a plain name==version, canonical, sorted and unique;
 - every line of the three requirements files has a constraint, and the constrained version satisfies that line, so a
   pin in a requirements file can't drift from the constraints;
@@ -19,7 +20,7 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
 ROOT = Path(__file__).resolve().parents[2]
-CONSTRAINTS = "serve/constraints.txt"
+CONSTRAINTS = "serve/pinned/requirements.txt"
 REQUIREMENTS = ("serve/requirements.txt", "eval/requirements.txt", "scripts/requirements.txt")
 SDK_PINNED_IN = ("serve/requirements.txt", "eval/requirements.txt")
 SDK_STACK = ("anthropic", "httpx2", "httpcore2")
@@ -84,6 +85,11 @@ def split_install(words):
         elif not word.startswith("-"):
             named.append(word)
     return files, constraints, named
+
+
+def test_the_pins_are_in_a_file_that_github_reads():
+    assert Path(CONSTRAINTS).name == "requirements.txt" and (ROOT / CONSTRAINTS).is_file()
+    assert not (ROOT / "serve" / "constraints.txt").exists(), "the pins moved to " + CONSTRAINTS
 
 
 def test_constraints_are_sorted_exact_pins():
