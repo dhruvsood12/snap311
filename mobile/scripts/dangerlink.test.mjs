@@ -310,10 +310,10 @@ test('when the server refuses the location (400), Result says what is kept and h
   });
 });
 
-test('one place writes the 911 line and one the emergency button, both opening tel:911, and Result no longer carries the old sentence', () => {
+test('one place writes the 911 line and one the emergency button, both calling through call911, and Result no longer carries the old sentence', () => {
   const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
   assert.doesNotMatch(read('app/result.tsx'), /If someone is in danger, call 911/);
   assert.match(read('app/result.tsx'), /const NO_REPORT_HINT = 'We never file for you\.';/);
-  assert.equal(read('components/DangerLink.tsx').split("Linking.openURL('tel:911')").length - 1, 1);
-  assert.equal(read('app/result.tsx').split("Linking.openURL('tel:911')").length - 1, 1);
+  assert.equal(read('components/DangerLink.tsx').split('{...noLatePress(call911)}').length - 1, 1);
+  assert.equal(read('app/result.tsx').split('{...noLatePress(call911)}').length - 1, 1);
 });

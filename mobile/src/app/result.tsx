@@ -125,7 +125,7 @@ import {
 import { IdentifyRequest, handedOff } from '../handoff';
 import { languageName } from '../languages';
 import { noLatePress } from '../latePress';
-import { warnAway } from '../lateWarning';
+import { call911, warnAway } from '../lateWarning';
 import { NewReport, convex } from '../live';
 import { LocationSource, SOURCE_LABEL } from '../location';
 import { onMap } from '../mapSave';
@@ -368,7 +368,7 @@ function ReportCard({ report, titleRef }: { report: Report; titleRef: ComponentP
         titleLabel={emergencyText()}
         kicker="Possible emergency"
         title="This looks dangerous. Call 911."
-        lead={<DestructiveButton label="Call 911" height={56} {...noLatePress(() => Linking.openURL('tel:911').catch(() => {}))} />}
+        lead={<DestructiveButton label="Call 911" height={56} {...noLatePress(call911)} />}
         body={report.description}
         bodyLanguage={report.language}
       />

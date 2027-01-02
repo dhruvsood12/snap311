@@ -449,7 +449,7 @@ test(`loading lateWarning.ts on Android already uses AppState, so the false 'act
 
 test('Result loads lateWarning.ts together with itself, not only when a warning comes: later, its look at AppState can cost a 911 warning', () => {
   const app = (path) => new URL(`../${path}`, import.meta.url);
-  assert.match(readFileSync(app('src/app/result.tsx'), 'utf8'), /^import \{ warnAway \} from '\.\.\/lateWarning';$/m, 'result.tsx imports it at the top');
+  assert.match(readFileSync(app('src/app/result.tsx'), 'utf8'), /^import \{ (?:\w+, )*warnAway(?:, \w+)* \} from '\.\.\/lateWarning';$/m, 'result.tsx imports it at the top');
   if (existsSync(app('metro.config.js'))) {
     const metro = readFileSync(app('metro.config.js'), 'utf8');
     assert.match(metro, /require\('expo\/metro-config'\)/, 'the bundler starts from the defaults of Expo; those of React Native turn inlineRequires on');
@@ -750,6 +750,13 @@ function ruleKeeper(os, isTyping) {
       open = [...open, ...all.filter((warning) => !open.includes(warning))];
       callIsOver();
     },
+    /** A call from a page: it goes out at once and answers no warning (#383). */
+    pageCalls() {
+      pressedAt = clock.now;
+      calls += 1;
+      call = { left: false, since: clock.now };
+    },
+    pageCallFails: callIsOver,
     appIs(state) {
       says = state;
       trips += state === 'background' ? 1 : 0;
@@ -1413,10 +1420,13 @@ for (const os of ['ios', 'android']) {
     ['nobody types, whatever happens then, in any order: 911 is called for every press and never without one, and the rest as if somebody typed (#379)', NOBODY, ['arrives'], 5],
     ['a second call is on its way ten seconds after a first one that has not said yet whether it could start, whatever happens then, in any order (#379)', NOBODY, ['arrives', 'call', 'lands', 'tenSeconds', 'arrives', 'call', 'lands'], 4],
     ['a second call is on its way after a short trip out of the app, and the first one has not said yet whether it could start, whatever happens then, in any order (#379)', NOBODY, ['arrives', 'call', 'lands', 'told', 'opened', 'arrives', 'call', 'lands'], 4],
+    ['a call starts from a page, whatever happens then, in any order, more such calls included: each goes out at once, nothing comes up in front of it, and the rest is as without it (#383)', NOBODY, ['page'], 4, true],
+    ['a call starts from a page while somebody types, whatever happens then, in any order, more such calls included: each goes out at once, nothing comes up in front of it, and the rest is as without it (#383)', TYPING, ['page'], 4, true],
+    ["a call starts from a page while the late alert's own call is on its way and a second warning waits, whatever happens then, in any order (#383)", NOBODY, ['arrives', 'call', 'lands', 'arrives', 'page'], 4, true],
   ];
-  for (const [title, keys, START, LENGTH] of ORDERS) {
+  for (const [title, keys, START, LENGTH, PAGE = false] of ORDERS) {
     test(`${os}, ${title}`, async (t) => {
-      const { warnAway } = await freshModule('lateWarning.ts');
+      const { warnAway, call911 } = await freshModule('lateWarning.ts');
       await phone(t, os, keys);
       let dialling = [];
       let from = null;
@@ -1432,7 +1442,11 @@ for (const os of ['ios', 'android']) {
       const fails = (call) => {
         if (call) {
           dialling = dialling.filter((other) => other !== call);
-          rule.callFails(call.from);
+          if (call.from) {
+            rule.callFails(call.from);
+          } else {
+            rule.pageCallFails();
+          }
           call.again();
           waits = true;
         }
@@ -1476,6 +1490,15 @@ for (const os of ['ios', 'android']) {
         },
         dialFails: () => fails(dialling.at(-1)),
         ...(START.length > 1 && { firstDialFails: () => fails(dialling[0]) }),
+        ...(PAGE && {
+          page: () => {
+            if (isOpen && !flying && showing().length === 0) {
+              from = null;
+              rule.pageCalls();
+              call911();
+            }
+          },
+        }),
         paused: () => {
           if (isOpen) {
             isOpen = false;
@@ -1523,7 +1546,7 @@ for (const os of ['ios', 'android']) {
           assert.fail(`${path.join(', ')}: ${wrong}, the app ${isOpen ? 'open' : 'away'}`);
         }
       };
-      const END = ['opened', 'lands', 'tenSeconds', 'time', 'time', 'close', 'lands', 'time', 'time', 'close', 'lands', 'arrives', 'close', 'lands', 'time', 'time', 'close', 'lands'];
+      const END = ['opened', 'lands', 'tenSeconds', 'time', 'time', 'close', 'lands', 'time', 'time', 'close', 'lands', 'arrives', 'close', 'lands', 'time', 'time', 'close', 'lands', ...(PAGE ? ['told', 'opened'] : [])];
       let runs = 0;
       for (let code = 0; code < names.length ** LENGTH; code += 1) {
         rule.forget();
@@ -1544,7 +1567,8 @@ for (const os of ['ios', 'android']) {
         dialling = [];
         runs += 1;
       }
-      assert.equal(runs, { 5: { ios: 161051, android: 100000 }, 4: { ios: 20736, android: 14641 } }[LENGTH][os], 'every order of the steps');
+      const all = PAGE && START.length > 1 ? { ios: 28561, android: 20736 } : { 5: { ios: 161051, android: 100000 }, 4: { ios: 20736, android: 14641 } }[LENGTH];
+      assert.equal(runs, all[os], 'every order of the steps');
     });
   }
 }
@@ -1857,18 +1881,33 @@ for (const os of ['ios', 'android']) {
   }
 
   for (const [behind, waiting] of [['', 0], [', with a second warning waiting behind the alert', 1]]) {
-    test(`${os}, watching the app fails while Call 911 is pressed${behind}: tel:911 is asked for all the same, exactly once, because the call goes out first (#379, sentence 2)`, async (t) => {
+    test(`${os}, watching the app fails while Call 911 is pressed${behind}: tel:911 is asked for all the same, exactly once, because the call goes out first, and no error leaves the press (#379, sentence 2; #383)`, async (t) => {
       const warnAway = await phone(t, os, NOBODY);
       for (let i = 0; i <= waiting; i += 1) {
         warnAway();
       }
       breakAppState();
-      assert.throws(() => tap(CALL), /AppState is broken/);
+      assert.doesNotThrow(() => tap(CALL));
       assert.deepEqual(opened, ['tel:911']);
       breakAppState(false);
       leaveAndReturn();
       assert.deepEqual([alerts.length, showing().length], [1 + waiting, waiting], 'and a warning that waited is not lost');
       assert.deepEqual(opened, ['tel:911'], 'still once');
+    });
+
+    test(`${os}, the app can't start listening, not when the warning lands and not when Call 911 is pressed${behind}: the call goes out, no error leaves the press, ${waiting ? 'and the waiting warning comes up after ten seconds' : 'and nothing comes up after ten seconds'} (#383)`, async (t) => {
+      const { warnAway } = await freshModule('lateWarning.ts');
+      await phone(t, os, NOBODY);
+      breakAppState('listening');
+      for (let i = 0; i <= waiting; i += 1) {
+        assert.throws(() => warnAway(), /AppState is broken/);
+      }
+      assert.doesNotThrow(() => tap(CALL));
+      assert.deepEqual(opened, ['tel:911']);
+      pass(WAIT - 1);
+      assert.deepEqual([alerts.length, showing().length], [1, 0], 'the call is on its way');
+      pass(1);
+      assert.deepEqual([alerts.length, showing().length], [1 + waiting, waiting], 'ten seconds after the press');
     });
   }
 

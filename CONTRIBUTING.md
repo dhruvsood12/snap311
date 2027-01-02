@@ -95,6 +95,18 @@ GitHub has protected `main` since January 2, 2027. A change needs a pull request
 | Thing | How |
 |---|---|
 | Images | `python3 scripts/fetch_images.py --split val --per-class 20` (sha1-verified). Test images only for the one ledgered test run. |
-| Model weights | The `val-logits` release on this repo. For the served model, put `ens2-siglip2-dinov2-s13.member_0.pt` and `.member_1.pt` in `artifacts/ens2-siglip2-dinov2-s13/` as `member_0.pt` and `member_1.pt`, with `ens2-siglip2-dinov2-s13.model_meta.calibrated.json` as `model_meta.json`. Then set `CLASSIFIER=model` and `MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13` in the repo-root `.env`. |
+| Model weights | The `val-logits` release on this repo. For the served model, put `ens2-siglip2-dinov2-s13.member_0.pt` and `.member_1.pt` in `artifacts/ens2-siglip2-dinov2-s13/` as `member_0.pt` and `member_1.pt`, with `ens2-siglip2-dinov2-s13.model_meta.calibrated.json` as `model_meta.json`. Then set `CLASSIFIER=model` and `MODEL_ARTIFACT_DIR=artifacts/ens2-siglip2-dinov2-s13` in the repo-root `.env`. The commands are [below](#download-the-model-weights). |
 | API keys | Your own key in the repo-root `.env` (the API reads it from there, `ENV_PATH` in `serve/app.py`). Never in chat, a PR or a commit. Use a key from a capped, non-default Console workspace. |
 | Public URLs (API tunnel) | Never committed. Put the current one in `mobile/.env` only. |
+
+### Download the model weights
+From the repo root, with the GitHub command line tool, `gh`, signed in:
+```bash
+gh release download val-logits -R dhruvsood12/snap311 -D artifacts/ens2-siglip2-dinov2-s13 -p 'ens2-siglip2-dinov2-s13.member_*.pt' -p 'ens2-siglip2-dinov2-s13.model_meta.calibrated.json'
+cd artifacts/ens2-siglip2-dinov2-s13
+mv ens2-siglip2-dinov2-s13.member_0.pt member_0.pt
+mv ens2-siglip2-dinov2-s13.member_1.pt member_1.pt
+mv ens2-siglip2-dinov2-s13.model_meta.calibrated.json model_meta.json
+cd ../..
+```
+The release's title, "Val logits for B", is older than its use. It also holds the served model.

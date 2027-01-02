@@ -753,12 +753,14 @@ test("the app's outermost view listens, and every page lies in it", async () => 
 const SRC = new URL('../src/', import.meta.url);
 const files = readdirSync(SRC, { recursive: true }).filter((path) => /\.tsx?$/.test(path)).map((path) => [path, readFileSync(new URL(path, SRC), 'utf8')]);
 
-/** Every place that writes 911's number, and whether it's inside `{...noLatePress(…)}` on an element. */
+/** Every place that writes 911's number or uses `call911`, and whether it's inside `{...noLatePress(…)}` on an element. */
 function callsIn(path, code) {
   const file = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const calls = [];
   const visit = (node, around) => {
-    if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) && /^(tel:|sms:)?\s*\+?1?[\s-]*9-?1-?1$/.test(node.text)) {
+    const number = (ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) && /^(tel:|sms:)?\s*\+?1?[\s-]*9-?1-?1$/.test(node.text);
+    const one = ts.isIdentifier(node) && node.text === 'call911' && !ts.isImportSpecifier(node.parent) && !ts.isFunctionDeclaration(node.parent);
+    if (number || one) {
       const at = around.findLastIndex((one) => ts.isCallExpression(one) && one.expression.getText(file) === 'noLatePress');
       const spread = at > 0 && ts.isJsxSpreadAttribute(around[at - 1]) ? around[at - 1].parent.parent : null;
       calls.push([path, spread?.tagName.getText(file) ?? 'not held']);
@@ -780,6 +782,7 @@ test('every call to 911 on a page goes through the hold; the only other one is i
     ['lateWarning.ts', 'not held'],
   ]);
   assert.deepEqual(callsIn('a.tsx', "const a = <Pressable onPress={() => Linking.openURL('tel:911')} />;"), [['a.tsx', 'not held']]);
+  assert.deepEqual(callsIn('a.tsx', 'const a = <Pressable onPress={call911} />;'), [['a.tsx', 'not held']]);
   assert.deepEqual(callsIn('a.tsx', "const { onPress } = noLatePress(() => Linking.openURL('tel:911')); const a = <Pressable onPress={onPress} />;"), [['a.tsx', 'not held']]);
 });
 

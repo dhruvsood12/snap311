@@ -1610,7 +1610,7 @@ test('source guard: no TextLink claims the link role unless it opens a URL (4.1.
       const role = [attrs.get('accessibilityRole'), attrs.get('role')].filter(Boolean);
       if (role.some((attr) => attr.initializer && mentionsLink(attr.initializer))) {
         const held = link.attributes.properties.find((one) => ts.isJsxSpreadAttribute(one) && one.expression.getText(file).startsWith('noLatePress('));
-        assert.match((attrs.get('onPress') ?? held)?.getText(file) ?? '', /Linking\.openURL|openBrowserAsync/, `${where}: called a link but opens no URL`);
+        assert.match((attrs.get('onPress') ?? held)?.getText(file) ?? '', /Linking\.openURL|openBrowserAsync|^\{\.\.\.noLatePress\(call911\)\}$/, `${where}: called a link but opens no URL`);
       }
     }
   }
