@@ -269,12 +269,12 @@ test('Result: the 911 link is in the bar while the photo is identified, after th
   }
 });
 
-test('a location that the server refuses costs neither the photo nor the 911 link: Retry sends it again, and the way back leads to an address without a map point (#370)', async (t) => {
+test('when the server refuses the location (400), Result says what is kept and has the 911 link, Retry sends the same location again, and Back to the photo leaves; an address without a map point sends no location (#370)', async (t) => {
   const sent = [];
   const real = globalThis.fetch;
   globalThis.fetch = (url, init) => {
     if (new URL(url).pathname === '/classify') {
-      sent.push(['lat', 'lng'].filter((key) => init.body.has(key)));
+      sent.push(['lat', 'lng'].map((key) => init.body.get(key)));
     }
     return real(url, init);
   };
@@ -282,38 +282,31 @@ test('a location that the server refuses costs neither the photo nor the 911 lin
     globalThis.fetch = real;
   });
   const refuse = () => json({ error: 'bad_request', detail: 'lat and lng must be a point on the map' }, 400);
-  let answer = refuse;
   const refused = (screen) => {
     assert.ok(screen.text().includes("Couldn't identify this photo"), screen.text());
     assert.ok(screen.text().includes('Your photo, location and note are still here.'));
+    assert.ok(screen.has('Retry') && screen.has('Back to the photo'));
     assertLinkInBar(screen.html(), 'refused');
     opened.length = 0;
     screen.tap(LINK);
     assert.deepEqual(opened, ['tel:911']);
   };
-  const identified = (screen) => {
-    assert.ok(screen.has('Write my report') || screen.has('Change category'), screen.text());
-    assertLinkInBar(screen.html(), 'identified');
-  };
-  await t.test('Retry', async (one) => {
-    const screen = await open(one, { classify: () => answer() });
+  await t.test('Retry, then back', async (one) => {
+    sent.length = 0;
+    const screen = await open(one, { classify: refuse });
     refused(screen);
-    answer = () => json(example('classify.response.json'));
     await screen.press('Retry');
-    identified(screen);
-    answer = refuse;
-  });
-  await t.test('Back to the photo', async (one) => {
-    const screen = await open(one, { classify: () => answer() });
     refused(screen);
+    assert.deepEqual(sent, [['37.7614', '-122.4313'], ['37.7614', '-122.4313']]);
     await screen.press('Back to the photo');
     assert.equal(screen.up(), false);
   });
   await t.test('an address without a map point', async (one) => {
     sent.length = 0;
-    const screen = await open(one, { where: {}, classify: () => json(example('classify.response.json')) });
-    identified(screen);
-    assert.deepEqual(sent, [[]], 'no lat and no lng go out, so there is nothing to refuse');
+    const screen = await open(one, { where: {} });
+    assert.ok(screen.has('Write my report'), screen.text());
+    assertLinkInBar(screen.html(), 'identified');
+    assert.deepEqual(sent, [[null, null]], 'so there is nothing to refuse');
   });
 });
 
