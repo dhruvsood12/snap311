@@ -192,7 +192,7 @@ def test_an_sd_file_rejected_by_its_checks_logs_only_the_class(tmp_path, monkeyp
     a = sd_adapter(tmp_path)
 
     def download(url, dest, etag, last_modified):
-        dest.write_text("x\n", encoding="utf-8")
+        dest.write(b"x\n")
         return {"etag": None, "last_modified": None}
 
     monkeypatch.setattr(sd, "_download", download)
@@ -435,7 +435,7 @@ def test_the_sd_failures_log_and_keep_the_http_status_and_never_the_message(tmp_
     b = sd_adapter(tmp_path / "b")
 
     def download(url, dest, etag, last_modified):
-        dest.write_text("x\n", encoding="utf-8")
+        dest.write(b"x\n")
         return {"etag": None, "last_modified": None}
 
     monkeypatch.setattr(sd, "_download", download)

@@ -1,8 +1,11 @@
 """San Diego: Get It Done open requests (seshat.datasd.org daily file), read from a local cache.
 
-warm() downloads the file with a conditional GET into serve/cache/, checks the whole file and builds the index
-from it before it replaces the cached copy or its ETag, so a cut-off or malformed download never becomes the
+warm() downloads the file with a conditional GET into memory, checks the whole file and builds the index from it
+before it replaces the cached copy in serve/cache/ or its ETag, so a cut-off or malformed download never becomes the
 cache, nor does one with under half the rows of the kept file while that file is still fresh enough to serve.
+The cached copy has only the columns in _Pack.kept(). The city's file also has text that residents typed: this module
+never writes that to disk, and warm() cuts down or removes what an earlier version left of it. Only a broken pack, which
+names no columns, leaves an earlier full copy as it is.
 One DEADLINE_S budget covers the whole download: a watchdog shuts down its sockets at the deadline, so a peer
 that trickles or stalls at any stage cannot hold it. warm() installs a valid cached file before it tries the
 network. A file with under half the rows of the kept one is rejected, but the same shrink seen on
@@ -23,6 +26,7 @@ import contextlib
 import csv
 import hashlib
 import http.client
+import io
 import json
 import logging
 import math
@@ -40,7 +44,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone, tzinfo
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, BinaryIO, Iterable, NamedTuple
 
 from serve import logfilter, overrides, packs
 
@@ -52,6 +56,7 @@ CACHE_DIR = ROOT / "serve" / "cache"
 CSV_NAME = "sd_open_requests.csv"
 META_NAME = "sd_open_requests.meta.json"
 LOCK_NAME = "sd_open_requests.lock"
+PART_SUFFIX = ".kept.part"
 
 RADIUS_M = 75
 NEARBY_DAYS = 30
@@ -78,6 +83,7 @@ MAX_MISSHAPEN = 0.01
 TZ_NAME = "America/Los_Angeles"
 _ID = re.compile(r"[0-9]{1,32}")
 _NEEDED_FIELDS = ("id", "requested", "type", "detail", "status", "lat", "lng")
+AREA_COLUMN = "comm_plan_name"
 _OK, _FAILED, _REJECTED = "ok", "failed", "rejected"
 
 _monotonic = time.monotonic
@@ -92,6 +98,10 @@ class _Pack(NamedTuple):
     open_statuses: frozenset[str]
     rules: dict[str, list[dict[str, Any]]]
     by_service: dict[str, list[tuple[str, str | None, str | None]]]
+
+    def kept(self) -> list[str]:
+        """The columns the cached copy has: the index's, and the one serve/area_name.py reads."""
+        return [*(self.fields[k] for k in _NEEDED_FIELDS), AREA_COLUMN]
 
 
 def _parse_pack(pack: Any) -> _Pack | None:
@@ -408,17 +418,6 @@ def _unlink(path: Path) -> None:
         pass
 
 
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        while True:
-            block = f.read(CHUNK)
-            if not block:
-                break
-            h.update(block)
-    return h.hexdigest()
-
-
 def _iso(dt: datetime) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%S")
 
@@ -488,7 +487,7 @@ def _set_read_timeout(r, seconds: float) -> None:
         sock.settimeout(seconds)
 
 
-def _save(r, dest: Path, deadline: float | None = None) -> dict[str, Any]:
+def _save(r, dest: BinaryIO, deadline: float | None = None) -> dict[str, Any]:
     """Reads the body with read1 and, before each call, caps the socket timeout at the time left before the
     deadline (DEADLINE_S from now unless _download passes the time its watchdog ends). A body sent with a
     Content-Length or to EOF therefore ends by the deadline however it trickles or stalls. _download's
@@ -504,28 +503,27 @@ def _save(r, dest: Path, deadline: float | None = None) -> dict[str, Any]:
         deadline = _monotonic() + DEADLINE_S
     read = getattr(r, "read1", r.read)
     got = 0
-    with open(dest, "wb") as f:
-        while True:
-            left = deadline - _monotonic()
-            if left <= 0:
-                raise TimeoutError(f"download took longer than {DEADLINE_S} s")
-            _set_read_timeout(r, min(TIMEOUT_S, left))
-            block = read(CHUNK)
-            if not block:
-                break
-            got += len(block)
-            if got > MAX_BYTES:
-                raise ValueError(f"download is over the {MAX_BYTES} byte cap")
-            f.write(block)
+    while True:
+        left = deadline - _monotonic()
+        if left <= 0:
+            raise TimeoutError(f"download took longer than {DEADLINE_S} s")
+        _set_read_timeout(r, min(TIMEOUT_S, left))
+        block = read(CHUNK)
+        if not block:
+            break
+        got += len(block)
+        if got > MAX_BYTES:
+            raise ValueError(f"download is over the {MAX_BYTES} byte cap")
+        dest.write(block)
     if expected is not None and got != expected:
         raise ValueError(f"short read: {got} of {expected} bytes" if got < expected
                          else f"read {got} bytes, Content-Length {expected}")
     return {"etag": r.headers.get("ETag"), "last_modified": r.headers.get("Last-Modified")}
 
 
-def _download(url: str, dest: Path, etag: str | None, last_modified: str | None) -> dict[str, Any] | None:
-    """Writes the body to dest and returns its ETag and Last-Modified, or None on 304. On any error dest is
-    removed and the error raised. A URL that is not https, or has a user part, is refused before any request."""
+def _download(url: str, dest: BinaryIO, etag: str | None, last_modified: str | None) -> dict[str, Any] | None:
+    """Writes the body to dest, which _fetch keeps in memory, and returns its ETag and Last-Modified, or None on 304.
+    A URL that is not https, or has a user part, is refused before any request."""
     if urllib.parse.urlsplit(url).scheme != "https":
         raise ValueError("refusing a URL that is not https")
     if overrides.has_userinfo(url):
@@ -547,12 +545,11 @@ def _download(url: str, dest: Path, etag: str | None, last_modified: str | None)
                 return None
             raise
         with r:
-            result = _save(r, Path(dest), dog.end)
+            result = _save(r, dest, dog.end)
         if dog.expired.is_set():
             raise TimeoutError(f"download took longer than {DEADLINE_S} s")
         return result
     except BaseException as e:
-        _unlink(dest)
         if isinstance(e, Exception) and (dog.expired.is_set() or dog.left() <= 0) \
                 and not isinstance(e, TimeoutError):
             raise TimeoutError(f"download took longer than {DEADLINE_S} s") from e
@@ -577,37 +574,62 @@ def _locked(path: Path):
             fcntl.flock(f.fileno(), fcntl.LOCK_UN)
 
 
-def _newlines(path: Path) -> tuple[int, bool]:
+def _newlines(f: BinaryIO) -> tuple[int, bool]:
     count, last = 0, b""
-    with open(path, "rb") as f:
-        while True:
-            block = f.read(CHUNK)
-            if not block:
-                break
-            count += block.count(b"\n")
-            last = block[-1:]
+    f.seek(0)
+    while True:
+        block = f.read(CHUNK)
+        if not block:
+            break
+        count += block.count(b"\n")
+        last = block[-1:]
     return count, last == b"\n"
 
 
-def build_index(path: Path) -> tuple[dict[tuple[int, int], list[Entry]], int]:
+@contextlib.contextmanager
+def _text(f: BinaryIO):
+    """f from its start as text for the csv module. f stays open."""
+    f.seek(0)
+    text = io.TextIOWrapper(f, newline="", encoding="utf-8", errors="replace")
+    try:
+        yield text
+    finally:
+        text.detach()
+
+
+def _cut(f: BinaryIO, dest: Path, columns: Iterable[str]) -> None:
+    """Writes the rows of f to dest with these columns alone. A row with the wrong number of columns is left out: its
+    values may stand under the wrong names."""
+    with _text(f) as text, open(dest, "w", newline="", encoding="utf-8") as out:
+        reader = csv.reader(text)
+        header = next(reader, [])
+        at = sorted(header.index(c) for c in columns if c in header)
+        if not at:
+            raise _Schema("none of the kept columns")
+        writer = csv.writer(out, lineterminator="\n")
+        writer.writerow([header[i] for i in at])
+        writer.writerows([row[i] for i in at] for row in reader if len(row) == len(header))
+
+
+def build_index(f: BinaryIO, keys: Iterable[str] | None = None) -> tuple[dict[tuple[int, int], list[Entry]], int]:
     """Index of open, mapped rows by 100 m cell, and the number of data rows. Raises ValueError when the file is
     not a whole, well-formed open-requests file: missing columns, no rows, cut off, a csv error, or far fewer
-    rows than lines."""
+    rows than lines. keys are the pack's fields the file must have: by default all of them, as the city's file does."""
     cfg = _CFG
     if cfg is None:
         raise ValueError("the sd pack has no usable live_check")
-    lines, whole = _newlines(path)
+    lines, whole = _newlines(f)
     if not whole:
         raise _CutOff("the file is empty or does not end with a newline, so it was cut off")
     grid: dict[tuple[int, int], list[Entry]] = defaultdict(list)
     records = misshapen = 0
     try:
-        with open(path, newline="", encoding="utf-8", errors="replace") as f:
-            reader = csv.reader(f)
+        with _text(f) as text:
+            reader = csv.reader(text)
             header = next(reader, None)
-            if not header or not set(cfg.fields.values()) <= set(header):
+            if not header or not {cfg.fields[k] for k in keys or cfg.fields} <= set(header):
                 raise _Schema("missing columns")
-            col = {k: header.index(v) for k, v in cfg.fields.items()}
+            col = {k: header.index(cfg.fields[k]) for k in _NEEDED_FIELDS}
             width = len(header)
             for row in reader:
                 records += 1
@@ -732,11 +754,21 @@ class SDAdapter:
             self._data_as_of = as_of
             self._as_of_dt = _parse_ts(as_of)
 
+    def _tidy(self) -> None:
+        self._sweep()
+        self._load_cached(self._read_meta() if self.csv_path.exists() else {})
+
+    def tidy(self) -> None:
+        """What warm() does before it downloads: loads the cached copy, and clears what an earlier version left of the
+        city's whole file. For a start that doesn't warm San Diego, because the boundary file is missing."""
+        with self._warm_lock:
+            self._tidy()
+
     def warm(self) -> None:
         """Refreshes the cache and index. Raises RuntimeError, after logging why, when no fresh file was
         confirmed; the adapter keeps answering from a cached file it could load."""
         with self._warm_lock:
-            self._load_cached(self._read_meta() if self.csv_path.exists() else {})
+            self._tidy()
             ok = self._warm()
             reason = self._last_error
         if not ok:
@@ -781,10 +813,12 @@ class SDAdapter:
         if not self.csv_path.exists():
             return False
         try:
-            index, rows = build_index(self.csv_path)
+            with open(self.csv_path, "rb") as f:
+                index, rows = build_index(f, _NEEDED_FIELDS)
         except _Schema as e:
             log.warning("sd cached open-requests file does not fit the pack (%s); kept it, answering unchecked",
                         type(e).__name__)
+            self._cut_down()
             return False
         except Exception as e:
             log.warning("sd cached open-requests file rejected (%s); removed it and its ETag", type(e).__name__)
@@ -792,7 +826,40 @@ class SDAdapter:
             _unlink(self.meta_path)
             return False
         self._install(index, meta, rows)
+        self._cut_down()
         return True
+
+    def _holds_more(self) -> bool:
+        with open(self.csv_path, "rb") as f, _text(f) as text:
+            return not set(next(csv.reader(text), [])) <= set(_CFG.kept())
+
+    def _replace(self, f: BinaryIO, mtime_ns: int | None = None) -> None:
+        """Puts the kept columns of f in the cached copy's place. On an error the cached copy stays as it was."""
+        fd, part = self._temp(PART_SUFFIX)
+        os.close(fd)
+        try:
+            _cut(f, part, _CFG.kept())
+            if mtime_ns is not None:
+                os.utime(part, ns=(mtime_ns, mtime_ns))
+            os.replace(part, self.csv_path)
+        finally:
+            _unlink(part)
+
+    def _cut_down(self) -> None:
+        """Cuts a full copy of the city's file, which an earlier version kept, down to the kept columns. Its time and
+        its ETag stay. When that fails, the copy and its ETag are removed."""
+        try:
+            if not self._holds_more():
+                return
+            with _locked(self.lock_path):
+                if self._holds_more():
+                    with open(self.csv_path, "rb") as f:
+                        self._replace(f, os.fstat(f.fileno()).st_mtime_ns)
+        except Exception as e:
+            _unlink(self.csv_path)
+            _unlink(self.meta_path)
+            log.warning("sd could not cut an earlier version's full copy down (%s); %s", type(e).__name__,
+                        "it is still there" if self.csv_path.exists() else "removed it and its ETag")
 
     def _last_rows(self, meta: dict[str, Any]) -> int | None:
         rows = meta.get("rows")
@@ -844,10 +911,12 @@ class SDAdapter:
                 "last_error": self._last_error}
 
     def _sweep(self) -> None:
+        """Removes the part files a crash left: this version's after PART_MAX_AGE_S, and an earlier version's, which
+        can hold the city's whole file, at once."""
         cutoff = _wall() - PART_MAX_AGE_S
         for p in self.cache_dir.glob("sd.*.part"):
             try:
-                if p.stat().st_mtime < cutoff:
+                if not p.name.endswith(PART_SUFFIX) or p.stat().st_mtime < cutoff:
                     p.unlink()
             except OSError:
                 pass
@@ -858,20 +927,14 @@ class SDAdapter:
             return self._fail("refresh skipped: the sd pack has no usable live_check")
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self._sweep()
-        meta = self._read_meta() if self.csv_path.exists() else {}
-        fd, part = self._temp(".part")
-        os.close(fd)
-        try:
-            return self._fetch(cfg, part, meta)
-        finally:
-            _unlink(part)
+        return self._fetch(cfg, self._read_meta() if self.csv_path.exists() else {})
 
-    def _fetch(self, cfg: _Pack, part: Path, meta: dict[str, Any]) -> str:
+    def _fetch(self, cfg: _Pack, meta: dict[str, Any]) -> str:
         hint = meta if self._index is not None else {}
+        body = io.BytesIO()
         try:
-            fresh = _download(cfg.file_url, part, hint.get("etag"), hint.get("last_modified"))
+            fresh = _download(cfg.file_url, body, hint.get("etag"), hint.get("last_modified"))
         except Exception as e:
-            _unlink(part)
             self._load_cached(meta)
             return self._fail(f"download failed: {logfilter.error_classes(e)}")
         if fresh is None:
@@ -881,9 +944,9 @@ class SDAdapter:
             return self._fail("not modified, but the cached file is missing or invalid")
         last = self._last_rows(meta) if self._floor_applies(meta) else None
         try:
-            index, rows = build_index(part)
+            index, rows = build_index(body)
             if last is not None and rows < last * MIN_ROWS_VS_LAST:
-                if not self._shrink_persists(rows, _sha256(part)):
+                if not self._shrink_persists(rows, hashlib.sha256(body.getbuffer()).hexdigest()):
                     raise _Shrunk(f"{rows} rows, under {MIN_ROWS_VS_LAST:.0%} of the {last} in the last good "
                                   f"file; the same shrink in a second, different publication is accepted, or "
                                   f"once the kept file is over {STALE_DAYS} days old, or after {CSV_NAME} and "
@@ -895,12 +958,11 @@ class SDAdapter:
         except Exception as e:
             if not isinstance(e, _Shrunk):
                 self._shrunk = []
-            _unlink(part)
             self._load_cached(meta)
             return self._fail(f"new file rejected ({logfilter.error_classes(e)}); kept the previous file", _REJECTED)
         meta = {"etag": fresh.get("etag"), "last_modified": fresh.get("last_modified"), "rows": rows}
         with _locked(self.lock_path):
-            os.replace(part, self.csv_path)
+            self._replace(body)
             self._write_meta(meta)
         self._install(index, meta, rows)
         self._last_error = None

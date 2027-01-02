@@ -629,7 +629,8 @@ def _warm_city_cache():
     """Loads the boundary file, then warms each city adapter. Without the file only sf answers, as in v1, and the one
     NO_BOUNDARIES_LINE warning is logged here (or at the first /report, without a startup). A failed warm-up is logged
     by logfilter.error_classes only: its classes and any HTTP status. Once warmup.stop is set no further city is asked.
-    A thread that an adapter's warm() returns is waited for, so when this one is over, the whole warm-up is."""
+    An adapter that isn't warmed still clears its cache folder, if it has a tidy(). A thread that an adapter's warm()
+    returns is waited for, so when this one is over, the whole warm-up is."""
     stop = warmup.stop
     if not resolver.available():
         _warn_once("no boundaries", NO_BOUNDARIES_LINE)
@@ -642,9 +643,10 @@ def _warm_city_cache():
     for pack_id, adapter in ADAPTERS.items():
         if stop.is_set():
             break
-        if pack_id != "sf" and resolver.loaded_version() is None:
-            continue
         try:
+            if pack_id != "sf" and resolver.loaded_version() is None:
+                getattr(adapter, "tidy", lambda: None)()
+                continue
             started.append(adapter.warm())
             log.info("%s city cache warmed", pack_id)
         except Exception as e:
