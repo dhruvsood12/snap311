@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { asPhone } from './asPhone.mjs';
 import { addressFullText, addressLimitText } from '../src/a11yText.ts';
 import { offersRetry } from '../src/mapSave.ts';
 import { revealOffset } from '../src/scroll.ts';
@@ -2138,6 +2139,26 @@ test('source guard: CopyButton names start with what they show, so "Copied" come
       if (tag === 'SecondaryButton') assert.ok(spoken.includes(label), `${tag}, copied=${copied}: the name "${spoken}" must still say what it copies`);
     }
   }
+});
+
+test('a copy of the app without a server never promises the live map to a report with no location (#329)', () => {
+  const HINT = 'Add a location with a map point to put this on the live map.';
+  const NO_SERVER = "This copy of Fixline isn't connected to its server, so it can't add to the live map.";
+  const script = (mock) => `
+    const { CLASSIFIED, example, json, open, reports } = await import('./scripts/resultScreen.mjs');
+    globalThis.__appStubs['../api'].usingMock = ${mock};
+    const after = [];
+    const screen = await open({ after: (run) => after.push(run) }, { where: {} });
+    await screen.press('Write my report');
+    await screen.answer(0, { ...example('report.response.json'), title: 'Pothole', language: 'en', emergency: false });
+    await screen.pass(2000);
+    tell(screen.text());
+  `;
+  const without = asPhone('ios', script(true));
+  assert.ok(without.includes(`${NO_SERVER} We never file for you. Paste the report into sf311.org or the SF311 app.`), without);
+  assert.ok(!without.includes(HINT), without);
+  const normal = asPhone('ios', script(false));
+  assert.ok(normal.includes(HINT) && !normal.includes(NO_SERVER), 'the build that people have keeps its words');
 });
 
 test('source guard: Add to map changes one button in place, drops Retry when it cannot succeed, and says what went wrong (4.1.3, 3.3.1, 2.4.3)', () => {

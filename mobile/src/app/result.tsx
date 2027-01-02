@@ -37,6 +37,7 @@ import {
   classifyFailedText,
   emergencyText,
   findingPlaceText,
+  mapNeedsServerText,
   missingRecordsText,
   nearBoundaryText,
   offMapText,
@@ -1465,7 +1466,9 @@ function Result({ input }: { input: IdentifyRequest }) {
                 : convex && !mapped
                   ? `${offMapText()} ${fileHint}`
                   : convex && !location
-                    ? 'Add a location with a map point to put this on the live map.'
+                    ? usingMock
+                      ? `${mapNeedsServerText()} ${fileHint}`
+                      : 'Add a location with a map point to put this on the live map.'
                     : fileHint}
             </Text>
           </>
