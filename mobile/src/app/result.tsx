@@ -102,6 +102,7 @@ import {
   contextFits,
   elsewhereNews,
   elsewhereOf,
+  filedText,
   isSanFrancisco,
   lastYearLine,
   missingYear,
@@ -1303,7 +1304,7 @@ function Result({ input }: { input: IdentifyRequest }) {
               radius={NEARBY_RADIUS_M}
               detail={
                 nearest && newest
-                  ? `${nearby.length >= NEARBY_MAX ? `Closest of the ${NEARBY_MAX} newest` : 'Nearest'} ${shownMeters(Math.round(nearest.distance_m))}, newest filed ${lastYear ? monthDay(newest.requested_at) : `${days(newest.days_open)} ago, last 30 days`}`
+                  ? `${nearby.length >= NEARBY_MAX ? `Closest of the ${NEARBY_MAX} newest` : 'Nearest'} ${shownMeters(Math.round(nearest.distance_m))}, newest filed ${lastYear ? monthDay(newest.requested_at) : `${filedText(newest)}, last 30 days`}`
                   : 'Same kind, last 30 days'
               }
               note={lastYear}
