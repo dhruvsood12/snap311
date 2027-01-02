@@ -835,11 +835,15 @@ V2 decisions on question cards in the V2 head session, answered at about 17:20 U
 - **DECIDED: nobody reads the second evaluation run's answers for now (#341).** The coordinator's list for Dhruv had, as number 2, reading the second run's 119 answers. Dhruv typed on January 2, 2027, in the coordinator's session: "skip 2 and 3".
   - **What was done instead:** two agents and a script looked through the 119 answers for anything about a person, such as a name or a license plate, and found nothing. No person has read them. Dhruv had gone through the first run's.
   - **What it doesn't change:** the evaluation's own rule asks a person to read every answer before its result counts ([2026-12-21](#2026-12-21)). So run 2 stays without a final result, and written reports in Los Angeles and San Diego stay off.
+- **All open Dependabot alerts get fixed: Dhruv** (typed on January 2, 2027, in the coordinator's session: "go through all dependabot alerts exhaustively and fix all vulnarabilities to the ebst of ability"). 51 were open. All were in packages that other packages bring along: in the tools that build the app, and in a part of the icon package that the app doesn't use. None was in the app on a phone.
+  - **An override may go across major versions here:** `css-select` 7 in place of 5, for `react-native-svg`, because no version of `react-native-svg` asks for a fixed `domutils` (#331). When one does, the override goes.
+  - **Left as it is, because no fix fits:** Pillow 13.0.0 (no fix is out, and nothing here uses `ImageMath`), and convex's own copy of `ws` in a file that nothing here loads (`docs/STATUS.md`, Known limitations, security).
 
 ## Open
 - Every model, threshold, calibration and baseline choice was fixed on val (2026-11-02 and 2026-11-30) before the one test run (2026-12-02). Nothing about the model is open.
 - Open with Dhruv: a `pip-audit` step in CI, which he didn't choose on 2026-12-17, the open Dependabot alert on `plist` in Expo's build tooling (#292; the first scan's 11 are all fixed, `docs/STATUS.md`, Known limitations, security), and the rest of `docs/STATUS.md`, Next.
   - Note (2026-12-24): GitHub withdrew the `plist` alert. Six newer ones are open (`docs/STATUS.md`, Known limitations, security).
+  - Note (2027-01-02): those six and 45 newer ones get fixed ([2027-01-02](#2027-01-02)).
 - Skipped by Dhruv on January 2, 2027 ([2027-01-02](#2027-01-02)): the read of run 2's 119 answers (2026-12-23). Until somebody does it, run 2 has no final result.
 - Deferred past v1 (2026-12-17): the Gradle download for an Android dev build, a server-side `reports:save` dedupe, react-native 0.88.2, and the ring merge pass (`docs/STATUS.md`, Deferred past v1).
 - V2, open with Dhruv:
