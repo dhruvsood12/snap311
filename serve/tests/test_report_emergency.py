@@ -256,7 +256,7 @@ def test_a_title_over_80_gets_the_fixed_words_and_its_end_is_never_cut_off(ask, 
     assert an_emergency(*ask(place, said(title=long[:80])))["title"] == long[:80]
     assert an_emergency(*ask(place, said(title=long, agency=HALF)))["title"] == TITLE["es"]
     status, answer = ask(place, said(title=long, emergency=False, next_steps=steps_for(place)))
-    assert status == 200 and answer["title"] == long[:80]
+    assert status == 200 and answer["title"] == "A live wire is down on the sidewalk and children are near it, so keep everybody…"
 
 
 def steps_for(place):
@@ -607,7 +607,7 @@ def test_with_a_meter_a_whole_emergency_is_the_same_report_as_before(monkeypatch
     if place == "sf":
         assert shown(title) == written(title=TITLE["es"]) and shown(contact) == written(description=DESCRIPTION["es"]) and shown(glued) == written()
     else:
-        assert shown(title) == written(title=long[:80])
+        assert shown(title) == written(title="A live wire is down on the sidewalk and children are near it, so keep everybody…")
         assert contact == (R.ReportContactMismatch, "the report text has 0 URL-like and 1 phone-like piece(s); v2 text carries none")
         assert glued[0] is R.ReportContactMismatch and " and 0 phone-like piece(s); v2 text carries none" in glued[1]
 
@@ -711,7 +711,7 @@ def test_a_script_can_tell_a_text_that_cant_be_shown():
 def test_the_evaluations_draft_still_shows_the_check_what_claude_wrote(monkeypatch):
     """eval/city_report_eval.py counts what the checks find, so its draft is neither filtered nor rescued."""
     long = "A live wire is down. " * 5
-    assert R.draft_report_v2(sent_request(), None, LA, client=StubClient(R.Report(**{**GOOD, "title": long})))["title"] == long[:80]
+    assert R.draft_report_v2(sent_request(), None, LA, client=StubClient(R.Report(**{**GOOD, "title": long})))["title"] == "A live wire is down. " * 2 + "A live wire is down."
     client = StubClient(R.Report(**{**GOOD, "description": "Call 213-555-0199."}))
     assert R.draft_report_v2(sent_request(), None, LA, client=client)["description"] == "Call 213-555-0199."
     client.content = [text(said(title=HALF))]
