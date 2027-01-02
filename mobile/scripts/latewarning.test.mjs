@@ -449,7 +449,7 @@ test(`loading lateWarning.ts on Android already uses AppState, so the false 'act
 
 test('Result loads lateWarning.ts together with itself, not only when a warning comes: later, its look at AppState can cost a 911 warning', () => {
   const app = (path) => new URL(`../${path}`, import.meta.url);
-  assert.match(readFileSync(app('src/app/result.tsx'), 'utf8'), /^import \{ warnAway \} from '\.\.\/lateWarning';$/m, 'result.tsx imports it at the top');
+  assert.match(readFileSync(app('src/app/result.tsx'), 'utf8'), /^import \{ (?:\w+, )*warnAway(?:, \w+)* \} from '\.\.\/lateWarning';$/m, 'result.tsx imports it at the top');
   if (existsSync(app('metro.config.js'))) {
     const metro = readFileSync(app('metro.config.js'), 'utf8');
     assert.match(metro, /require\('expo\/metro-config'\)/, 'the bundler starts from the defaults of Expo; those of React Native turn inlineRequires on');
