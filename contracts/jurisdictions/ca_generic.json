@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "id": "ca_generic",
   "name": "California",
   "kind": "generic",
-  "scope": "Filing links for California cities and counties without their own adapter. A place that is not listed, or has no link, is shown by name only. The app opens a link only when the place has takes: someone opened the page on verified_on, and the page itself names at least two kinds of street problem and offers a way to report online. takes says which of four kinds it named (pothole, streetlight, graffiti, dumping), and web is the address it ended on. A link without takes, and any phone number, is shown to nobody.",
+  "scope": "Filing links for California cities and counties without their own adapter. A place that is not listed, or has no link, is shown by name only. The app opens a link only when the place has takes: someone opened the page on verified_on, and the page itself names at least two kinds of street problem and offers a way to report online. takes says which of four kinds it named (pothole, streetlight, graffiti, dumping), and web is the address it ended on. A phone number is listed only with phone_line: what a city page that someone read says the line is for. A link without takes, and any phone number, is shown to nobody.",
   "channels": {
     "web": null,
     "app_ios": null,
@@ -43,11 +43,11 @@
       "kind": "city",
       "fips": null,
       "web": "https://iframe.publicstuff.com/#/?client_id=806",
-      "phone": "311; 559-621-CITY",
+      "phone": null,
       "app": "FresGO 311",
       "verified_on": "2026-12-17",
       "verification": "read_from_official_page",
-      "note": "homepage text: 559.621.CITY or call 311; portal linked from homepage as Trash Service Request"
+      "note": "portal linked from homepage as Trash Service Request"
     },
     {
       "name": "Sacramento",
@@ -55,10 +55,11 @@
       "fips": null,
       "web": "https://www.cityofsacramento.gov/information-technology/311",
       "phone": "311; (916) 808-5011 if outside city limits",
+      "phone_line": "311 Service Center, for problems such as potholes, abandoned vehicles and illegal dumping",
       "app": "Sacramento 311 (iPhone app)",
       "verified_on": "2026-12-17",
       "verification": "curl_ok",
-      "note": ""
+      "note": "phone line read on 2027-01-02 at https://www.cityofsacramento.gov/information-technology/311"
     },
     {
       "name": "Long Beach",
@@ -136,18 +137,18 @@
       "kind": "city",
       "fips": null,
       "web": "https://www.cityofirvine.gov/public-works-sustainability-department/how-can-we-help",
-      "phone": "949-724-6000",
+      "phone": null,
       "app": null,
       "verified_on": "2026-12-17",
       "verification": "curl_ok",
-      "note": "phone is the homepage main number"
+      "note": null
     },
     {
       "name": "Santa Ana",
       "kind": "city",
       "fips": null,
       "web": "https://santa-ana.gov/report-issue",
-      "phone": "(714) 647-5400",
+      "phone": null,
       "app": null,
       "verified_on": "2026-12-17",
       "verification": "curl_ok",
@@ -180,7 +181,7 @@
       "kind": "city",
       "fips": null,
       "web": "https://santaclarita.gov/rsc",
-      "phone": "(661) 260-4000",
+      "phone": null,
       "app": null,
       "verified_on": "2026-12-17",
       "verification": "curl_ok",
@@ -192,10 +193,11 @@
       "fips": null,
       "web": "https://www.sanbernardino.gov/1610/Report-an-Issue",
       "phone": "909-998-2000",
+      "phone_line": "SB Direct Call Center, for potholes, sinkholes, illegal dumping, graffiti and traffic signals",
       "app": "GO SB City",
       "verified_on": "2026-12-17",
       "verification": "curl_ok",
-      "note": ""
+      "note": "phone line read on 2027-01-02 at https://www.sanbernardino.gov/1483/Pot-Holes and https://www.sanbernardino.gov/821/Operations-Maintenance-Division"
     },
     {
       "name": "Modesto",
@@ -217,11 +219,11 @@
       "kind": "city",
       "fips": null,
       "web": "https://www.fontana311.org/s/",
-      "phone": "909-350-7600",
+      "phone": null,
       "app": "Fontana 311",
       "verified_on": "2026-12-17",
       "verification": "curl_ok",
-      "note": "phone from homepage tel link"
+      "note": null
     },
     {
       "name": "Moreno Valley",
@@ -355,11 +357,11 @@
       "kind": "city",
       "fips": null,
       "web": "https://ggcity.org/report-issue",
-      "phone": "(714) 741-5000",
+      "phone": null,
       "app": null,
       "verified_on": "2026-12-17",
       "verification": "curl_ok",
-      "note": "phone is the homepage main number"
+      "note": null
     },
     {
       "name": "Palmdale",
@@ -420,7 +422,7 @@
       "kind": "city",
       "fips": null,
       "web": "https://www.salinas.gov/Residents/Report-an-Issue",
-      "phone": "(831) 758-7381",
+      "phone": null,
       "app": null,
       "verified_on": "2026-12-17",
       "verification": "read_from_official_page",
@@ -458,11 +460,11 @@
       "kind": "city",
       "fips": null,
       "web": "https://escondidoca.citysourced.com/default.aspx",
-      "phone": "760-839-4880",
+      "phone": null,
       "app": "Report It!",
       "verified_on": "2026-12-17",
       "verification": "read_from_official_page",
-      "note": "phone is the homepage main number"
+      "note": null
     },
     {
       "name": "Visalia",
@@ -480,7 +482,7 @@
       "kind": "city",
       "fips": null,
       "web": "https://aca-prod.accela.com/TORRANCE/Cap/CapHome.aspx?module=ServiceRequest&TabName=ServiceRequest",
-      "phone": "(310) 328-5310",
+      "phone": null,
       "app": "myTorranceCA",
       "verified_on": "2026-12-17",
       "verification": "curl_ok",
@@ -492,10 +494,11 @@
       "fips": null,
       "web": "https://www.cityofpasadena.net/city-services/problem-or-complaint/",
       "phone": "626-744-7311",
+      "phone_line": "City Service Center, for potholes and faulty street lights",
       "app": "Pasadena CSC App",
       "verified_on": "2026-12-17",
       "verification": "read_from_official_page",
-      "note": "City Service Center, Mon-Fri 8am-5pm per homepage; found via WebFetch"
+      "note": "City Service Center, Mon-Fri 8am-5pm per homepage; found via WebFetch; phone line read on 2027-01-02 at https://www.cityofpasadena.net/city-services/pothole-repair/ and https://www.cityofpasadena.net/public-works/street-maintenance/"
     },
     {
       "name": "Orange",
@@ -524,7 +527,7 @@
       "kind": "city",
       "fips": null,
       "web": "https://seeclickfix.com/web_portal/N89MY1v7V337dpoEWQSYNz2E/report/category",
-      "phone": "(760) 955-5000",
+      "phone": null,
       "app": "SeeClickFix",
       "verified_on": "2026-12-17",
       "verification": "read_from_official_page",

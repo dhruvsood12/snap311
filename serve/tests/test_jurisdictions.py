@@ -205,14 +205,14 @@ UNREAD_LINKS = {
                                   "Mariposa", "Mono", "Orange", "Plumas", "Riverside", "San Bernardino", "San Diego", "San Francisco",
                                   "San Mateo", "Sierra", "Siskiyou", "Solano", "Sonoma", "Yuba")
 }
-UNREAD_PHONES = {("city", name) for name in ("Escondido", "Fontana", "Fresno", "Garden Grove", "Irvine", "Pasadena", "Sacramento",
-                                             "Salinas", "San Bernardino", "Santa Ana", "Santa Clarita", "Torrance", "Victorville")}
+READ_PHONES = {("city", "Pasadena"): "626-744-7311", ("city", "Sacramento"): "311; (916) 808-5011 if outside city limits",
+               ("city", "San Bernardino"): "909-998-2000"}
 
 
-def test_a_link_or_a_phone_number_needs_its_record_and_only_the_ones_from_before_the_rule_lack_it():
+def test_a_link_needs_its_record_and_only_the_ones_from_before_the_rule_lack_it():
     """The app opens a link only with takes: a page someone read, which names at least two of the four kinds of problem
-    and offers a way to report online. The two sets are what the pack held before the rule. They may only shrink: a new
-    link needs takes, and a new phone number needs phone_line, what the page says the line is for (#313)."""
+    and offers a way to report online. UNREAD_LINKS is what the pack held before the rule. It may only shrink: a new
+    link needs takes."""
     places = pack("ca_generic")["places"]
     read = {(p["kind"], p["name"]): p for p in places if p.get("takes")}
     assert len(read) == 12
@@ -221,7 +221,17 @@ def test_a_link_or_a_phone_number_needs_its_record_and_only_the_ones_from_before
         assert len(set(p["takes"])) >= 2 and set(p["takes"]) <= FOUR_PROBLEMS, key
         assert p["phone"] is None, key
     assert {(p["kind"], p["name"]) for p in places if p["web"] and not p.get("takes")} == UNREAD_LINKS
-    assert {(p["kind"], p["name"]) for p in places if p["phone"] and not p.get("phone_line")} == UNREAD_PHONES
+
+
+def test_every_phone_number_says_what_its_line_is_for_and_names_the_page_that_says_so():
+    """A number stays only if a city page that someone read says that the line takes street reports (#313). A new one
+    goes into READ_PHONES with its page in the place's note. Santa Clarita's was the Sheriff's."""
+    places = pack("ca_generic")["places"]
+    assert {(p["kind"], p["name"]): p["phone"] for p in places if p["phone"] is not None} == READ_PHONES
+    for p in places:
+        assert ("phone_line" in p) == (p["phone"] is not None), p["name"]
+        if p["phone"] is not None:
+            assert "pothole" in p["phone_line"] and re.search(r"phone line read on \d{4}-\d{2}-\d{2} at https://", p["note"]), p["name"]
 
 
 @pytest.mark.parametrize("why, change", [
@@ -232,6 +242,9 @@ def test_a_link_or_a_phone_number_needs_its_record_and_only_the_ones_from_before
     ("a record of a link that only answered a check", {"verification": "curl_ok"}),
     ("an http link", {"web": "http://crmweb.riversideca.gov/"}),
     ("a line with no number", {"phone_line": "Police non-emergency"}),
+    ("a number that doesn't say what it is for", {"phone": "510-555-0100"}),
+    ("a number with an empty line", {"phone": "510-555-0100", "phone_line": ""}),
+    ("a number with a blank line", {"phone": "510-555-0100", "phone_line": "  "}),
 ])
 def test_the_pack_schema_refuses_a_thin_record(why, change):
     doc = pack("ca_generic")
@@ -239,6 +252,12 @@ def test_the_pack_schema_refuses_a_thin_record(why, change):
     assert schema_errors(doc, "jurisdiction.schema.json") == []
     oakland.update(change)
     assert schema_errors(doc, "jurisdiction.schema.json"), why
+
+
+def test_the_pack_schema_takes_a_number_that_says_what_its_line_is_for():
+    doc = pack("ca_generic")
+    next(p for p in doc["places"] if p["name"] == "Oakland").update({"phone": "510-555-0100", "phone_line": "311, for potholes"})
+    assert schema_errors(doc, "jurisdiction.schema.json") == []
 
 
 def test_the_pack_schema_refuses_page_read_without_what_the_page_takes():
