@@ -80,12 +80,13 @@ npx convex dev
 ```
 `npx convex dev` creates or selects a deployment, pushes the functions and prints the URL. Leave it running.
 
-On a new deployment, turn on deletion, from `convex/` in another terminal. The map hides entries after 90 days either way, but deletes them only when `RETENTION_ENABLED` is `true`. The demo reports stay.
-```bash
-npx convex env set RETENTION_ENABLED true
-```
+In another terminal, from the repo root:
 ```bash
 cd convex && npm run seed
+```
+On a new deployment, turn on deletion too, in that terminal, which is in `convex/` now. The map hides entries after 90 days either way, but deletes them only when `RETENTION_ENABLED` is `true`. The demo reports stay.
+```bash
+npx convex env set RETENTION_ENABLED true
 ```
 This loads 7 demo reports, including a 3-report duplicate cluster on Mission St (`convex/functions/seed.ts`). Pass `-- '{"lat":..,"lng":..,"address":"..","category":"pavement_defect"}'` to move the cluster and set its category. It is safe to re-run and replaces only seed and rehearsal rows. `npm run seed:clear` removes the rehearsal rows and keeps the 7 demo reports.
 
