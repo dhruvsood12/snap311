@@ -238,6 +238,7 @@ Roll back, or stop the shared API, if any of these happens after a deploy:
 1. Revert the PR with `git revert`, through a PR. Never push to `main`, force-push or rewrite history (`CLAUDE.md`).
 2. API: once the revert is merged, run `git pull --ff-only` in the main checkout. Then stop and start `api-real`, and repeat the smoke tests above. A restart cuts any request in flight. The app keeps its state, and Retry works (`docs/STATUS.md`, the Android pass).
 3. Convex: once the revert is merged, push the functions from `main` again. Then check that `npx convex function-spec` matches the source.
+   - **Going back to before #343** takes the 7 demo reports off the map once they are over 90 days old, from about January 22, 2027. They're hidden at once, and the next daily job, at 11:00 UTC, deletes them. The privacy policy says that they stay, so only Dhruv decides it. Export the map first.
    - **Going back to before #251** opens the map to writes from anyone again, so only Dhruv decides it. The lead tried these steps twice on December 24, 2026, on a local copy, never on the live map, and the entries stayed:
      - Empty `MAP_AREA_CITIES` and restart the API.
      - Before you push the older functions, add `area: v.optional(v.string())` to the `reports` table in their `convex/functions/schema.ts`. Without that line, Convex refuses them while any stored entry has an area name, and the new ones stay live.

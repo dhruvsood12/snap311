@@ -188,6 +188,14 @@ test('countExpired counts what expireOld would delete, so no demo report', async
   expect((await t.query(internal.reports.countExpired, {})).expired).toBe(2);
 });
 
+test.each([-1, 0, 1, 30 * 60_000, DAY])('a demo report is listed exactly once at 90 days and %i ms', async (past) => {
+  const t = convexTest(schema, modules);
+  await insertAt(t, START, 1, demo);
+  vi.setSystemTime(new Date(START + RETENTION_MS + past));
+  expect(await t.query(api.reports.listRecent, {})).toHaveLength(1);
+  expect((await t.query(api.reports.clusters, {})).map((place) => place.count)).toEqual([1]);
+});
+
 test('the 7 seeded demo reports are on the map in the same 5 places a year later, after the daily job', async () => {
   const t = convexTest(schema, modules);
   await t.mutation(internal.seed.demo, {});
